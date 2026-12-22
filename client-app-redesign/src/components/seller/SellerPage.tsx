@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React from 'react';
 import {
   ClipboardList,
   PlusCircle,
@@ -146,57 +146,6 @@ export default function SellerPage() {
     `${listFilter}|${sortOrder}|${orderSearch}`,
   );
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const tabListRef = useRef<HTMLButtonElement>(null);
-  const tabCreateRef = useRef<HTMLButtonElement>(null);
-  const tabCatalogRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    let rAFId: number;
-
-    const updateIndicator = () => {
-      const container = containerRef.current;
-      if (!container) return;
-
-      let activeBtn: HTMLButtonElement | null = null;
-      if (activeTab === 'list') activeBtn = tabListRef.current;
-      else if (activeTab === 'create') activeBtn = tabCreateRef.current;
-      else if (activeTab === 'catalog') activeBtn = tabCatalogRef.current;
-
-      // If refs are not assigned to DOM elements yet, retry in the next frame
-      if (!activeBtn) {
-        rAFId = requestAnimationFrame(updateIndicator);
-        return;
-      }
-
-      const btnRect = activeBtn.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
-
-      // If the element layout hasn't settled yet, retry in the next frame
-      if (btnRect.width === 0) {
-        rAFId = requestAnimationFrame(updateIndicator);
-        return;
-      }
-
-      const leftOffset = btnRect.left - containerRect.left;
-      const width = btnRect.width;
-
-      container.style.setProperty('--active-tab-left', `${leftOffset}px`);
-      container.style.setProperty('--active-tab-width', `${width}px`);
-    };
-
-    // Schedule the initial layout check
-    rAFId = requestAnimationFrame(updateIndicator);
-
-    // Re-align indicator on window resize
-    window.addEventListener('resize', updateIndicator, { passive: true });
-
-    return () => {
-      cancelAnimationFrame(rAFId);
-      window.removeEventListener('resize', updateIndicator);
-    };
-  }, [activeTab]);
-
   const tabs = [
     { key: ORDER_STATUS.AWAITING, label: t('tabAwaiting') },
     { key: ORDER_STATUS.BROKEN, label: t('tabBroken') },
@@ -211,28 +160,24 @@ export default function SellerPage() {
   return (
     <div id="seller-screen">
       {/* Sub-tab navigation */}
-      <div ref={containerRef} className={styles['seller-tab-nav']}>
-        <div className={styles['seller-tab-indicator']} aria-hidden="true" />
+      <div className={styles['seller-tab-nav']}>
         <TabButton
           active={activeTab === 'list'}
           onClick={() => setActiveTab('list')}
           icon={<ClipboardList size={16} />}
           label={t('tabSentOrders')}
-          ref={tabListRef}
         />
         <TabButton
           active={activeTab === 'create'}
           onClick={() => setActiveTab('create')}
           icon={<PlusCircle size={16} />}
           label={t('tabCreateOrder')}
-          ref={tabCreateRef}
         />
         <TabButton
           active={activeTab === 'catalog'}
           onClick={() => setActiveTab('catalog')}
           icon={<Package size={16} />}
           label={t('btnMyProducts')}
-          ref={tabCatalogRef}
         />
       </div>
 
@@ -271,14 +216,11 @@ export default function SellerPage() {
       ) : (
         <>
           {/* Dashboard title */}
-          <h2 className={styles['seller-dashboard-title']}>
-            <>
-              {t('sellerDashboardTitlePart1')} <span>{t('sellerDashboardTitlePart2')}</span>
-            </>
+          <h2 className="orders-title">
+            {t('sellerDashboardTitlePart1')} {t('sellerDashboardTitlePart2')}
           </h2>
 
-          {/* Status filter grid */}
-          <div className={styles['seller-stat-grid']}>
+          <div className="order-filters">
             {tabs.map((tab) => {
               const isActive = listFilter === tab.key;
               const count = badgeCounts[tab.key] || 0;
@@ -286,44 +228,33 @@ export default function SellerPage() {
                 <button
                   key={tab.key}
                   type="button"
-                  className={`${styles['seller-stat-card']}${isActive ? ' ' + styles['seller-stat-card--active'] : ''}`}
+                  aria-pressed={isActive}
                   onClick={() => setListFilter(tab.key)}
                 >
-                  <div
-                    className={`${styles['seller-stat-icon']} status-${tab.key} ${isActive ? styles['seller-stat-icon--active'] : styles['seller-stat-icon--inactive']}`}
-                  >
-                    {getTabIcon(tab.key)}
-                  </div>
-                  <span
-                    className={`${styles['seller-stat-label']}${isActive ? ' ' + styles['seller-stat-label--active'] : ''}`}
-                  >
-                    {tab.label}
-                  </span>
-                  {count > 0 && <span className={styles['seller-stat-badge']}>{count}</span>}
+                  {getTabIcon(tab.key)}
+                  {tab.label}
+                  {count > 0 && <span>{count}</span>}
                 </button>
               );
             })}
           </div>
 
           {/* List header */}
-          <div className={styles['seller-list-header']}>
+          <div className="order-toolbar">
             <h3>
-              {t('orderListLabel')}{' '}
-              <span className={styles['seller-list-filter-name']}>
-                {tabs.find((tab) => tab.key === listFilter)?.label}
-              </span>
+              {t('orderListLabel')} <span>{tabs.find((tab) => tab.key === listFilter)?.label}</span>
             </h3>
-            <div className={styles['seller-sort-row']}>
+            <div className="order-sort">
               <input
                 type="text"
-                className="order-search-input"
+                aria-label={t('orderSearchPlaceholder')}
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
                 placeholder={t('orderSearchPlaceholder')}
               />
-              <span className={styles['seller-sort-label']}>{t('sortByDate')}:</span>
+              <label htmlFor="order-sort">{t('sortByDate')}</label>
               <select
-                className={styles['seller-sort-select']}
+                id="order-sort"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value as 'desc' | 'asc')}
               >
@@ -407,13 +338,12 @@ interface TabButtonProps {
   onClick: () => void;
   icon: React.ReactNode;
   label: string;
-  ref?: React.RefObject<HTMLButtonElement | null>;
 }
 
-function TabButton({ active, onClick, icon, label, ref }: TabButtonProps) {
+function TabButton({ active, onClick, icon, label }: TabButtonProps) {
   return (
     <button
-      ref={ref}
+      aria-pressed={active}
       type="button"
       className={`${styles['seller-tab-btn']}${active ? ' ' + styles['seller-tab-btn--active'] : ''}`}
       onClick={onClick}

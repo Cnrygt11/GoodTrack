@@ -1,4 +1,5 @@
-import { BrowserRouter } from 'react-router-dom';
+import { useLayoutEffect } from 'react';
+import { BrowserRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { SettingsProvider } from './context/SettingsContext';
 import { ConfirmProvider } from './context/ConfirmContext';
 import { ToastProvider } from './context/ToastContext';
@@ -11,6 +12,14 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 function AppContent() {
   const { user } = useAuth();
+  const location = useLocation();
+  const navigation = useNavigationType();
+
+  useLayoutEffect(() => {
+    if (!user && navigation === 'PUSH' && !location.hash) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, [location, navigation, user]);
 
   return (
     <>

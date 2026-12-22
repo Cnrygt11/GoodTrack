@@ -9,7 +9,7 @@ import { extractErrorMessage } from '../utils/errorUtils';
 export default function useAuthPage(initialMode?: 'login' | 'register') {
   const { login } = useAuth();
   const { showToast } = useToast();
-  const { theme, language, toggleTheme, setLanguage, t } = useSettings();
+  const { language, t } = useSettings();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'login' | 'register'>(initialMode || 'login');
 
@@ -279,10 +279,6 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
   }, []);
 
   return {
-    theme,
-    language,
-    toggleTheme,
-    setLanguage,
     t,
     activeTab,
     setActiveTab,

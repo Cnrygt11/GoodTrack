@@ -43,7 +43,7 @@
 }
 
 .modal h3 {
-  font-family: 'Bebas Neue', sans-serif;
+  font-family: var(--font-heading);
   font-size: 24px;
   letter-spacing: 3px;
   margin-bottom: 20px;

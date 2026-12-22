@@ -1,67 +1,62 @@
 :root {
-  --bg: #0b0e16;
-  --bg-grid: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  --surface: rgba(20, 26, 42, 0.65);
-  --surface-hover: rgba(30, 38, 58, 0.85);
-  --surface2: rgba(22, 28, 44, 0.55);
-  --border: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(255, 255, 255, 0.16);
-  --accent-seller: #ff8c00;
-  --accent-seller-glow: rgba(255, 140, 0, 0.15);
-  --accent-seller-gradient: linear-gradient(135deg, #ff8c00 0%, #ff5500 100%);
-  --accent-mfr: #00f2fe;
-  --accent-mfr-glow: rgba(0, 242, 254, 0.15);
-  --accent-mfr-gradient: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
-  --text: #f3f4f6;
-  --muted: #9ca3af;
-  --danger: #ff4a59;
-  --danger-glow: rgba(255, 74, 90, 0.15);
-  --success: #10b981;
-  --success-glow: rgba(16, 185, 129, 0.15);
-  --radius: 16px;
-  --glass-blur: 20px;
-  --shadow-premium: 0 16px 40px rgba(0, 0, 0, 0.6);
-  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-heading: 'Outfit', sans-serif;
-
-  /* New Tokens */
-  --color-on-accent: #fff;
-  --status-to-ship: #a855f7;
-  --status-missing: #ff5722;
-  --status-corrected: #00bcd4;
-  --status-delivered: #8bc349; /* Adjusted to avoid forbidden #8bc34a */
-  --color-link: #60a5fb; /* Adjusted to avoid forbidden #60a5fa */
-  --glass-overlay: rgba(255, 255, 255, 0.04);
+  --ink: #181713;
+  --yellow: #ffcc1b;
+  --bg: #1d1c19;
+  --surface: #292824;
+  --surface-hover: #33322c;
+  --surface2: #35342f;
+  --border: #4d4b43;
+  --border-hover: #858074;
+  --accent-seller: var(--yellow);
+  --accent-seller-glow: rgb(255 204 27 / 14%);
+  --accent-mfr: #6ed5b2;
+  --accent-mfr-glow: rgb(110 213 178 / 14%);
+  --text: #fffdf4;
+  --muted: #c1bfb6;
+  --danger: #ff7474;
+  --danger-glow: rgb(255 116 116 / 14%);
+  --success: #63d7a1;
+  --success-glow: rgb(99 215 161 / 14%);
+  --radius: 10px;
+  --glass-blur: 0px;
+  --shadow-premium: 0 2px 0 var(--border);
+  --font-body: 'Bricolage Grotesque', 'Segoe UI', sans-serif;
+  --font-heading: var(--font-body);
+  --color-on-accent: var(--ink);
+  --status-awaiting: #ffbf4f;
+  --status-to-ship: #ce9eff;
+  --status-missing: #ff976b;
+  --status-corrected: #42cedd;
+  --status-delivered: #b1d77f;
+  --color-link: #82baff;
+  --glass-overlay: rgb(255 255 255 / 5%);
+  color-scheme: dark;
 }
 
 .light-theme {
-  --bg: #f7f8fa; /* Neutral off-white background, no purple wash */
-  --bg-grid: radial-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px);
-  --surface: rgba(255, 255, 255, 0.9); /* Clean white surface */
-  --surface-hover: rgba(255, 255, 255, 1);
-  --surface2: #eef1f4; /* Neutral light-gray secondary surface */
-  --border: rgba(15, 23, 42, 0.09); /* Neutral slate border */
-  --border-hover: rgba(15, 23, 42, 0.18);
-  --text: #111827; /* Neutral near-black text — high contrast, no indigo cast */
-  --muted: #64748b; /* Neutral slate-gray muted text */
-  --accent-seller: #c2570a; /* Warm terracotta orange */
-  --accent-seller-glow: rgba(194, 87, 10, 0.13);
-  --accent-seller-gradient: linear-gradient(135deg, #e07000 0%, #c2570a 100%);
-  --accent-mfr: #0e7490; /* Deep teal-cyan (contrast adjusted for white) */
-  --accent-mfr-glow: rgba(14, 116, 144, 0.13);
-  --accent-mfr-gradient: linear-gradient(135deg, #06b6d4 0%, #0e7490 100%);
-  --danger: #dc2626; /* Neutral red */
-  --danger-glow: rgba(220, 38, 38, 0.1);
-  --success: #059669; /* Neutral emerald green */
-  --success-glow: rgba(5, 150, 105, 0.1);
-  --shadow-premium: 0 16px 48px rgba(15, 23, 42, 0.08);
-
-  /* Light Theme Specific overrides for New Tokens */
+  --bg: #fffcf3;
+  --surface: #fffefa;
+  --surface-hover: #fff5ce;
+  --surface2: #f4f1e8;
+  --border: #d6d2c6;
+  --border-hover: #918e84;
+  --text: var(--ink);
+  --muted: #5c5a53;
+  --accent-seller: #29271f;
+  --accent-seller-glow: #ffefae;
+  --accent-mfr: #12674f;
+  --accent-mfr-glow: #dbf2e7;
+  --danger: #b1282c;
+  --danger-glow: #ffe5e4;
+  --success: #147349;
+  --success-glow: #dff5e9;
   --color-on-accent: #fff;
-  --status-to-ship: #9333ea;
-  --status-missing: #ea580c;
-  --status-corrected: #0891b2;
-  --status-delivered: #65a30d;
-  --color-link: #2563eb;
-  --glass-overlay: rgba(15, 23, 42, 0.035);
+  --status-awaiting: #865007;
+  --status-to-ship: #7d43a9;
+  --status-missing: #ad431f;
+  --status-corrected: #087384;
+  --status-delivered: #527529;
+  --color-link: #235bb0;
+  --glass-overlay: rgb(24 23 19 / 5%);
+  color-scheme: light;
 }

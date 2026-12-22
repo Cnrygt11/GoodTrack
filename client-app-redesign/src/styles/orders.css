@@ -5,20 +5,137 @@
   margin-bottom: 30px;
 }
 
-/* Sipariş listesi arama kutusu (satıcı + üretici ekranları) */
-.order-search-input {
-  height: 34px;
-  min-width: 180px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface2, rgba(255, 255, 255, 0.04));
-  color: var(--text);
-  font-size: 13px;
-  outline: none;
+.orders-title {
+  font-size: clamp(32px, 4vw, 44px);
+  letter-spacing: -0.025em;
 }
-.order-search-input:focus {
-  border-color: var(--accent-seller);
+
+.order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--border);
+  margin-bottom: 32px;
+}
+
+.order-filters button {
+  flex: 1 0 124px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+  padding: 18px 10px;
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font: 650 14px var(--font-body);
+  cursor: pointer;
+  outline-offset: -3px;
+}
+
+.order-filters button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.order-filters button[aria-pressed='true'] {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.order-filters span {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 3px 7px;
+  border-radius: 12px;
+  background: #b1282c;
+  color: #fff;
+  font-size: 12px;
+}
+
+.order-toolbar,
+.order-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.order-toolbar {
+  justify-content: space-between;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1.5px solid;
+}
+
+.order-toolbar h3 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.order-toolbar span,
+.order-sort label {
+  color: var(--muted);
+}
+
+.order-sort {
+  font-size: 14px;
+}
+
+.order-sort input {
+  width: 295px;
+}
+
+.order-sort input,
+.order-sort select {
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+@media (max-width: 940px) {
+  .order-filters {
+    margin-bottom: 24px;
+  }
+
+  .order-filters button {
+    flex-direction: row;
+    justify-content: center;
+    gap: 4px;
+    min-height: 46px;
+    padding: 8px;
+    font-size: 13px;
+  }
+
+  .order-filters button svg {
+    display: none;
+  }
+
+  .order-filters span {
+    position: static;
+    padding: 2px 5px;
+  }
+}
+
+@media (max-width: 800px) {
+  .order-sort,
+  .order-sort input {
+    width: 100%;
+  }
+
+  .order-sort select {
+    flex: 1;
+  }
 }
 
 .product-card {
@@ -32,18 +149,10 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 20px 24px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  transition:
-    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.25s,
-    border-color 0.25s;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 0.2s;
 }
 
 .product-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 20px 35px rgba(0, 0, 0, 0.3);
   border-color: var(--accent-seller);
 }
 
@@ -83,12 +192,10 @@
   letter-spacing: -0.2px;
   color: var(--accent-seller);
   margin-bottom: 6px;
-  text-shadow: 0 0 10px var(--accent-seller-glow);
 }
 
 .mfr-theme .product-code {
   color: var(--accent-mfr);
-  text-shadow: 0 0 10px var(--accent-mfr-glow);
 }
 
 .product-fields {
@@ -191,6 +298,8 @@
 
 /* Info chips shown on order cards (text, length, mfr, extra fields) */
 .order-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -240,7 +349,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow-premium);
   display: flex;
   flex-direction: column;
   z-index: 20;
@@ -295,133 +404,15 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 0.15s;
   position: relative;
-  animation: slideUp 0.3s ease-out;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-}
-
-.moc-card::before,
-.seller-order-card::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: var(--radius);
-  padding: 1px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%);
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  transition: background 0.3s;
 }
 
 .moc-card:hover,
 .seller-order-card:hover {
-  transform: translateY(-4px);
-  background: var(--surface-hover);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
-}
-
-/* Hover status glowing borders — iki ailede ortak durumlar.
-   (production her ailenin kendi vurgu rengindedir; to_ship yalnız satıcıda vardır.) */
-.moc-card.status-awaiting:hover::before,
-.seller-order-card.status-awaiting:hover::before {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-corrected:hover::before,
-.seller-order-card.status-corrected:hover::before {
-  background: linear-gradient(135deg, rgba(0, 188, 212, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-broken:hover::before,
-.seller-order-card.status-broken:hover::before {
-  background: linear-gradient(135deg, rgba(239, 69, 68, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-production:hover::before {
-  background: linear-gradient(135deg, rgba(0, 242, 254, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.seller-order-card.status-production:hover::before {
-  background: linear-gradient(135deg, rgba(255, 140, 0, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-completed:hover::before,
-.seller-order-card.status-completed:hover::before {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-delivered:hover::before,
-.seller-order-card.status-delivered:hover::before {
-  background: linear-gradient(135deg, rgba(139, 195, 74, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-defective:hover::before,
-.seller-order-card.status-defective:hover::before {
-  background: linear-gradient(135deg, rgba(239, 69, 68, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-missing:hover::before,
-.seller-order-card.status-missing:hover::before {
-  background: linear-gradient(135deg, rgba(255, 87, 34, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.seller-order-card.status-to_ship:hover::before {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.4) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-shipped:hover::before,
-.seller-order-card.status-shipped:hover::before {
-  background: linear-gradient(135deg, rgba(148, 163, 184, 0.3) 0%, var(--glass-overlay) 100%);
-}
-.moc-card.status-cancelled:hover::before,
-.seller-order-card.status-cancelled:hover::before {
-  background: linear-gradient(135deg, rgba(107, 114, 128, 0.3) 0%, var(--glass-overlay) 100%);
-}
-
-/* Hover status shadow glow */
-.moc-card.status-awaiting:hover,
-.seller-order-card.status-awaiting:hover {
-  box-shadow: 0 12px 30px rgba(245, 158, 11, 0.12);
-}
-.moc-card.status-corrected:hover,
-.seller-order-card.status-corrected:hover {
-  box-shadow: 0 12px 30px rgba(0, 188, 212, 0.12);
-}
-.moc-card.status-broken:hover,
-.seller-order-card.status-broken:hover {
-  box-shadow: 0 12px 30px rgba(239, 69, 68, 0.12);
-}
-.moc-card.status-production:hover {
-  box-shadow: 0 12px 30px rgba(0, 242, 254, 0.12);
-}
-.seller-order-card.status-production:hover {
-  box-shadow: 0 12px 30px rgba(255, 140, 0, 0.12);
-}
-.moc-card.status-completed:hover,
-.seller-order-card.status-completed:hover {
-  box-shadow: 0 12px 30px rgba(16, 185, 129, 0.12);
-}
-.moc-card.status-delivered:hover,
-.seller-order-card.status-delivered:hover {
-  box-shadow: 0 12px 30px rgba(139, 195, 74, 0.12);
-}
-.moc-card.status-defective:hover,
-.seller-order-card.status-defective:hover {
-  box-shadow: 0 12px 30px rgba(239, 69, 68, 0.12);
-}
-.moc-card.status-missing:hover,
-.seller-order-card.status-missing:hover {
-  box-shadow: 0 12px 30px rgba(255, 87, 34, 0.12);
-}
-.seller-order-card.status-to_ship:hover {
-  box-shadow: 0 12px 30px rgba(168, 85, 247, 0.12);
-}
-.moc-card.status-shipped:hover,
-.seller-order-card.status-shipped:hover {
-  box-shadow: 0 12px 30px rgba(148, 163, 184, 0.08);
-}
-.moc-card.status-cancelled:hover,
-.seller-order-card.status-cancelled:hover {
-  box-shadow: 0 12px 30px rgba(107, 114, 128, 0.08);
+  border-color: var(--border-hover);
 }
 
 /* Left accent bar (moc: renk inline style ile dinamik; seller: durum sınıfıyla) */
@@ -472,7 +463,6 @@
   align-items: center;
   justify-content: center;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .moc-thumb--clickable,
@@ -506,6 +496,21 @@
   opacity: 0.9;
 }
 
+@media (max-width: 600px) {
+  .moc-body,
+  .seller-order-card-content {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .moc-thumb,
+  .seller-order-card-thumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 6px;
+  }
+}
+
 /* Info column */
 .moc-info,
 .seller-order-card-info {
@@ -528,15 +533,15 @@
 /* Kod: iskelet ortak, vurgu rengi ailede */
 .moc-code,
 .seller-order-card-code {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 22px;
-  letter-spacing: 2px;
-  line-height: 1;
+  font-family: var(--font-heading);
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .moc-code {
   color: var(--accent-mfr);
-  text-shadow: 0 0 12px var(--accent-mfr-glow);
 }
 
 /* Status badge (bg/border/color set inline — dynamic) */
@@ -551,8 +556,7 @@
   font-weight: 800;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .moc-status-badge--cancel {
@@ -791,7 +795,7 @@
 }
 
 .order-detail-code-title {
-  font-family: 'Bebas Neue', sans-serif;
+  font-family: var(--font-heading);
   font-size: 32px;
   letter-spacing: 2px;
   margin: 0;
@@ -1175,7 +1179,6 @@
 
 .seller-order-card-code {
   color: var(--accent-seller);
-  text-shadow: 0 0 12px var(--accent-seller-glow);
 }
 
 .seller-order-card.status-awaiting .seller-order-card-accent-bar {
@@ -1414,16 +1417,13 @@
   flex-shrink: 0;
 }
 
-/* Adet — indigo */
 .order-qty-badge {
-  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-  box-shadow: 0 1px 4px rgba(79, 70, 229, 0.35);
+  background: var(--yellow);
+  color: var(--ink);
 }
 
-/* Etsy sipariş no — Etsy marka turuncusu */
 .order-etsy-badge {
-  background: linear-gradient(135deg, #f1641e 0%, #d2500f 100%);
-  box-shadow: 0 1px 4px rgba(241, 100, 30, 0.4);
+  background: #ba420d;
 }
 
 /* ===== ARCHIVE PAGE ===== */

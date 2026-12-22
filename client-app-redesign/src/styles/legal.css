@@ -9,6 +9,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
   max-width: 860px;
   margin: 0 auto;
   padding: 20px 24px;
@@ -37,7 +38,9 @@
 }
 
 .legal-title {
-  font-size: 2rem;
+  font-family: var(--font-heading);
+  letter-spacing: -0.025em;
+  font-size: clamp(32px, 5vw, 48px);
   font-weight: 700;
   margin: 0 0 6px;
 }

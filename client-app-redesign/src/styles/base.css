@@ -1,3 +1,21 @@
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('/fonts/bricolage-latin-ext.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('/fonts/bricolage-latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -13,8 +31,6 @@ html {
 
 body {
   background-color: var(--bg);
-  background-image: var(--bg-grid);
-  background-size: 26px 26px;
   color: var(--text);
   font-family: var(--font-body);
   min-height: 100vh;
@@ -23,36 +39,101 @@ body {
   position: relative;
 }
 
-/* Background Abstract Glows */
-body::before {
-  content: '';
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 50vw;
-  height: 50vw;
-  background: radial-gradient(circle, var(--accent-seller-glow) 0%, transparent 70%);
-  z-index: -2;
-  pointer-events: none;
-  filter: blur(80px);
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+  color: var(--text);
+  line-height: 1;
 }
 
-body.mfr-theme::before {
-  background: radial-gradient(circle, var(--accent-mfr-glow) 0%, transparent 70%);
+.wordmark img {
+  width: 1.65em;
+  height: auto;
 }
 
-body::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  right: -10%;
-  width: 40vw;
-  height: 40vw;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.05) 0%, transparent 70%);
-  z-index: -2;
-  pointer-events: none;
-  filter: blur(80px);
+:root:not(.light-theme) .wordmark img {
+  filter: drop-shadow(0 0 1px white);
+}
+
+.display-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.display-controls button {
+  display: inline-flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  min-height: 40px;
+  min-width: 40px;
+  background: none;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  color: var(--text);
+  font: 700 14px var(--font-body);
+  cursor: pointer;
+}
+
+.display-controls button:hover {
+  background: var(--glass-overlay);
+}
+
+.landing-page .landing-start,
+.auth-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  font: 750 18px var(--font-body);
+  padding: 0 25px;
+  min-height: 58px;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  box-shadow: 4px 4px 0 var(--ink);
+  transition:
+    transform 150ms,
+    box-shadow 150ms;
+  white-space: nowrap;
+}
+
+.landing-start:hover,
+.auth-submit:enabled:hover {
+  transform: translate(-1px, -2px);
+  box-shadow: 5px 6px 0 var(--ink);
+}
+
+.landing-start:active,
+.auth-submit:enabled:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px var(--ink);
+}
+
+.parcel {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+:root:not(.light-theme) .parcel {
+  filter: drop-shadow(1px 1px 0 #fffcf3) drop-shadow(-1px -1px 0 #fffcf3);
+}
+
+@media (max-width: 600px) {
+  .wordmark {
+    gap: 5px;
+    font-size: 23px;
+  }
 }
 
 /* Custom Scrollbar */

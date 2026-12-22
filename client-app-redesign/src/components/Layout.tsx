@@ -4,7 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useIncomingRequestsQuery } from '../hooks/useConnectionsData';
 import { ROUTES } from '../constants/routes';
-import { Package, Users, LogOut, Sun, Moon, Search } from 'lucide-react';
+import { DisplayControls, Wordmark } from './common/Brand';
+import { Package, Users, LogOut, Search } from 'lucide-react';
 import FeedbackModal from './ui/FeedbackModal';
 import AccountMenu from './AccountMenu';
 
@@ -14,7 +15,7 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   const { user, logout } = useAuth();
-  const { theme, language, toggleTheme, setLanguage, t } = useSettings();
+  const { t } = useSettings();
   const { incomingRequests } = useIncomingRequestsQuery();
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,49 +50,14 @@ export default function Layout({ children }: LayoutProps) {
     return new Date(req.createdAt) > new Date(lastViewed);
   });
 
-  const handleLogoClick = () => {
-    if (user.role === 'admin') {
-      navigate(ROUTES.adminDashboard);
-    } else {
-      navigate(user.role === 'mfr' ? ROUTES.mfrOrders : ROUTES.sellerOrders);
-    }
-  };
-
   const themeClass = user.role === 'mfr' ? 'mfr-theme' : (user.role === 'admin' ? 'admin-theme' : 'seller-theme');
 
   return (
     <div className={themeClass}>
       <header className="topbar">
-        <div className="topbar-title" onClick={handleLogoClick}>
-          {t('appTitle')}{' '}
-          <span className="topbar-subtitle">
-            {t('appSubTitle')}
-          </span>
-        </div>
-        
+        <Wordmark />
+        <DisplayControls />
         <div className="topbar-actions">
-          {/* Theme & Language Switchers */}
-          <div className="topbar-switchers">
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              className="btn-secondary btn-icon"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Aydınlık Tema / Light Theme' : 'Karanlık Tema / Dark Theme'}
-            >
-              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            </button>
-
-            {/* Language Toggle */}
-            <button
-              type="button"
-              className="btn-secondary btn-lang"
-              onClick={() => setLanguage(language === 'tr' ? 'en' : 'tr')}
-            >
-              {t('langToggleLabel')}
-            </button>
-          </div>
-
           {user.role === 'admin' && (
             <span className="topbar-user-label">
               {t('userLabel')}:{' '}

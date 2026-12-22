@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Wordmark } from '../common/Brand';
 import { ArrowLeft } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 
@@ -19,12 +20,7 @@ export default function LegalLayout({ title, lastUpdated, children }: LegalLayou
   return (
     <div className="legal-page">
       <header className="legal-header">
-        <Link to="/" className="auth-wordmark">
-          <span className="auth-wordmark-mark" aria-hidden="true">
-            G
-          </span>
-          Good<span className="auth-wordmark-accent">Track</span>
-        </Link>
+        <Wordmark />
         <Link to="/" className="legal-back">
           <ArrowLeft size={16} />
           {t('legalBackHome')}

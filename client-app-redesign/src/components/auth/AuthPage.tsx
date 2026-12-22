@@ -1,6 +1,5 @@
-import { Link } from 'react-router-dom';
+import { DisplayControls, Wordmark } from '../common/Brand';
 import useAuthPage from '../../hooks/useAuthPage';
-import { Sun, Moon } from 'lucide-react';
 import LoginForm from './LoginForm';
 import RegisterForm from './RegisterForm';
 import VerificationPending from './VerificationPending';
@@ -11,10 +10,6 @@ interface AuthPageProps {
 
 export default function AuthPage({ mode = 'login' }: AuthPageProps) {
   const {
-    theme,
-    language,
-    toggleTheme,
-    setLanguage,
     t,
     activeTab,
     loginUsername,
@@ -66,33 +61,12 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
   return (
     <div className="auth-page">
       <header className="auth-topbar">
-        <Link to="/" className="auth-wordmark">
-          <span className="auth-wordmark-mark" aria-hidden="true">
-            G
-          </span>
-          Good<span className="auth-wordmark-accent">Track</span>
-        </Link>
-
-        <div className="auth-topbar-actions">
-          <button
-            type="button"
-            className="auth-topbar-btn"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Aydınlık Tema / Light Theme' : 'Karanlık Tema / Dark Theme'}
-          >
-            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-          </button>
-          <button
-            type="button"
-            className="auth-topbar-btn"
-            onClick={() => setLanguage(language === 'tr' ? 'en' : 'tr')}
-          >
-            {t('langToggleLabel')}
-          </button>
-        </div>
+        <Wordmark />
+        <DisplayControls />
       </header>
 
       <main className="auth-content">
+        <img className="parcel" src="/checklist.png" alt="" width="1254" height="1254" />
         <div className="auth-panel">
           {verificationPending ? (
             <VerificationPending

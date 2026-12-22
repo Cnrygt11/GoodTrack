@@ -13,7 +13,7 @@
   cursor: pointer;
   transition: all 0.2s ease;
   outline: none;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-body);
   height: 32px;
   box-sizing: border-box;
 }

@@ -22,7 +22,7 @@ export type StatusConfig = {
  * @param t - Translation function.
  * @param options.iconSize - Icon pixel size (default: 11).
  * @param options.role - 'seller' or 'mfr'. Affects the "production" status
- *   accent color (seller → amber, mfr → cyan). Default: 'seller'.
+ *   accent color. Default: 'seller'.
  */
 export function getStatusConfig(
   status: string,
@@ -53,27 +53,27 @@ export function getStatusConfig(
 
   switch (displayStatus) {
     case ORDER_STATUS.AWAITING:
-      return { color: '#f59e0b', bg: 'rgba(245,158,11,0.1)', border: 'rgba(245,158,11,0.3)', icon: React.createElement(Clock, { size: sz }), label: t('statusPendingApproval') };
+      return { color: 'var(--status-awaiting)', bg: 'rgba(245,158,11,0.1)', border: 'rgba(245,158,11,0.3)', icon: React.createElement(Clock, { size: sz }), label: t('statusPendingApproval') };
     case ORDER_STATUS.CORRECTED:
-      return { color: '#00bcd4', bg: 'rgba(0,188,212,0.1)', border: 'rgba(0,188,212,0.3)', icon: React.createElement(Clock, { size: sz }), label: t('statusCorrected') };
+      return { color: 'var(--status-corrected)', bg: 'rgba(0,188,212,0.1)', border: 'rgba(0,188,212,0.3)', icon: React.createElement(Clock, { size: sz }), label: t('statusCorrected') };
     case ORDER_STATUS.BROKEN:
-      return { color: '#ef4444', bg: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.3)', icon: React.createElement(AlertTriangle, { size: sz }), label: t('statusBroken') };
+      return { color: 'var(--danger)', bg: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.3)', icon: React.createElement(AlertTriangle, { size: sz }), label: t('statusBroken') };
     case ORDER_STATUS.PRODUCTION:
       return { ...productionStyle, icon: React.createElement(Clock, { size: sz }), label: isReproduction ? t('statusReproduction') : t('statusInProduction') };
     case ORDER_STATUS.COMPLETED:
-      return { color: '#22c55e', bg: 'rgba(34,197,94,0.1)', border: 'rgba(34,197,94,0.3)', icon: React.createElement(CheckCircle2, { size: sz }), label: isReproduction ? t('statusReproductionCompleted') : t('statusCompleted') };
+      return { color: 'var(--success)', bg: 'rgba(34,197,94,0.1)', border: 'rgba(34,197,94,0.3)', icon: React.createElement(CheckCircle2, { size: sz }), label: isReproduction ? t('statusReproductionCompleted') : t('statusCompleted') };
     case ORDER_STATUS.DELIVERED:
-      return { color: '#8bc34a', bg: 'rgba(139,195,74,0.1)', border: 'rgba(139,195,74,0.3)', icon: React.createElement(CheckCircle2, { size: sz }), label: isReproduction ? t('statusReproductionDelivered') : t('statusDelivered') };
+      return { color: 'var(--status-delivered)', bg: 'rgba(139,195,74,0.1)', border: 'rgba(139,195,74,0.3)', icon: React.createElement(CheckCircle2, { size: sz }), label: isReproduction ? t('statusReproductionDelivered') : t('statusDelivered') };
     case ORDER_STATUS.DEFECTIVE:
-      return { color: '#ef4444', bg: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.3)', icon: React.createElement(XCircle, { size: sz }), label: t('statusDefective') };
+      return { color: 'var(--danger)', bg: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.3)', icon: React.createElement(XCircle, { size: sz }), label: t('statusDefective') };
     case ORDER_STATUS.MISSING:
-      return { color: '#ff5722', bg: 'rgba(255,87,34,0.1)', border: 'rgba(255,87,34,0.3)', icon: React.createElement(AlertTriangle, { size: sz }), label: t('statusMissing') };
+      return { color: 'var(--status-missing)', bg: 'rgba(255,87,34,0.1)', border: 'rgba(255,87,34,0.3)', icon: React.createElement(AlertTriangle, { size: sz }), label: t('statusMissing') };
     case ORDER_STATUS.TO_SHIP:
-      return { color: '#a855f7', bg: 'rgba(168,85,247,0.1)', border: 'rgba(168,85,247,0.3)', icon: React.createElement(Send, { size: sz }), label: t('statusToShip') };
+      return { color: 'var(--status-to-ship)', bg: 'rgba(168,85,247,0.1)', border: 'rgba(168,85,247,0.3)', icon: React.createElement(Send, { size: sz }), label: t('statusToShip') };
     case ORDER_STATUS.SHIPPED:
-      return { color: '#94a3b8', bg: 'rgba(148,163,184,0.08)', border: 'rgba(148,163,184,0.2)', icon: React.createElement(Archive, { size: sz }), label: t('statusShipped') };
+      return { color: 'var(--muted)', bg: 'rgba(148,163,184,0.08)', border: 'rgba(148,163,184,0.2)', icon: React.createElement(Archive, { size: sz }), label: t('statusShipped') };
     case ORDER_STATUS.CANCELLED:
-      return { color: '#6b7280', bg: 'rgba(107,114,128,0.08)', border: 'rgba(107,114,128,0.2)', icon: React.createElement(Ban, { size: sz }), label: t('statusCancelled') };
+      return { color: 'var(--muted)', bg: 'rgba(107,114,128,0.08)', border: 'rgba(107,114,128,0.2)', icon: React.createElement(Ban, { size: sz }), label: t('statusCancelled') };
     default:
       return { color: 'var(--muted)', bg: 'transparent', border: 'var(--border)', icon: React.createElement(Package, { size: sz }), label: status };
   }
