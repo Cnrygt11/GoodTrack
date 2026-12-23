@@ -1,16 +1,18 @@
-import { ChangeEvent, FormEvent, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
-import { useToast } from '../context/ToastContext';
 import { api } from '../services/apiClient';
-import { compressImage } from '../utils/imageHelper';
+import { compressImage, takeFiles } from '../utils/imageHelper';
 import type useOrderMutation from './useOrderMutation';
+import useRequest from './useRequest';
+
+const IMAGE_KEY = 'image';
 
 export type DefectType = 'defective' | 'missing';
 
 /** Satıcının teslim alınan sipariş için hata veya eksik bildirme penceresi. */
 export default function useDefectReport({ run, busyIds }: ReturnType<typeof useOrderMutation>) {
-  const { showToast } = useToast();
   const { t } = useSettings();
+  const { request, busyKeys } = useRequest();
 
   const [report, setReport] = useState<{ orderId: string; type: DefectType } | null>(null);
   const [note, setNote] = useState('');
@@ -24,18 +26,13 @@ export default function useDefectReport({ run, busyIds }: ReturnType<typeof useO
     setImageName('');
   };
 
-  const handleImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const input = e.target;
-    const file = input.files?.[0];
+  const changeImage = (input: HTMLInputElement) => {
+    const [file] = takeFiles(input);
     if (!file) return;
-    try {
+    void request(IMAGE_KEY, async () => {
       setImage(await compressImage(file));
       setImageName(file.name);
-    } catch {
-      showToast(t('imageCompressionError'), true);
-    } finally {
-      input.value = ''; // Aynı dosya yeniden seçilebilsin.
-    }
+    });
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -60,8 +57,8 @@ export default function useDefectReport({ run, busyIds }: ReturnType<typeof useO
       setNote,
       image,
       imageName,
-      isSaving: report !== null && busyIds.has(report.orderId),
-      onImageChange: handleImageChange,
+      isBusy: busyKeys.size > 0 || (report !== null && busyIds.has(report.orderId)),
+      changeImage,
       onSubmit: handleSubmit,
     },
   };

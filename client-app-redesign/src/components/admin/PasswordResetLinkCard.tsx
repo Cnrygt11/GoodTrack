@@ -35,7 +35,7 @@ export function PasswordResetLinkCard() {
             onChange={(event) => setUsername(event.target.value)}
           />
           <button type="submit" className="btn-primary" disabled={creating || !username.trim()}>
-            {creating && <Loader2 size={16} className="spinner" />}
+            {creating && <Loader2 size={16} className="animate-spin" />}
             {t('adminResetCreate')}
           </button>
         </form>

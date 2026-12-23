@@ -1,177 +1,163 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { MapPin, X, ChevronDown } from 'lucide-react';
+import { KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ChevronDown, MapPin, X } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
+import useDismiss from '../../hooks/useDismiss';
 import { TURKISH_PROVINCES } from '../../utils/constants';
+import { foldText } from '../../utils/text';
 
-/**
- * 81 il için aramalı dropdown (combobox). Kullanıcı yazarak filtreler; listeyi
- * kaydırmadan kendi iline ulaşır. Türkçe aksan katlaması yapılır: "istanbul",
- * "hakka", "sanli" gibi aksansız yazımlar da eşleşir.
- */
 interface CitySelectProps {
+  id?: string;
   /** Seçili il ('' = seçim yok). */
   value: string;
   onSelect: (city: string) => void;
-  /** Seçimi temizleme desteklenecekse ver; input sağında X butonu çıkar. */
+  /** Verilirse seçim, alanın sağındaki düğmeyle kaldırılabilir. */
   onClear?: () => void;
-  /** true: seçim sonrası input temizlenir ve değer inputta gösterilmez (çoklu-seçim filtre modu). */
+  /** Çoklu seçim: seçilen il alanda gösterilmez, alan yeni aramaya hazır kalır. */
   clearOnSelect?: boolean;
   placeholder: string;
   noMatchText: string;
-  disabled?: boolean;
 }
 
-/** Türkçe aksan/harf katlaması: iki taraf da katlanır, aksansız aramalar eşleşir. */
-function foldTr(s: string): string {
-  return s
-    .toLocaleLowerCase('tr-TR')
-    .replace(/â/g, 'a')
-    .replace(/î/g, 'i')
-    .replace(/û/g, 'u')
-    .replace(/ı/g, 'i')
-    .replace(/ğ/g, 'g')
-    .replace(/ü/g, 'u')
-    .replace(/ş/g, 's')
-    .replace(/ö/g, 'o')
-    .replace(/ç/g, 'c');
+/** Aranan metinle başlayan iller önce, içinde geçenler sonra gelir. */
+function findProvinces(query: string): string[] {
+  const text = foldText(query.trim());
+  const position = (city: string) => foldText(city).indexOf(text);
+  return TURKISH_PROVINCES.filter((city) => position(city) >= 0).sort(
+    (a, b) => Number(position(a) > 0) - Number(position(b) > 0),
+  );
 }
 
+/** 81 il için aramalı seçim. Aksansız ve küçük harfle yazılan adlar da eşleşir. */
 export default function CitySelect({
+  id,
   value,
   onSelect,
   onClear,
   clearOnSelect = false,
   placeholder,
   noMatchText,
-  disabled = false,
 }: CitySelectProps) {
   const { t } = useSettings();
+  const listId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const matches = useMemo(() => findProvinces(query), [query]);
 
-  const filtered = useMemo(() => {
-    const q = foldTr(query.trim());
-    if (!q) return TURKISH_PROVINCES;
-    // Önce baştan eşleşenler, sonra içeren eşleşmeler.
-    const starts = TURKISH_PROVINCES.filter((p) => foldTr(p).startsWith(q));
-    const contains = TURKISH_PROVINCES.filter(
-      (p) => !foldTr(p).startsWith(q) && foldTr(p).includes(q),
-    );
-    return [...starts, ...contains];
-  }, [query]);
+  const open = () => {
+    setIsOpen(true);
+    setHighlighted(0);
+  };
 
-  // Dışarı tıklanınca kapan.
-  useEffect(() => {
-    if (!isOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-        setQuery('');
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [isOpen]);
-
-  // Vurgulanan öğe görünür kalsın.
-  useEffect(() => {
-    if (!isOpen || !listRef.current) return;
-    const el = listRef.current.children[highlighted] as HTMLElement | undefined;
-    el?.scrollIntoView({ block: 'nearest' });
-  }, [highlighted, isOpen]);
+  const close = () => {
+    setIsOpen(false);
+    setQuery('');
+  };
 
   const select = (city: string) => {
     onSelect(city);
-    setQuery('');
-    setIsOpen(false);
+    close();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!isOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) {
-      setIsOpen(true);
+  /** Alandan çıkınca yazılan il kaybolmaz: adı tam yazıldıysa veya tek seçenek kaldıysa seçilir. */
+  const leave = () => {
+    const typed = foldText(query.trim());
+    const exact = matches.find((city) => foldText(city) === typed);
+    const city = exact ?? (matches.length === 1 ? matches[0] : undefined);
+    if (typed && city && !clearOnSelect) select(city);
+    else close();
+  };
+
+  // Telefonda boş yere dokunmak alandan çıkarmayabilir; liste yine de kapanmalı.
+  useDismiss(isOpen, leave, root);
+
+  useEffect(() => {
+    list.current?.children[highlighted]?.scrollIntoView({ block: 'nearest' });
+  }, [highlighted, isOpen]);
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!isOpen) {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+        e.preventDefault();
+        open();
+      }
       return;
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlighted((h) => Math.min(h + 1, filtered.length - 1));
+      setHighlighted(Math.min(highlighted + 1, matches.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setHighlighted((h) => Math.max(h - 1, 0));
+      setHighlighted(Math.max(highlighted - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (filtered[highlighted]) select(filtered[highlighted]);
+      if (matches[highlighted]) select(matches[highlighted]);
     } else if (e.key === 'Escape') {
-      setIsOpen(false);
-      setQuery('');
+      e.stopPropagation(); // Yalnız liste kapansın; yazılan metin seçilmesin.
+      close();
     }
   };
 
-  // Filtre modunda (clearOnSelect) input daima arama alanıdır; tekli modda kapalıyken seçimi gösterir.
-  const inputValue = isOpen ? query : clearOnSelect ? '' : value;
-  const showClear = Boolean(onClear && value && !isOpen && !clearOnSelect && !disabled);
+  const shownValue = clearOnSelect ? '' : value;
 
   return (
-    <div className="city-select" ref={rootRef}>
+    <div className="city-select" ref={root}>
       <div className="form-group-with-icon city-select-input-wrap">
         <MapPin size={14} />
         <input
+          id={id}
           type="text"
           role="combobox"
           aria-expanded={isOpen}
           aria-autocomplete="list"
-          placeholder={value && !clearOnSelect ? value : placeholder}
-          value={inputValue}
-          disabled={disabled}
-          onFocus={() => {
-            setIsOpen(true);
-            setHighlighted(0);
-          }}
+          aria-controls={listId}
+          aria-activedescendant={isOpen ? `${listId}-${highlighted}` : undefined}
+          autoComplete="off"
+          placeholder={shownValue || placeholder}
+          value={isOpen ? query : shownValue}
+          onFocus={open}
+          onClick={open}
+          onBlur={leave}
           onChange={(e) => {
             setQuery(e.target.value);
-            setHighlighted(0);
-            if (!isOpen) setIsOpen(true);
+            open();
           }}
           onKeyDown={handleKeyDown}
         />
-        {showClear ? (
+        {onClear && shownValue && !isOpen ? (
           <button
             type="button"
             className="city-select-clear"
-            onClick={() => onClear?.()}
+            onClick={onClear}
             title={t('clearBtn')}
+            aria-label={t('clearBtn')}
           >
             <X size={13} />
           </button>
         ) : (
-          <ChevronDown size={14} className={`city-select-chevron ${isOpen ? 'open' : ''}`} />
+          <ChevronDown size={14} className={`city-select-chevron${isOpen ? ' open' : ''}`} />
         )}
       </div>
 
       {isOpen && (
-        <ul className="city-select-panel" ref={listRef} role="listbox">
-          {filtered.length === 0 ? (
-            <li className="city-select-empty">{noMatchText}</li>
-          ) : (
-            filtered.map((city, i) => (
-              <li
-                key={city}
-                role="option"
-                aria-selected={city === value}
-                className={`city-select-option ${i === highlighted ? 'highlighted' : ''} ${city === value ? 'selected' : ''}`}
-                onPointerDown={(e) => {
-                  // pointerdown: dış-tıklama kapatıcısından önce seçim işlensin.
-                  e.preventDefault();
-                  select(city);
-                }}
-                onMouseEnter={() => setHighlighted(i)}
-              >
-                {city}
-              </li>
-            ))
-          )}
+        <ul className="city-select-panel" id={listId} ref={list} role="listbox">
+          {matches.length === 0 && <li className="city-select-empty">{noMatchText}</li>}
+          {matches.map((city, index) => (
+            <li
+              key={city}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={city === value}
+              className={`city-select-option${index === highlighted ? ' highlighted' : ''}${city === value ? ' selected' : ''}`}
+              onPointerDown={(e) => e.preventDefault()} // Alan odakta kalsın ki seçim çıkıştan önce işlensin.
+              onClick={() => select(city)}
+              onMouseEnter={() => setHighlighted(index)}
+            >
+              {city}
+            </li>
+          ))}
         </ul>
       )}
     </div>

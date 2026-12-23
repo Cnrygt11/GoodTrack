@@ -1,85 +1,52 @@
-import { Camera, Trash2, Plus, Image as ImageIcon } from 'lucide-react';
-import { TranslationKey } from '../../services/translations';
+import { useRef } from 'react';
+import { Camera, Image as ImageIcon, Plus, Trash2 } from 'lucide-react';
+import { useSettings } from '../../context/SettingsContext';
+import { MAX_SHOWCASE_IMAGES, MIN_SHOWCASE_IMAGES } from '../../hooks/useProfile';
+import type { ShowcaseImage } from '../../utils/profileValues';
 
 interface ProductShowcaseGalleryProps {
-  t: (key: TranslationKey) => string;
-  productImages: string[];
-  galleryInputRef: React.RefObject<HTMLInputElement | null>;
-  replaceInputRefs: React.MutableRefObject<(HTMLInputElement | null)[]>;
-  /** Ref kaydı üst bileşende yapılır: prop olarak gelen ref nesnesi burada mutasyona uğratılamaz. */
-  registerReplaceInput: (index: number, el: HTMLInputElement | null) => void;
-  handleAddProductImage: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  handleRemoveProductImage: (index: number) => void;
-  handleReplaceProductImage: (index: number, e: React.ChangeEvent<HTMLInputElement>) => void;
+  images: ShowcaseImage[];
+  onAdd: (input: HTMLInputElement) => void;
+  onReplace: (id: string, input: HTMLInputElement) => void;
+  onRemove: (id: string) => void;
 }
 
+/** Üreticinin vitrin görselleri: ekleme, değiştirme ve silme. */
 export default function ProductShowcaseGallery({
-  t,
-  productImages,
-  galleryInputRef,
-  replaceInputRefs,
-  registerReplaceInput,
-  handleAddProductImage,
-  handleRemoveProductImage,
-  handleReplaceProductImage,
+  images,
+  onAdd,
+  onReplace,
+  onRemove,
 }: ProductShowcaseGalleryProps) {
+  const { t } = useSettings();
+  const addInput = useRef<HTMLInputElement>(null);
+  const isIncomplete = images.length < MIN_SHOWCASE_IMAGES;
+
   return (
-    <div className="form-group">
-      <div className="showcase-header">
-        <label>{t('productImagesLabel')}</label>
-        <span
-          style={{
-            fontSize: '11px',
-            color:
-              productImages.length < 3 || productImages.length > 10
-                ? 'var(--danger)'
-                : 'var(--success)',
-          }}
-        >
-          {productImages.length} / 10
+    <div className="form-group" role="group" aria-labelledby="profile-gallery">
+      <div className="field-header">
+        <span id="profile-gallery" className="field-label">
+          {t('productImagesLabel')}
+        </span>
+        <span className={`field-counter${isIncomplete ? ' field-counter--missing' : ''}`}>
+          {images.length} / {MAX_SHOWCASE_IMAGES}
         </span>
       </div>
 
       <div className="profile-img-grid">
-        {productImages.map((img, index) => (
-          <div key={img.substring(0, 50)} className="profile-img-item">
-            <img src={img} alt={`Showcase ${index + 1}`} />
-
-            {/* Hover Overlay Actions */}
-            <div className="profile-img-overlay">
-              <button
-                type="button"
-                onClick={() => replaceInputRefs.current[index]?.click()}
-                title={t('btnReplace')}
-              >
-                <Camera size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRemoveProductImage(index)}
-                className="delete"
-                title={t('deleteBtn')}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-
-            {/* Hidden input for replacing */}
-            <input
-              type="file"
-              ref={(el) => registerReplaceInput(index, el)}
-              onChange={(e) => handleReplaceProductImage(index, e)}
-              accept="image/*"
-              className="hidden-file-input"
-            />
-          </div>
+        {images.map((image, index) => (
+          <GalleryItem
+            key={image.id}
+            src={image.src}
+            label={`${t('productGalleryLabel')} ${index + 1}`}
+            onReplace={(input) => onReplace(image.id, input)}
+            onRemove={() => onRemove(image.id)}
+          />
         ))}
-
-        {/* Add Image Button */}
-        {productImages.length < 10 && (
+        {images.length < MAX_SHOWCASE_IMAGES && (
           <button
             type="button"
-            onClick={() => galleryInputRef.current?.click()}
+            onClick={() => addInput.current?.click()}
             className="profile-add-img-btn"
           >
             <Plus size={20} />
@@ -87,22 +54,65 @@ export default function ProductShowcaseGallery({
           </button>
         )}
       </div>
-
       <input
         type="file"
-        ref={galleryInputRef}
-        onChange={handleAddProductImage}
+        ref={addInput}
+        onChange={(e) => onAdd(e.target)}
         accept="image/*"
         multiple
         className="hidden-file-input"
       />
 
-      {productImages.length < 3 && (
+      {isIncomplete && (
         <div className="showcase-warning">
           <ImageIcon size={14} />
           {t('mfrVisibilityWarning')}
         </div>
       )}
+    </div>
+  );
+}
+
+interface GalleryItemProps {
+  src: string;
+  label: string;
+  onReplace: (input: HTMLInputElement) => void;
+  onRemove: () => void;
+}
+
+function GalleryItem({ src, label, onReplace, onRemove }: GalleryItemProps) {
+  const { t } = useSettings();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  return (
+    <div className="profile-img-item">
+      <img src={src} alt={label} />
+      <div className="profile-img-overlay">
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          title={t('btnReplace')}
+          aria-label={`${t('btnReplace')}: ${label}`}
+        >
+          <Camera size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="delete"
+          title={t('deleteBtn')}
+          aria-label={`${t('deleteBtn')}: ${label}`}
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
+      <input
+        type="file"
+        ref={fileInput}
+        onChange={(e) => onReplace(e.target)}
+        accept="image/*"
+        className="hidden-file-input"
+      />
     </div>
   );
 }

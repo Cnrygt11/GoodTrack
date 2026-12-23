@@ -22,6 +22,14 @@
   padding: 0;
 }
 
+/* Tarayıcı, form öğelerini sayfanın yazı tipi yerine kendi yazı tipiyle çizer. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 html {
   /* Scrollbar oluğu her zaman ayrılır: dikey scrollbar belirip kaybolduğunda
      (ör. devtools açılınca viewport küçülüp içerik taşınca) ortalanmış içeriğin

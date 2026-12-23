@@ -1,31 +1,23 @@
 import { Building2 } from 'lucide-react';
-import { TranslationKey } from '../../services/translations';
+import { useSettings } from '../../context/SettingsContext';
+import { BIO_LIMIT, type ProfileValues } from '../../hooks/useProfile';
 import { MANUFACTURER_CATEGORIES } from '../../utils/constants';
+import { categoryLabel } from '../../utils/profileValues';
 import CitySelect from '../ui/CitySelect';
 
 interface MfrBusinessFieldsProps {
-  t: (key: TranslationKey) => string;
-  city: string;
-  setCity: (v: string) => void;
-  address: string;
-  setAddress: (v: string) => void;
-  bio: string;
-  setBio: (v: string) => void;
-  keywords: string[];
-  handleToggleKeyword: (cat: string) => void;
+  values: ProfileValues;
+  onChange: (patch: Partial<ProfileValues>) => void;
+  onToggleKeyword: (category: string) => void;
 }
 
 export default function MfrBusinessFields({
-  t,
-  city,
-  setCity,
-  address,
-  setAddress,
-  bio,
-  setBio,
-  keywords,
-  handleToggleKeyword,
+  values,
+  onChange,
+  onToggleKeyword,
 }: MfrBusinessFieldsProps) {
+  const { t } = useSettings();
+
   return (
     <>
       <div className="profile-mfr-divider">
@@ -35,62 +27,65 @@ export default function MfrBusinessFields({
         </h3>
       </div>
 
-      {/* City & Address */}
       <div className="form-row-responsive">
         <div className="form-group">
-          <label>{t('cityLabel')}</label>
+          <label htmlFor="profile-city">{t('cityLabel')}</label>
           <CitySelect
-            value={city}
-            onSelect={setCity}
-            onClear={() => setCity('')}
+            id="profile-city"
+            value={values.city}
+            onSelect={(city) => onChange({ city })}
+            onClear={() => onChange({ city: '' })}
             placeholder={t('citySelectPlaceholder')}
             noMatchText={t('noCityMatch')}
           />
         </div>
         <div className="form-group flex-2">
-          <label>{t('addressLabel')}</label>
+          <label htmlFor="profile-address">{t('addressLabel')}</label>
           <input
+            id="profile-address"
             type="text"
+            autoComplete="street-address"
             placeholder={t('addressLabel')}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            value={values.address}
+            onChange={(e) => onChange({ address: e.target.value })}
           />
         </div>
       </div>
 
-      {/* Biography (Bio) */}
       <div className="form-group">
-        <div className="bio-header">
-          <label>{t('bioLabel')}</label>
-          <span
-            style={{ fontSize: '11px', color: bio.length > 500 ? 'var(--danger)' : 'var(--muted)' }}
-          >
-            {bio.length} / 500
+        <div className="field-header">
+          <label htmlFor="profile-bio">{t('bioLabel')}</label>
+          <span className="field-counter">
+            {values.bio.length} / {BIO_LIMIT}
           </span>
         </div>
         <textarea
+          id="profile-bio"
           placeholder={t('bioPlaceholder')}
-          value={bio}
-          onChange={(e) => setBio(e.target.value.slice(0, 500))}
+          value={values.bio}
+          maxLength={BIO_LIMIT}
+          onChange={(e) => onChange({ bio: e.target.value })}
           rows={4}
           className="bio-textarea"
         />
       </div>
 
-      {/* Keywords/Categories selection (Max 3) */}
-      <div className="form-group">
-        <label>{t('keywordsLabel')}</label>
+      <div className="form-group" role="group" aria-labelledby="profile-keywords">
+        <span id="profile-keywords" className="field-label">
+          {t('keywordsLabel')}
+        </span>
         <div className="keywords-grid">
-          {MANUFACTURER_CATEGORIES.map((cat) => {
-            const isSelected = keywords.includes(cat);
+          {MANUFACTURER_CATEGORIES.map((category) => {
+            const isSelected = values.keywords.includes(category);
             return (
               <button
-                key={cat}
+                key={category}
                 type="button"
-                onClick={() => handleToggleKeyword(cat)}
-                className={`btn-keyword ${isSelected ? 'active' : ''}`}
+                aria-pressed={isSelected}
+                onClick={() => onToggleKeyword(category)}
+                className={`btn-keyword${isSelected ? ' active' : ''}`}
               >
-                {t(`category_${cat.replace(/\s+/g, '_')}` as TranslationKey)}
+                {categoryLabel(category, t)}
               </button>
             );
           })}

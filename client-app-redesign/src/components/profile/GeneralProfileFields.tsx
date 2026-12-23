@@ -1,80 +1,78 @@
 import { Mail, Phone } from 'lucide-react';
-import { TranslationKey } from '../../services/translations';
+import { useSettings } from '../../context/SettingsContext';
+import type { ProfileValues } from '../../hooks/useProfile';
 
 interface GeneralProfileFieldsProps {
-  t: (key: TranslationKey) => string;
   username: string;
-  firstName: string;
-  setFirstName: (v: string) => void;
-  lastName: string;
-  setLastName: (v: string) => void;
-  email: string;
-  setEmail: (v: string) => void;
-  phoneNumber: string;
-  setPhoneNumber: (v: string) => void;
+  values: ProfileValues;
+  onChange: (patch: Partial<ProfileValues>) => void;
 }
 
 export default function GeneralProfileFields({
-  t,
   username,
-  firstName,
-  setFirstName,
-  lastName,
-  setLastName,
-  email,
-  setEmail,
-  phoneNumber,
-  setPhoneNumber,
+  values,
+  onChange,
 }: GeneralProfileFieldsProps) {
+  const { t } = useSettings();
+
   return (
     <div className="profile-fields-stack">
-      {/* Username display (non-editable) */}
       <div className="form-group">
-        <label className="label-muted">{t('username')}</label>
-        <div className="form-group-with-icon">
-          <input type="text" value={`@${username}`} disabled />
-        </div>
+        <label htmlFor="profile-username">{t('username')}</label>
+        <input id="profile-username" type="text" value={`@${username}`} disabled />
       </div>
 
-      {/* Name Fields (row) */}
-      <div className="profile-names-row">
-        <div className="form-group">
-          <label>{t('firstName')}</label>
-          <input
-            type="text"
-            required
-            value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-          />
-        </div>
-        <div className="form-group">
-          <label>{t('lastName')}</label>
-          <input
-            type="text"
-            required
-            value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Email & Phone */}
       <div className="form-row-responsive">
         <div className="form-group">
-          <label>{t('emailLabel')}</label>
+          <label htmlFor="profile-first-name">{t('firstName')}</label>
+          <input
+            id="profile-first-name"
+            type="text"
+            autoComplete="given-name"
+            required
+            value={values.firstName}
+            onChange={(e) => onChange({ firstName: e.target.value })}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="profile-last-name">{t('lastName')}</label>
+          <input
+            id="profile-last-name"
+            type="text"
+            autoComplete="family-name"
+            required
+            value={values.lastName}
+            onChange={(e) => onChange({ lastName: e.target.value })}
+          />
+        </div>
+      </div>
+
+      <div className="form-row-responsive">
+        <div className="form-group">
+          <label htmlFor="profile-email">{t('emailLabel')}</label>
           <div className="form-group-with-icon">
             <Mail size={14} />
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input
+              id="profile-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={values.email}
+              onChange={(e) => onChange({ email: e.target.value })}
+            />
           </div>
         </div>
         <div className="form-group">
-          <label>{t('phone')}</label>
+          <label htmlFor="profile-phone">{t('phone')}</label>
           <div className="form-group-with-icon">
             <Phone size={14} />
             <input
-              type="text"
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
+              id="profile-phone"
+              type="tel"
+              autoComplete="tel"
+              required
+              value={values.phoneNumber}
+              onChange={(e) => onChange({ phoneNumber: e.target.value })}
               placeholder="+90 555 555 5555"
             />
           </div>

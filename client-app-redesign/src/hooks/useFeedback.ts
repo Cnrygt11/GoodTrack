@@ -2,24 +2,11 @@ import { FormEvent, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../services/apiClient';
+import { type FeedbackCategory, toFeedbackTitle } from '../utils/feedbackTitle';
 import useRequest from './useRequest';
 
-export type FeedbackCategory = 'bug' | 'suggestion' | 'other';
-
-/** Kategori ayrı bir alan olarak saklanmaz; yönetici ekranı onu başlıktaki bu etiketten okur. */
-const TITLE_TAGS: Record<FeedbackCategory, string> = {
-  bug: '[BUG]',
-  suggestion: '[SUGGESTION]',
-  other: '[OTHER]',
-};
-
 const SEND_KEY = 'send';
-const TITLE_LIMIT = 100;
 const BROWSER_INFO_LIMIT = 500;
-
-/** Etiketle birlikte sunucunun başlık sınırını aşmayan en uzun konu. */
-export const SUBJECT_LIMIT =
-  TITLE_LIMIT - Math.max(...Object.values(TITLE_TAGS).map((tag) => tag.length)) - 1;
 
 const describeBrowser = () =>
   [
@@ -56,7 +43,7 @@ export default function useFeedback() {
     }
     const wasSent = await request(SEND_KEY, () =>
       api.submitFeedback({
-        title: `${TITLE_TAGS[category]} ${subject.trim()}`,
+        title: toFeedbackTitle(category, subject),
         message: message.trim(),
         browserInfo: describeBrowser(),
       }),

@@ -1,5 +1,8 @@
 import { translations, type Language } from '../services/translations';
 
+/** Sunucu, e-postası doğrulanmamış hesabı ayrı bir kodla değil bu mesajla bildirir. */
+export const EMAIL_UNVERIFIED = 'Lütfen e-posta adresinizi doğrulayın!';
+
 // The API returns Turkish messages without stable error codes. Keep this mapping at the display boundary.
 const english: Record<string, string> = {
   'Yalnızca satıcılara kredi eklenebilir.': 'Only sellers can receive credits.',
@@ -30,7 +33,6 @@ const english: Record<string, string> = {
     'Approve the order before marking it as shipped.',
   'Etsy entegrasyonu Pro ve Enterprise planlarında kullanılabilir.':
     'Etsy integration is available on the Pro and Enterprise plans.',
-  'Etsy API anahtarları yapılandırılmamış.': 'Etsy API keys are not configured.',
   'Bu e-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.':
     'If this email is registered, a reset link has been sent. Check your inbox and spam folder.',
   'Şifre sıfırlama şu anda kullanılamıyor. Lütfen destek ile iletişime geçin.':
@@ -85,7 +87,7 @@ const english: Record<string, string> = {
   'Kullanıcı adı sadece İngilizce küçük harfler, rakamlar ve alt çizgi (_) içerebilir, 3-15 karakter uzunluğunda olmalıdır!':
     'Use 3–15 lowercase English letters, numbers or underscores for your username.',
   'Kullanıcı adı ve şifre zorunludur!': 'Enter your username and password.',
-  'Lütfen e-posta adresinizi doğrulayın!': 'Please verify your email address.',
+  [EMAIL_UNVERIFIED]: 'Please verify your email address.',
   'E-posta adresi boş bırakılamaz.': 'Enter your email address.',
   'Geçersiz e-posta adresi formatı.': 'Enter a valid email address.',
   'Eski şifre hatalı!': 'Incorrect current password.',
@@ -107,9 +109,6 @@ const english: Record<string, string> = {
     'Only active accounts can be made administrators.',
   'Token ve Refresh Token zorunludur!': 'Please sign in again.',
   'Yenileme isteği verisi eksik.': 'Please sign in again.',
-  'Geçersiz refresh token / Invalid refresh token': 'Invalid session. Please sign in again.',
-  'Refresh token süresi dolmuş / Refresh token has expired':
-    'Your session expired. Please sign in again.',
   'Kullanıcı bulunamadı / User not found': 'User not found.',
   'Kullanıcı bulunamadı. / User not found.': 'User not found.',
   'Kullanıcılardan biri bulunamadı.': 'One of the users could not be found.',
@@ -182,6 +181,8 @@ const english: Record<string, string> = {
     'Upload a JPEG, PNG, GIF or WebP image.',
   'Geçersiz görsel formatı! Yalnızca JPEG, PNG, GIF veya WEBP formatındaki base64 verileri kabul edilir.':
     'The image must be a valid JPEG, PNG, GIF or WebP file.',
+  'Görsel açılamadı. Lütfen JPEG, PNG, GIF veya WebP biçiminde bir dosya seçin.':
+    'The image could not be opened. Choose a JPEG, PNG, GIF or WebP file.',
   'Görsel boyutu çok büyük! Lütfen en fazla 5 MB boyutunda bir görsel yükleyin.':
     'Upload an image no larger than 5 MB.',
   'Etsy bağlantısı henüz yapılandırılmamış. Lütfen sistem yöneticinizle iletişime geçin.':
@@ -191,7 +192,6 @@ const english: Record<string, string> = {
   'Kullanıcıya ait Etsy mağazası bulunamadı.': 'No Etsy shop was found for this account.',
   'Mağaza bilgisi eksik.': 'Shop details are missing.',
   'Etsy mağaza detayları alınamadı.': 'Could not get your Etsy shop details.',
-  'OAuth URL alınamadı.': 'Could not get the Etsy sign-in link.',
   'Geçersiz yönlendirme adresi.': 'Invalid redirect URL.',
   'Eksik parametre. CallbackUrl ve FrontendUrl zorunludur.':
     'The callback and frontend URLs are required.',
@@ -205,9 +205,6 @@ const english: Record<string, string> = {
     'Could not connect. Check your internet connection.',
   'Kayıt bulunamadı.': 'Record not found.',
   'İstenen adres bulunamadı.': 'The requested address was not found.',
-  'İstek zaman aşımına uğradı.': 'The request timed out.',
-  'Şifre boş olamaz!': 'Enter your password.',
-  'Yeni şifre boş olamaz!': 'Enter a new password.',
 };
 
 /** Metin sunucunun bilinen bir mesajı mı? Adres çubuğundan gelen metin ancak öyleyse gösterilir. */
@@ -277,15 +274,11 @@ export function extractErrorMessage(err: unknown, language: Language = currentLa
   if (message.includes('en az 8, en fazla 20 karakter')) return translations.en.passwordLengthError;
   if (message.startsWith('Geçersiz telefon numarası'))
     return english['Geçersiz telefon numarası formatı!'];
-  if (message.startsWith('Resim yüklenirken hata')) return 'Could not load the image.';
-  if (message.startsWith('Dosya okunurken hata')) return 'Could not read the file.';
   if (message.includes('boyutu çok büyük')) return 'Upload an image no larger than 5 MB.';
   if (message.includes('yetkiniz yok') || message.startsWith('Bu işlemi sadece'))
     return english['Bu işlem için yetkiniz yok.'];
   if (message.includes('planına sahipsiniz')) return 'You are already on this plan.';
   if (message.startsWith('Geçersiz durum bilgisi:')) return 'Invalid status.';
-  if (message.startsWith('Sipariş eşitleme başarısız')) return 'Could not sync orders.';
-  if (message.startsWith('Ürün eşitleme başarısız')) return 'Could not sync listings.';
   if (message.startsWith('Sadece ') && message.endsWith('ekleyebilirsiniz.'))
     return 'Choose a user with the other account type.';
   // Never expose an untranslated server message in English mode.

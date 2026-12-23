@@ -112,66 +112,6 @@
   padding: 24px;
   min-height: calc(100vh - 100px);
 }
-.list-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 16px;
-  margin-bottom: 24px;
-  width: 100%;
-}
-
-.segmented-control {
-  display: flex;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 6px;
-  border-radius: 12px;
-  gap: 6px;
-  width: 580px;
-  max-width: 100%;
-}
-
-.segmented-btn {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  padding: 10px 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  position: relative;
-}
-
-.segmented-btn:hover {
-  background: var(--surface2);
-  color: var(--text);
-}
-
-.seller-theme .segmented-btn.active {
-  background: var(--accent-seller);
-  color: var(--color-on-accent);
-}
-
-.mfr-theme .segmented-btn.active {
-  background: var(--accent-mfr);
-  color: #05262c;
-}
-
-.light-theme .mfr-theme .segmented-btn.active {
-  color: #fff;
-}
 
 .topbar-actions {
   display: flex;
@@ -394,106 +334,7 @@
   }
 }
 
-@media (max-width: 1060px) {
-  .list-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-}
-
 @media (max-width: 768px) {
-  /* Scrollable segmented control buttons on mobile */
-  .segmented-control {
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    width: 100% !important;
-  }
-  .segmented-control::-webkit-scrollbar {
-    display: none;
-  }
-  .segmented-btn {
-    flex: 0 0 auto;
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
-  /* Scrollable tabs on mobile instead of wrapping/squeezing */
-  .auth-tabs {
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: none; /* Firefox */
-    -webkit-overflow-scrolling: touch;
-    width: 100% !important;
-  }
-
-  .auth-tabs::-webkit-scrollbar {
-    display: none; /* Chrome/Safari */
-  }
-
-  .auth-tab {
-    flex: 0 0 auto;
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-
-  /* Product Card Mobile Layout */
-  .product-card {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 14px;
-    padding: 18px;
-  }
-
-  .product-thumb {
-    width: 100% !important;
-    height: 140px !important;
-  }
-
-  /* Katalog kartı mobilde kompakt satır düzeninde kalır: 140px banner kuralı
-     sipariş kartları içindir; katalog kartının içeriği az olduğundan tam genişlik
-     fotoğraf kartı kaplayıp yazıları taşırıyordu. */
-  .catalog-card {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .catalog-card .product-thumb {
-    width: 64px !important;
-    height: 64px !important;
-  }
-
-  .catalog-card-actions {
-    flex-basis: 100%;
-  }
-
-  .product-status-dates {
-    align-items: flex-start !important;
-    text-align: left !important;
-    margin-right: 0 !important;
-    border-top: 1px solid var(--border);
-    padding-top: 10px !important;
-    width: 100%;
-  }
-
-  .complete-checkbox {
-    flex-direction: row !important;
-    justify-content: space-between !important;
-    width: 100%;
-    border-top: 1px solid var(--border);
-    padding-top: 10px !important;
-    margin-left: 0 !important;
-    align-items: center !important;
-  }
-
-  .complete-checkbox label {
-    font-size: 12px !important;
-  }
-
   .topbar {
     padding: 14px 16px;
   }
@@ -552,11 +393,5 @@
     left: 0;
     right: 0;
     min-width: 0;
-  }
-}
-
-@media (max-width: 600px) {
-  .form-grid {
-    grid-template-columns: 1fr;
   }
 }

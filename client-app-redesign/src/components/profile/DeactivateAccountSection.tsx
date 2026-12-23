@@ -1,47 +1,40 @@
-import { useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
 import { useSettings } from '../../context/SettingsContext';
-import Modal from '../ui/Modal';
+import { useToast } from '../../context/ToastContext';
+import useRequest from '../../hooks/useRequest';
 import { api } from '../../services/apiClient';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import PasswordInput from '../common/PasswordInput';
+import Modal from '../ui/Modal';
+
+const REQUEST_KEY = 'deactivate';
 
 /**
- * Hesap deaktivasyonu (soft-delete). Şifre onayı ister; onaylanınca hesabı deaktive edip
- * oturumu kapatır. Kullanıcı doğru şifreyle tekrar giriş yaparak hesabını reaktive edebilir.
+ * Hesabı pasifleştirme; şifre onayı ister ve oturumu kapatır. Kullanıcı doğru şifreyle yeniden
+ * giriş yaparsa hesabı tekrar açılır.
  */
 export default function DeactivateAccountSection() {
   const { t } = useSettings();
   const { logout } = useAuth();
   const { showToast } = useToast();
+  const { request, busyKeys } = useRequest();
+  const isBusy = busyKeys.has(REQUEST_KEY);
 
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
 
   const close = () => {
-    if (loading) return;
-    setOpen(false);
+    if (isBusy) return;
+    setIsOpen(false);
     setPassword('');
   };
 
-  const handleDeactivate = async () => {
-    if (!password) {
-      showToast(t('deactivatePasswordRequired'), true);
-      return;
-    }
-    try {
-      setLoading(true);
-      await api.deactivateAccount(password);
-      showToast(t('deactivateSuccess'));
-      setOpen(false);
-      logout(); // oturumu kapat → giriş ekranına yönlenir
-    } catch (err: unknown) {
-      showToast(extractErrorMessage(err), true);
-    } finally {
-      setLoading(false);
-    }
+  const deactivate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!(await request(REQUEST_KEY, () => api.deactivateAccount(password)))) return;
+    showToast(t('deactivateSuccess'));
+    logout();
   };
 
   return (
@@ -51,44 +44,40 @@ export default function DeactivateAccountSection() {
         <h3>{t('deactivateTitle')}</h3>
       </div>
       <p className="danger-zone-desc">{t('deactivateDesc')}</p>
-      <button type="button" className="btn-danger" onClick={() => setOpen(true)}>
+      <button type="button" className="btn-danger" onClick={() => setIsOpen(true)}>
         {t('deactivateButton')}
       </button>
 
-      <Modal isOpen={open} onClose={close}>
-        <div className="deactivate-modal">
+      <Modal isOpen={isOpen} onClose={close} isForm>
+        <form className="deactivate-modal" onSubmit={deactivate}>
           <div className="deactivate-modal-header">
             <AlertTriangle size={20} />
             <h3>{t('deactivateModalTitle')}</h3>
           </div>
           <p className="deactivate-modal-desc">{t('deactivateModalDesc')}</p>
 
-          <label className="deactivate-modal-label" htmlFor="deactivate-password">
-            {t('deactivatePasswordLabel')}
-          </label>
-          <input
-            id="deactivate-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            disabled={loading}
-          />
+          <div className="form-group">
+            <label htmlFor="deactivate-password">{t('deactivatePasswordLabel')}</label>
+            <PasswordInput
+              id="deactivate-password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={isBusy}
+            />
+          </div>
 
-          <div className="deactivate-modal-actions">
-            <button type="button" className="btn-secondary" onClick={close} disabled={loading}>
+          <div className="modal-actions modal-actions--tight">
+            <button type="button" className="btn-secondary" onClick={close} disabled={isBusy}>
               {t('cancelBtn')}
             </button>
-            <button
-              type="button"
-              className="btn-danger"
-              onClick={handleDeactivate}
-              disabled={loading}
-            >
-              {loading ? <Loader2 className="animate-spin" size={14} /> : t('deactivateConfirm')}
+            <button type="submit" className="btn-danger" disabled={isBusy}>
+              {isBusy && <Loader2 className="animate-spin" size={14} />}
+              {t('deactivateConfirm')}
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
     </div>
   );

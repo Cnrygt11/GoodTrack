@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ROUTES } from '../constants/routes';
@@ -8,7 +8,7 @@ import { useToast } from '../context/ToastContext';
 import { api, ApiError, CatalogProduct, Product } from '../services/apiClient';
 import { ORDER_STATUS } from '../utils/constants';
 import { toExtraFields, toValues } from '../utils/extraFields';
-import { compressImage, makeThumbnail } from '../utils/imageHelper';
+import { compressWithThumbnail, takeFiles } from '../utils/imageHelper';
 import { queueOrderRefresh } from '../utils/orderRefresh';
 import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
 import { useConnectionsQuery } from './useConnectionsData';
@@ -16,6 +16,7 @@ import { upsertProduct } from './useProductsData';
 import useRequest from './useRequest';
 
 const SAVE_KEY = 'save';
+const IMAGE_KEY = 'image';
 
 interface FormValues {
   code: string;
@@ -139,18 +140,13 @@ export default function useSellerOrderForm(
     return (await api.getProductById(editingOrder.id)).image;
   };
 
-  const handleImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const input = e.target;
-    const file = input.files?.[0];
+  const changeImage = (input: HTMLInputElement) => {
+    const [file] = takeFiles(input);
     if (!file) return;
-    try {
-      const [image, thumbnail] = await Promise.all([compressImage(file), makeThumbnail(file)]);
-      update({ image, thumbnail, imageLabel: file.name, catalogProductId: null });
-    } catch {
-      showToast(t('imageCompressionError'), true);
-    } finally {
-      input.value = ''; // Aynı dosya yeniden seçilebilsin.
-    }
+    void request(IMAGE_KEY, async () => {
+      const prepared = await compressWithThumbnail(file);
+      update({ ...prepared, imageLabel: file.name, catalogProductId: null });
+    });
   };
 
   const offerCredits = async () => {
@@ -215,11 +211,12 @@ export default function useSellerOrderForm(
       ([id]) => !extraFieldDefs.some((def) => def.id === id),
     ),
     isAutofilled: match !== null,
-    isSaving: busyKeys.has(SAVE_KEY),
+    /** Görsel hazırlanırken de doğrudur; sipariş görselsiz gönderilmesin. */
+    isBusy: busyKeys.size > 0,
     clear,
     startEdit,
     cancelEdit,
-    handleImageChange,
+    changeImage,
     handleSubmit,
   };
 }

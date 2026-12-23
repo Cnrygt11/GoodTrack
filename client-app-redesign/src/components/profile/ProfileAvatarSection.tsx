@@ -1,79 +1,61 @@
+import { useRef } from 'react';
 import { Camera } from 'lucide-react';
-import { TranslationKey } from '../../services/translations';
+import { useSettings } from '../../context/SettingsContext';
+import type { ProfileFormState } from '../../hooks/useProfile';
 
-interface ProfileAvatarSectionProps {
-  t: (key: TranslationKey) => string;
-  profilePicture: string;
-  firstName: string;
-  lastName: string;
-  role: string;
-  roleLabel: string;
-  avatarInputRef: React.RefObject<HTMLInputElement | null>;
-  handleProfilePictureChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  handleRemoveProfilePicture: () => void;
-}
+export default function ProfileAvatarSection({ form }: { form: ProfileFormState }) {
+  const { t } = useSettings();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const { isMfr, values } = form;
+  const chooseFile = () => fileInput.current?.click();
 
-export default function ProfileAvatarSection({
-  t,
-  profilePicture,
-  firstName,
-  lastName,
-  role,
-  roleLabel,
-  avatarInputRef,
-  handleProfilePictureChange,
-  handleRemoveProfilePicture,
-}: ProfileAvatarSectionProps) {
   return (
     <div className="profile-avatar-section">
-      {/* Profile Picture Avatar */}
-      <div className="profile-avatar-wrapper">
-        <div
-          onClick={() => avatarInputRef.current?.click()}
-          className="profile-avatar"
-          title={t('changePictureBtn')}
-        >
-          {profilePicture ? (
-            <img src={profilePicture} alt={t('profilePictureLabel')} />
-          ) : (
-            <span className="profile-avatar-initials">
-              {firstName.charAt(0).toUpperCase()}
-              {lastName.charAt(0).toUpperCase()}
-            </span>
-          )}
-
-          {/* Overlay camera icon on hover */}
-          <div className="profile-avatar-overlay">
-            <Camera size={18} />
-          </div>
-        </div>
-
-        <input
-          type="file"
-          ref={avatarInputRef}
-          onChange={handleProfilePictureChange}
-          accept="image/*"
-          className="hidden-file-input"
-        />
-      </div>
+      <button
+        type="button"
+        onClick={chooseFile}
+        className="profile-avatar"
+        title={t('changePictureBtn')}
+      >
+        {values.profilePicture ? (
+          <img src={values.profilePicture} alt={t('profilePictureLabel')} />
+        ) : (
+          <span className="profile-avatar-initials">
+            {values.firstName.charAt(0).toUpperCase()}
+            {values.lastName.charAt(0).toUpperCase()}
+          </span>
+        )}
+        <span className="profile-avatar-overlay">
+          <Camera size={18} />
+        </span>
+      </button>
+      <input
+        type="file"
+        ref={fileInput}
+        onChange={(e) => form.changePicture(e.target)}
+        accept="image/*"
+        className="hidden-file-input"
+      />
 
       <div className="profile-avatar-info">
         <div className="title-row">
           <h2>{t('profileTitle')}</h2>
-          <span className={`badge-role ${role}`}>{roleLabel}</span>
+          <span className={`badge-role ${isMfr ? 'mfr' : 'seller'}`}>
+            {t(isMfr ? 'mfr' : 'seller')}
+          </span>
         </div>
         <div className="button-row">
           <button
             type="button"
-            onClick={() => avatarInputRef.current?.click()}
+            onClick={chooseFile}
             className="btn-secondary btn-profile-pic-action"
           >
             {t('changePictureBtn')}
           </button>
-          {profilePicture && (
+          {values.profilePicture && (
             <button
               type="button"
-              onClick={handleRemoveProfilePicture}
+              onClick={form.removePicture}
               className="btn-secondary btn-profile-pic-action delete"
             >
               {t('removePictureBtn')}

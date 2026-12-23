@@ -17,6 +17,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
+import { ROUTES } from '../../constants/routes';
 import { useSettings } from '../../context/SettingsContext';
 import { DisplayControls, Wordmark } from '../common/Brand';
 
@@ -75,8 +76,8 @@ function LandingHeader() {
           <DisplayControls />
         </nav>
         <div className="landing-account">
-          <Link to="/login">{t('landingLoginBtn')}</Link>
-          <Link to="/register" className="landing-register">
+          <Link to={ROUTES.login}>{t('landingLoginBtn')}</Link>
+          <Link to={ROUTES.register} className="landing-register">
             {t('landingRegisterBtn')} <ArrowUpRight size={17} />
           </Link>
         </div>
@@ -88,7 +89,7 @@ function LandingHeader() {
 function StartLink() {
   const { t } = useSettings();
   return (
-    <Link to="/register" className="landing-start">
+    <Link to={ROUTES.register} className="landing-start">
       {t('landingGetStartedFree')} <ArrowRight size={21} strokeWidth={2.5} />
     </Link>
   );
@@ -122,7 +123,7 @@ export default function LandingPage() {
           </div>
           <img
             className="parcel"
-            src="/parcel.png"
+            src="/parcel.webp"
             alt=""
             width="1402"
             height="1122"
@@ -158,7 +159,7 @@ export default function LandingPage() {
             <h2>{t('landingFeaturesTitle')}</h2>
             <img
               className="parcel"
-              src="/checklist.png"
+              src="/checklist.webp"
               alt=""
               width="1254"
               height="1254"

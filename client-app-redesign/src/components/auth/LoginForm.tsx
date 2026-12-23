@@ -1,98 +1,68 @@
-import React, { useState } from 'react';
+import { ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { ROUTES } from '../../constants/routes';
-import { TranslationKey } from '../../services/translations';
+import { useSettings } from '../../context/SettingsContext';
+import useLogin from '../../hooks/useLogin';
+import PasswordInput from '../common/PasswordInput';
+import AuthField from './AuthField';
+import VerificationPending from './VerificationPending';
 
-interface LoginFormProps {
-  t: (key: TranslationKey) => string;
-  loginUsername: string;
-  setLoginUsername: (v: string) => void;
-  loginPassword: string;
-  setLoginPassword: (v: string) => void;
-  onSubmit: (e: React.FormEvent) => void;
-  submitting: boolean;
-  getFieldClassName: (fieldName: string) => string;
-  formErrors: Record<string, string>;
-  showErrors: boolean;
-}
+export default function LoginForm() {
+  const { t } = useSettings();
+  const { values, errors, change, submit, isBusy, isUnverified, closeVerification } = useLogin();
 
-export default function LoginForm({
-  t,
-  loginUsername,
-  setLoginUsername,
-  loginPassword,
-  setLoginPassword,
-  onSubmit,
-  submitting,
-  getFieldClassName,
-  formErrors,
-  showErrors,
-}: LoginFormProps) {
-  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  if (isUnverified) {
+    return <VerificationPending username={values.username.trim()} onClose={closeVerification} />;
+  }
+
+  const field = (name: keyof typeof values) => ({
+    id: `login-${name}`,
+    value: values[name],
+    onChange: (e: ChangeEvent<HTMLInputElement>) => change(name, e.target.value),
+    className: `auth-input-field${errors[name] ? ' has-error' : ''}`,
+    'aria-invalid': Boolean(errors[name]),
+  });
+  const errorText = (name: keyof typeof values) => {
+    const key = errors[name];
+    return key && t(key);
+  };
 
   return (
-    <form onSubmit={onSubmit} noValidate className="auth-form">
+    <form onSubmit={submit} noValidate>
       <div className="auth-heading">
         <h1>{t('loginTitle')}</h1>
         <p>{t('loginSubtitle')}</p>
       </div>
 
-      {/* Username Field */}
-      <div className="auth-field">
-        <label htmlFor="login-username">{t('username')}</label>
+      <AuthField id="login-username" label={t('username')} error={errorText('username')}>
         <input
-          id="login-username"
+          {...field('username')}
           type="text"
           autoComplete="username"
+          autoCapitalize="none"
           placeholder={t('username')}
-          value={loginUsername}
-          onChange={(e) => setLoginUsername(e.target.value)}
-          className={getFieldClassName('loginUsername')}
         />
-        {showErrors && formErrors.loginUsername && (
-          <span className="auth-field-error">{formErrors.loginUsername}</span>
-        )}
-      </div>
-
-      {/* Password Field */}
-      <div className="auth-field">
-        <label htmlFor="login-password">{t('password')}</label>
-        <div className="auth-input-wrap">
-          <input
-            id="login-password"
-            type={showLoginPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            placeholder={t('password')}
-            value={loginPassword}
-            onChange={(e) => setLoginPassword(e.target.value)}
-            className={getFieldClassName('loginPassword')}
-          />
-          <button
-            type="button"
-            onClick={() => setShowLoginPassword(!showLoginPassword)}
-            className="auth-password-toggle"
-            aria-label={t('password')}
-          >
-            {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-        {showErrors && formErrors.loginPassword && (
-          <span className="auth-field-error">{formErrors.loginPassword}</span>
-        )}
-      </div>
+      </AuthField>
+      <AuthField id="login-password" label={t('password')} error={errorText('password')}>
+        <PasswordInput
+          {...field('password')}
+          autoComplete="current-password"
+          placeholder={t('password')}
+        />
+      </AuthField>
 
       <Link to={ROUTES.forgotPassword} className="auth-forgot-link">
         {t('forgotPasswordLink')}
       </Link>
 
-      <button type="submit" className="auth-submit seller" disabled={submitting}>
-        {submitting ? <Loader2 className="animate-spin" size={18} /> : t('login')}
+      <button type="submit" className="auth-submit seller" disabled={isBusy}>
+        {isBusy ? <Loader2 className="animate-spin" size={18} /> : t('login')}
       </button>
 
       <p className="auth-alt-action">
         {t('dontHaveAccount')}{' '}
-        <Link to="/register" className="auth-alt-link seller">
+        <Link to={ROUTES.register} className="auth-alt-link">
           {t('register')}
         </Link>
       </p>

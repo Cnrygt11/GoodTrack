@@ -72,21 +72,6 @@
   cursor: pointer;
   padding: 0;
 }
-.smfr-search-wrap {
-  position: relative;
-}
-.smfr-search-icon {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
-}
-.smfr-search-input {
-  width: 100%;
-  padding-left: 36px;
-  font-size: 13px;
-}
 
 .filter-label {
   font-size: 11px;
@@ -96,17 +81,6 @@
   display: block;
   margin-bottom: 8px;
   font-weight: 600;
-}
-.filter-checkbox-list {
-  max-height: 140px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 4px;
-  background: var(--surface);
-  border-radius: 6px;
-  border: 1px solid var(--border);
 }
 .filter-checkbox-list--full {
   display: flex;
@@ -133,23 +107,6 @@
 }
 .filter-checkbox-item--checked span {
   color: var(--accent-seller);
-}
-.filter-checkbox-item--unchecked span {
-  color: var(--text);
-}
-.filter-toggles {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-}
-.filter-toggle-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  cursor: pointer;
 }
 
 .smfr-results {
@@ -186,7 +143,6 @@
   flex-direction: column;
   gap: 14px;
   height: 100%;
-  justify-content: space-between;
   transition:
     transform 0.2s,
     box-shadow 0.2s;
@@ -199,7 +155,6 @@
   display: flex;
   gap: 12px;
   align-items: center;
-  margin-bottom: 12px;
 }
 .mfr-avatar {
   width: 46px;
@@ -242,15 +197,8 @@
   font-size: 12px;
   color: var(--muted);
 }
-
-.mfr-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 12px;
-}
 .mfr-city-badge {
+  align-self: flex-start;
   font-size: 11px;
   background: var(--surface2);
   padding: 3px 8px;
@@ -261,20 +209,10 @@
   border: 1px solid var(--border);
   color: var(--text);
 }
-.mfr-match-badge {
-  font-size: 11px;
-  background: var(--accent-seller-glow);
-  color: var(--accent-seller);
-  padding: 3px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--accent-seller);
-  font-weight: 600;
-}
 
 .mfr-bio {
   font-size: 13px;
   color: var(--muted);
-  margin: 0 0 14px 0;
   line-height: 1.5;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -282,17 +220,13 @@
   overflow: hidden;
 }
 .mfr-bio--empty {
-  font-size: 13px;
-  color: var(--muted);
   font-style: italic;
-  margin: 0 0 14px 0;
 }
 
 .mfr-keywords {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 14px;
 }
 .mfr-keyword-chip {
   font-size: 10px;
@@ -330,7 +264,7 @@
   background: transparent;
   outline: none;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--field-font-size, 14px);
   min-width: 0;
 }
 .smfr-sort-select {
@@ -340,13 +274,9 @@
   border-radius: 10px;
   background: var(--surface2, rgba(255, 255, 255, 0.04));
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--field-font-size, 13.5px);
   cursor: pointer;
   outline: none;
-}
-
-.mfr-gallery {
-  margin-bottom: 14px;
 }
 
 /* Galeriyi talep üzerine yükleyen düğme (liste yanıtı galeri görsellerini taşımaz) */
@@ -354,7 +284,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 14px;
+  align-self: flex-start;
   padding: 7px 12px;
   font-size: 12px;
   font-weight: 600;
@@ -406,95 +336,7 @@
   object-fit: cover;
 }
 
-.mfr-card-action {
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-}
-.mfr-status-pill {
-  width: 100%;
-  padding: 8px;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.mfr-status-pill--connected {
-  color: var(--success);
-}
-.mfr-status-pill--pending {
-  color: var(--accent-seller);
-}
-.mfr-connect-btn {
-  width: 100%;
-  background: var(--accent-seller) !important;
-  color: var(--color-on-accent) !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 16px !important;
-  font-weight: 600;
-}
-
 /* ===== B2B MANUFACTURER DIRECTORY SEARCH STYLES ===== */
-.smfr-no-cities-msg {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.cursor-pointer {
-  cursor: pointer;
-}
-
-.smfr-loading-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 100px 0 !important;
-  gap: 16px;
-}
-
-.smfr-loader-icon {
-  color: var(--accent-seller);
-}
-
-.smfr-loading-text {
-  font-size: 15px;
-  color: var(--muted);
-}
-
-.smfr-error-card {
-  text-align: center;
-  padding: 50px 20px !important;
-}
-
-.smfr-error-icon {
-  color: var(--danger);
-  margin-bottom: 16px;
-}
-
-.smfr-error-title {
-  color: var(--danger);
-  margin-bottom: 12px;
-}
-
-.smfr-error-msg {
-  color: var(--muted);
-  max-width: 400px;
-  margin: 0 auto 24px auto;
-}
-
-.smfr-retry-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .smfr-empty-card {
   padding: 60px 20px !important;
@@ -506,22 +348,11 @@
   margin-bottom: 12px;
 }
 
-.smfr-map-pin {
-  color: var(--danger);
-}
-
 .smfr-loadmore-wrapper {
   display: flex;
   justify-content: center;
   margin-top: 28px;
   padding-bottom: 20px;
-}
-
-.smfr-loadmore-btn {
-  padding: 10px 24px !important;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* Locked Manufacturer Search Page */
@@ -547,16 +378,25 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   background: rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(1px);
   z-index: 10;
   border-radius: var(--radius);
   padding: 30px;
   text-align: center;
+  text-decoration: none;
 }
 
+.smfr-lock-overlay:focus-visible {
+  outline: 3px solid var(--accent-seller);
+  outline-offset: 3px;
+}
+
+/* Önizleme uzun olabilir; kart ilk ekranda görünür ve kaydırınca ekranda kalır. */
 .smfr-lock-card {
+  position: sticky;
+  top: 80px;
+  margin-top: 50px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -581,18 +421,4 @@
   font-size: 1.5rem;
   letter-spacing: 1px;
   color: var(--text);
-}
-
-.smfr-lock-progress {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--accent-seller);
-  background: rgba(245, 158, 11, 0.08);
-  padding: 8px 20px;
-  border-radius: 20px;
-  margin-top: 4px;
-}
-
-.smfr-lock-overlay--clickable {
-  cursor: pointer;
 }

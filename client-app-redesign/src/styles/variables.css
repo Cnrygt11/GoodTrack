@@ -60,3 +60,10 @@
   --glass-overlay: rgb(24 23 19 / 5%);
   color-scheme: light;
 }
+
+/* iPhone, yazısı 16 pikselden küçük bir alana dokununca sayfayı yakınlaştırır ve geri almaz. */
+@media (hover: none) and (pointer: coarse) {
+  :root {
+    --field-font-size: 16px;
+  }
+}

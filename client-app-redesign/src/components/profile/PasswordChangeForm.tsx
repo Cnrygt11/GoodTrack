@@ -1,194 +1,82 @@
-import { ShieldCheck, Key, Eye, EyeOff, Loader2 } from 'lucide-react';
-import usePasswordChange from '../../hooks/usePasswordChange';
+import { Key, Loader2, ShieldCheck } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
+import type { PasswordChangeState } from '../../hooks/usePasswordChange';
+import PasswordInput from '../common/PasswordInput';
 
-interface PasswordChangeFormProps {
-  passwordFlow: ReturnType<typeof usePasswordChange>;
-  accentColor: string;
-  glowBg: string;
-}
-
-export default function PasswordChangeForm({
-  passwordFlow,
-  accentColor,
-  glowBg,
-}: PasswordChangeFormProps) {
+export default function PasswordChangeForm({ form }: { form: PasswordChangeState }) {
   const { t } = useSettings();
-
-  const {
-    flowStep,
-    oldPassword,
-    setOldPassword,
-    newPassword,
-    setNewPassword,
-    confirmNewPassword,
-    setConfirmNewPassword,
-    showOld,
-    setShowOld,
-    showNew,
-    setShowNew,
-    showConfirm,
-    setShowConfirm,
-    actionLoading: passwordLoading,
-    handleVerifyPassword,
-    handleChangePassword,
-    handleCancelFlow,
-  } = passwordFlow;
+  const { values, change, isBusy } = form;
+  const isVerifying = form.step === 'verify';
 
   return (
-    <>
-      {flowStep === 'verify-password' && (
-        <div className="card password-card">
-          <div className="password-card-header">
-            <div
-              className="password-icon-box"
-              style={{ background: glowBg, color: accentColor, border: `1px solid ${accentColor}` }}
-            >
-              <ShieldCheck size={24} />
-            </div>
-            <div>
-              <h2 className="password-card-title">{t('passwordChangeTitle')}</h2>
-              <span className="password-card-subtitle">{t('passwordStep1')}</span>
-            </div>
-          </div>
-
-          <p className="password-card-desc">{t('enterOldPassword')}</p>
-
-          <form onSubmit={handleVerifyPassword} className="password-form">
-            <div className="form-group">
-              <label>{t('oldPassword')}</label>
-              <div className="password-input-wrap">
-                <input
-                  type={showOld ? 'text' : 'password'}
-                  required
-                  placeholder={t('oldPassword')}
-                  value={oldPassword}
-                  onChange={(e) => setOldPassword(e.target.value)}
-                  className="password-input"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowOld(!showOld)}
-                  className="password-toggle"
-                >
-                  {showOld ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
-
-            <div className="password-actions">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={handleCancelFlow}
-                disabled={passwordLoading}
-              >
-                {t('cancelBtn')}
-              </button>
-              <button
-                type="submit"
-                className="btn-primary password-submit-btn"
-                style={{
-                  background: accentColor,
-                  color: '#0b0f19',
-                  boxShadow: `0 4px 12px ${glowBg}`,
-                }}
-                disabled={passwordLoading}
-              >
-                {passwordLoading && <Loader2 className="animate-spin" size={14} />}
-                {t('verifyOldPasswordBtn')}
-              </button>
-            </div>
-          </form>
+    <div className="card password-card">
+      <div className="password-card-header">
+        <div className="password-icon-box">
+          {isVerifying ? <ShieldCheck size={24} /> : <Key size={24} />}
         </div>
-      )}
-
-      {flowStep === 'new-password' && (
-        <div className="card password-card">
-          <div className="password-card-header">
-            <div
-              className="password-icon-box"
-              style={{ background: glowBg, color: accentColor, border: `1px solid ${accentColor}` }}
-            >
-              <Key size={24} />
-            </div>
-            <div>
-              <h2 className="password-card-title">{t('passwordChangeTitle')}</h2>
-              <span className="password-card-subtitle">{t('passwordStep2')}</span>
-            </div>
-          </div>
-
-          <p className="password-card-desc">{t('enterNewPassword')}</p>
-
-          <form onSubmit={handleChangePassword} className="password-form password-form--compact">
-            <div className="form-group">
-              <label>{t('newPassword')}</label>
-              <div className="password-input-wrap">
-                <input
-                  type={showNew ? 'text' : 'password'}
-                  required
-                  placeholder={t('newPassword')}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="password-input"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNew(!showNew)}
-                  className="password-toggle"
-                >
-                  {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label>{t('confirmNewPassword')}</label>
-              <div className="password-input-wrap">
-                <input
-                  type={showConfirm ? 'text' : 'password'}
-                  required
-                  placeholder={t('confirmNewPassword')}
-                  value={confirmNewPassword}
-                  onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  className="password-input"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirm(!showConfirm)}
-                  className="password-toggle"
-                >
-                  {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
-
-            <div className="password-actions password-actions--lg">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={handleCancelFlow}
-                disabled={passwordLoading}
-              >
-                {t('btnBackToProfile')}
-              </button>
-              <button
-                type="submit"
-                className="btn-primary password-submit-btn"
-                style={{
-                  background: accentColor,
-                  color: '#0b0f19',
-                  boxShadow: `0 4px 12px ${glowBg}`,
-                }}
-                disabled={passwordLoading}
-              >
-                {passwordLoading && <Loader2 className="animate-spin" size={14} />}
-                {t('updatePasswordBtn')}
-              </button>
-            </div>
-          </form>
+        <div>
+          <h2 className="password-card-title">{t('passwordChangeTitle')}</h2>
+          <span className="password-card-subtitle">
+            {t(isVerifying ? 'passwordStep1' : 'passwordStep2')}
+          </span>
         </div>
-      )}
-    </>
+      </div>
+
+      <p className="password-card-desc">
+        {t(isVerifying ? 'enterOldPassword' : 'enterNewPassword')}
+      </p>
+
+      <form onSubmit={form.submit} className="password-form">
+        {isVerifying ? (
+          <div className="form-group">
+            <label htmlFor="current-password">{t('oldPassword')}</label>
+            <PasswordInput
+              id="current-password"
+              autoComplete="current-password"
+              required
+              value={values.current}
+              onChange={(e) => change({ current: e.target.value })}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="form-group">
+              <label htmlFor="new-password">{t('newPassword')}</label>
+              <PasswordInput
+                id="new-password"
+                autoComplete="new-password"
+                aria-describedby="new-password-rule"
+                required
+                value={values.next}
+                onChange={(e) => change({ next: e.target.value })}
+              />
+              <span id="new-password-rule" className="field-hint">
+                {t('passwordHint')}
+              </span>
+            </div>
+            <div className="form-group">
+              <label htmlFor="confirm-password">{t('confirmNewPassword')}</label>
+              <PasswordInput
+                id="confirm-password"
+                autoComplete="new-password"
+                required
+                value={values.confirmation}
+                onChange={(e) => change({ confirmation: e.target.value })}
+              />
+            </div>
+          </>
+        )}
+
+        <div className="password-actions">
+          <button type="button" className="btn-secondary" onClick={form.cancel} disabled={isBusy}>
+            {t('btnBackToProfile')}
+          </button>
+          <button type="submit" className="btn-primary" disabled={isBusy}>
+            {isBusy && <Loader2 className="animate-spin" size={14} />}
+            {t(isVerifying ? 'verifyOldPasswordBtn' : 'updatePasswordBtn')}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }

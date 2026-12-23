@@ -1,69 +1,59 @@
-/**
- * Resizes and compresses an image file using Canvas.
- * Returns a Promise that resolves to a compressed base64 data URL (image/jpeg, quality 0.7).
- * Max width and height are constrained to 800px.
- */
-export function compressImage(
-  file: File,
-  maxWidth = 800,
-  maxHeight = 800,
-  quality = 0.7,
-): Promise<string> {
-  return new Promise((resolve, reject) => {
+const UNREADABLE_IMAGE =
+  'Görsel açılamadı. Lütfen JPEG, PNG, GIF veya WebP biçiminde bir dosya seçin.';
+
+const FULL = { maxSide: 800, quality: 0.7 };
+/** Liste ve kartlardaki küçük görsel (~10 KB); tam görseli taşımamak için ayrı saklanır. */
+const THUMBNAIL = { maxSide: 160, quality: 0.6 };
+
+const readAsDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error(UNREADABLE_IMAGE));
     reader.readAsDataURL(file);
-    reader.onload = (event) => {
-      const img = new Image();
-      img.src = event.target?.result as string;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
+  });
 
-        // Calculate aspect ratio and bounds
-        if (width > height) {
-          if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width = Math.round((width * maxHeight) / height);
-            height = maxHeight;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          // Fallback to original image read if canvas context fails
-          resolve(event.target?.result as string);
-          return;
-        }
-
-        // Draw image onto canvas
-        ctx.drawImage(img, 0, 0, width, height);
-
-        // Convert canvas content to compressed base64 JPEG format
-        const compressedBase64 = canvas.toDataURL('image/jpeg', quality);
-        resolve(compressedBase64);
-      };
-      img.onerror = (err) => {
-        reject(new Error('Resim yüklenirken hata oluştu: ' + err));
-      };
-    };
-    reader.onerror = (err) => {
-      reject(new Error('Dosya okunurken hata oluştu: ' + err));
-    };
+/** Güvenlik kuralları (CSP) blob adreslerine izin vermediğinden dosya data adresiyle açılır. */
+async function openImage(file: File): Promise<HTMLImageElement> {
+  const source = await readAsDataUrl(file);
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error(UNREADABLE_IMAGE));
+    image.src = source;
   });
 }
 
-/**
- * Liste/kartlarda gösterilmek üzere küçük bir thumbnail (varsayılan ~160px, kalite 0.6) üretir.
- * Tam görselden ayrı olarak saklanır; liste yükünü büyük ölçüde azaltır (~10KB).
- */
-export function makeThumbnail(file: File, size = 160): Promise<string> {
-  return compressImage(file, size, size, 0.6);
+function toJpeg(image: HTMLImageElement, { maxSide, quality }: typeof FULL): string {
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error(UNREADABLE_IMAGE);
+  // JPEG saydamlık taşımaz; zemin boyanmazsa saydam yerler siyah çıkar.
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+/** Görseli en fazla 800 piksele küçültüp JPEG data adresi olarak döner. */
+export async function compressImage(file: File): Promise<string> {
+  return toJpeg(await openImage(file), FULL);
+}
+
+/** Görseli tam ve küçük boyda hazırlar; dosya bir kez açılır. */
+export async function compressWithThumbnail(
+  file: File,
+): Promise<{ image: string; thumbnail: string }> {
+  const image = await openImage(file);
+  return { image: toJpeg(image, FULL), thumbnail: toJpeg(image, THUMBNAIL) };
+}
+
+/** Seçilen dosyaları alır ve seçiciyi boşaltır; böylece aynı dosya yeniden seçilebilir. */
+export function takeFiles(input: HTMLInputElement): File[] {
+  const files = Array.from(input.files ?? []);
+  input.value = '';
+  return files;
 }

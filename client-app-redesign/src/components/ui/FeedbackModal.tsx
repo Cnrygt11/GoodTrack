@@ -1,7 +1,8 @@
 import { CheckCircle2, Loader2, MessageSquarePlus, X } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import useDismiss from '../../hooks/useDismiss';
-import useFeedback, { FeedbackCategory, SUBJECT_LIMIT } from '../../hooks/useFeedback';
+import useFeedback from '../../hooks/useFeedback';
+import { type FeedbackCategory, SUBJECT_LIMIT } from '../../utils/feedbackTitle';
 
 export default function FeedbackModal() {
   const { t } = useSettings();

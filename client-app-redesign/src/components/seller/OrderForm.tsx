@@ -22,7 +22,7 @@ export default function OrderForm({
   onOpenFieldModal,
 }: OrderFormProps) {
   const { t } = useSettings();
-  const { values, update, isEditing, isSaving } = form;
+  const { values, update, isEditing, isBusy } = form;
 
   return (
     <>
@@ -57,7 +57,7 @@ export default function OrderForm({
                   accept="image/*"
                   id="field-image"
                   title={t('clickToUpload')}
-                  onChange={form.handleImageChange}
+                  onChange={(e) => form.changeImage(e.target)}
                 />
                 {values.image ? (
                   <>
@@ -133,12 +133,12 @@ export default function OrderForm({
               type="button"
               className="btn-secondary"
               onClick={isEditing ? form.cancelEdit : form.clear}
-              disabled={isSaving}
+              disabled={isBusy}
             >
               {t(isEditing ? 'btnDiscard' : 'clearBtn')}
             </button>
-            <button type="submit" className="btn-primary btn-flex-inline" disabled={isSaving}>
-              {isSaving ? (
+            <button type="submit" className="btn-primary btn-flex-inline" disabled={isBusy}>
+              {isBusy ? (
                 <Loader2 className="animate-spin" size={16} />
               ) : isEditing ? (
                 <CheckCircle2 size={16} />

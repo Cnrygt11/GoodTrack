@@ -5,11 +5,6 @@
   display: block;
 }
 
-/* Utility: muted form label */
-.label-muted {
-  color: var(--muted);
-}
-
 /* Utility: visually hidden file input */
 .hidden-file-input {
   display: none;
@@ -26,10 +21,6 @@ h2 {
 
 h2 span.seller-accent {
   color: var(--accent-seller);
-}
-
-h2 span.mfr-accent {
-  color: var(--accent-mfr);
 }
 
 .form-card {
@@ -67,7 +58,8 @@ h2 span.mfr-accent {
   gap: 8px;
 }
 
-.form-group label {
+.form-group label,
+.form-group .field-label {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 1px;
@@ -83,7 +75,7 @@ h2 span.mfr-accent {
   border-radius: 8px;
   color: var(--text);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--field-font-size, 14px);
   padding: 10px 14px;
   transition:
     border-color 0.2s,
@@ -105,6 +97,57 @@ h2 span.mfr-accent {
 
 .form-group.full {
   grid-column: 1 / -1;
+}
+
+/* Etiketin karşısında sayaç bulunan alanlar */
+.field-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-counter {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.field-counter--missing {
+  color: var(--danger);
+}
+
+.field-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Göster/gizle düğmeli şifre alanı */
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  width: 100%;
+  padding-right: 44px;
+}
+
+.password-toggle {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  color: var(--text);
 }
 
 /* Image Upload Area */
@@ -217,7 +260,7 @@ h2 span.mfr-accent {
   border-radius: 6px;
   color: var(--text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--field-font-size, 13px);
   padding: 7px 12px;
   outline: none;
 }
@@ -242,6 +285,13 @@ h2 span.mfr-accent {
 .extra-field-row .del-btn:hover {
   opacity: 1;
   background: var(--danger-glow);
+}
+
+@media (hover: none) {
+  .extra-field-row .del-btn {
+    padding: 11px;
+    opacity: 1;
+  }
 }
 
 /* Dar ekranda ad, tür ve silme düğmesi ilk satırda; giriş alanı altta tam genişlikte. */
@@ -291,6 +341,14 @@ h2 span.mfr-accent {
   gap: 12px;
 }
 
+.btn-primary,
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .btn-primary {
   background: var(--accent-seller);
   color: var(--color-on-accent);
@@ -306,11 +364,16 @@ h2 span.mfr-accent {
     transform 0.1s;
 }
 
-.btn-primary:hover {
+:is(.btn-primary, .btn-secondary):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary:not(:disabled):hover {
   filter: brightness(1.1);
 }
 
-.btn-primary:active {
+.btn-primary:not(:disabled):active {
   transform: scale(0.99);
 }
 
@@ -321,10 +384,6 @@ h2 span.mfr-accent {
 
 .light-theme .btn-primary.mfr {
   color: #fff;
-}
-
-.btn-primary.mfr:hover {
-  filter: brightness(1.1);
 }
 
 .btn-secondary {
@@ -342,16 +401,12 @@ h2 span.mfr-accent {
     background-color 0.15s;
 }
 
-.btn-secondary:hover {
+.btn-secondary:not(:disabled):hover {
   border-color: var(--border-hover);
   background-color: var(--glass-overlay);
 }
 
 a:is(.btn-primary, .btn-secondary, .btn-back) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   text-decoration: none;
 }
 
@@ -414,7 +469,7 @@ a:is(.btn-primary, .btn-secondary, .btn-back) {
   border-radius: 8px;
   color: var(--text);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: var(--field-font-size, 13.5px);
   padding: 10px 34px 10px 36px; /* sol: pin ikonu, sağ: chevron/temizle payı */
   outline: none;
   transition:

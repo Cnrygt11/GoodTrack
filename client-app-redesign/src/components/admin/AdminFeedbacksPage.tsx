@@ -1,229 +1,118 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  Terminal,
-  User,
-  Clock,
-  Bug,
-  Lightbulb,
-  MessageSquare,
-  Loader2,
-  RefreshCw,
-} from 'lucide-react';
-import { api, Feedback } from '../../services/apiClient';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Bug, Clock, Lightbulb, MessageSquare, RefreshCw, Terminal, User } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { api } from '../../services/apiClient';
+import type { Feedback } from '../../types/api';
+import { ROLES } from '../../utils/constants';
+import { toDataState } from '../../utils/dataState';
+import {
+  FEEDBACK_CATEGORIES,
+  type FeedbackCategory,
+  parseFeedbackTitle,
+} from '../../utils/feedbackTitle';
+import DataStatus from '../common/DataStatus';
 
+const CATEGORY_VIEWS = {
+  bug: { Icon: Bug, badge: 'seller', label: 'feedbackTypeBug' },
+  suggestion: { Icon: Lightbulb, badge: 'admin', label: 'feedbackTypeSuggestion' },
+  other: { Icon: MessageSquare, badge: 'mfr', label: 'feedbackTypeOther' },
+} as const;
+
+const FILTERS = ['all', ...FEEDBACK_CATEGORIES] as const;
+
+/** Kullanıcıların gönderdiği geri bildirimler, en yenisi üstte. */
 export default function AdminFeedbacksPage() {
-  const { t, language } = useSettings();
-
-  const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  const [filter, setFilter] = useState<'all' | 'bug' | 'suggestion' | 'other'>('all');
-  const [expandedFeedbacks, setExpandedFeedbacks] = useState<Record<string, boolean>>({});
-
-  const fetchFeedbacks = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await api.getAdminFeedbacks();
-      setFeedbacks(data);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err : new Error(String(err)));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchFeedbacks();
-  }, [fetchFeedbacks]);
-
-  const toggleExpand = useCallback((id: string) => {
-    setExpandedFeedbacks((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
-  }, []);
-
-  // Filter feedbacks
-  const filteredFeedbacks = useMemo(() => {
-    if (filter === 'all') return feedbacks;
-    return feedbacks.filter((f) => {
-      const titleLower = f.title.toLowerCase();
-      if (filter === 'bug') return titleLower.includes('[bug]');
-      if (filter === 'suggestion') return titleLower.includes('[suggestion]');
-      if (filter === 'other') return titleLower.includes('[other]');
-      return true;
-    });
-  }, [feedbacks, filter]);
-
-  // Helper to extract clean subject and category icon
-  const getFeedbackDetails = (f: Feedback) => {
-    let cleanSubject = f.title;
-    let icon = <MessageSquare size={16} />;
-    let badgeClass = 'admin-role-badge mfr'; // default other style
-
-    if (f.title.startsWith('[BUG]')) {
-      cleanSubject = f.title.replace('[BUG]', '').trim();
-      icon = <Bug size={16} />;
-      badgeClass = 'admin-role-badge seller'; // red/orange style
-    } else if (f.title.startsWith('[SUGGESTION]')) {
-      cleanSubject = f.title.replace('[SUGGESTION]', '').trim();
-      icon = <Lightbulb size={16} />;
-      badgeClass = 'admin-role-badge admin'; // purple/green style
-    } else if (f.title.startsWith('[OTHER]')) {
-      cleanSubject = f.title.replace('[OTHER]', '').trim();
-      icon = <MessageSquare size={16} />;
-      badgeClass = 'admin-role-badge mfr'; // cyan style
-    }
-
-    return { cleanSubject, icon, badgeClass };
-  };
-
-  if (loading) {
-    return (
-      <div className="profile-loading-container profile-loading-container--full">
-        <Loader2 className="spinner" size={40} />
-      </div>
-    );
-  }
+  const { t } = useSettings();
+  const query = useQuery({ queryKey: ['adminFeedbacks'], queryFn: () => api.getAdminFeedbacks() });
+  const [filter, setFilter] = useState<'all' | FeedbackCategory>('all');
+  const shown = (query.data ?? []).filter(
+    ({ title }) => filter === 'all' || parseFeedbackTitle(title).category === filter,
+  );
 
   return (
     <div className="admin-feedbacks-container">
-      {/* Page Header and Filtering Tabs */}
       <div className="admin-feedbacks-header">
         <h2 className="admin-feedbacks-heading">{t('tabFeedbacks')}</h2>
-
         <div className="admin-feedbacks-filters">
-          <button
-            type="button"
-            className={`btn-secondary admin-feedbacks-filter admin-feedbacks-filter--all ${filter === 'all' ? 'active' : ''}`}
-            onClick={() => setFilter('all')}
-          >
-            {t('adminAll')}
-          </button>
-          <button
-            type="button"
-            className={`btn-secondary admin-feedbacks-filter admin-feedbacks-filter--bug ${filter === 'bug' ? 'active' : ''}`}
-            onClick={() => setFilter('bug')}
-          >
-            {t('feedbackTypeBug')}
-          </button>
-          <button
-            type="button"
-            className={`btn-secondary admin-feedbacks-filter admin-feedbacks-filter--suggestion ${filter === 'suggestion' ? 'active' : ''}`}
-            onClick={() => setFilter('suggestion')}
-          >
-            {t('feedbackTypeSuggestion')}
-          </button>
-          <button
-            type="button"
-            className={`btn-secondary admin-feedbacks-filter admin-feedbacks-filter--other ${filter === 'other' ? 'active' : ''}`}
-            onClick={() => setFilter('other')}
-          >
-            {t('feedbackTypeOther')}
-          </button>
+          {FILTERS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`btn-secondary admin-feedbacks-filter${filter === option ? ' active' : ''}`}
+              aria-pressed={filter === option}
+              onClick={() => setFilter(option)}
+            >
+              {t(option === 'all' ? 'adminAll' : CATEGORY_VIEWS[option].label)}
+            </button>
+          ))}
           <button
             type="button"
             className="btn-secondary btn-icon"
-            onClick={fetchFeedbacks}
+            onClick={() => void query.refetch()}
             title={t('adminRefresh')}
-            disabled={loading}
+            aria-label={t('adminRefresh')}
+            disabled={query.isFetching}
           >
-            <RefreshCw size={14} className={loading ? 'spinner' : ''} />
+            <RefreshCw size={14} className={query.isFetching ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
-      {error && (
-        <div className="feedback-error-alert admin-feedbacks-error">
-          <span>{extractErrorMessage(error, language)}</span>
-          <button
-            type="button"
-            className="btn-secondary admin-feedbacks-retry"
-            onClick={fetchFeedbacks}
-          >
-            <RefreshCw size={12} />
-            <span>{t('retryAction')}</span>
-          </button>
-        </div>
-      )}
-
-      {/* Feedbacks Listing */}
-      <div className="admin-feedbacks-list">
-        {filteredFeedbacks.length === 0 ? (
+      <DataStatus state={toDataState(query)}>
+        {shown.length === 0 ? (
           <div className="admin-feedbacks-empty">{t('noFeedbacksFound')}</div>
         ) : (
-          filteredFeedbacks.map((f) => {
-            const { cleanSubject, icon, badgeClass } = getFeedbackDetails(f);
-            const isExpanded = !!expandedFeedbacks[f.id];
-
-            return (
-              <div className="admin-feedback-card" key={f.id}>
-                {/* Meta details header */}
-                <div className="admin-feedback-meta">
-                  <div className="admin-feedback-user">
-                    <User size={14} />
-                    <span className="admin-feedback-username">{f.username}</span>
-                    <span className="admin-feedback-user-role">
-                      (
-                      {f.role === 'admin'
-                        ? t('roleAdminLabel')
-                        : f.role === 'mfr'
-                          ? t('roleMfrLabel')
-                          : t('roleSellerLabel')}
-                      )
-                    </span>
-                  </div>
-
-                  <div className="admin-feedback-date">
-                    <Clock size={14} />
-                    <span>{f.createdAt ? new Date(f.createdAt).toLocaleString(t('dateLocale')) : '-'}</span>
-                  </div>
-                </div>
-
-                {/* Title / Subject */}
-                <div className="admin-feedback-title-row">
-                  <span className={badgeClass}>
-                    {icon}
-                    <span>
-                      {f.title.startsWith('[BUG]')
-                        ? t('feedbackTypeBug')
-                        : f.title.startsWith('[SUGGESTION]')
-                          ? t('feedbackTypeSuggestion')
-                          : t('feedbackTypeOther')}
-                    </span>
-                  </span>
-                  <span className="admin-feedback-title">{cleanSubject}</span>
-                </div>
-
-                {/* Message Body */}
-                <div className="admin-feedback-message">{f.message}</div>
-
-                {/* Browser Metadata section */}
-                {f.browserInfo && (
-                  <div className="admin-feedback-sys">
-                    <button
-                      type="button"
-                      className="admin-feedback-sys-toggle"
-                      onClick={() => toggleExpand(f.id)}
-                    >
-                      <Terminal size={12} />
-                      <span>{t('feedbackBrowserInfo')}</span>
-                      {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                    </button>
-
-                    {isExpanded && <pre className="admin-feedback-sys-info">{f.browserInfo}</pre>}
-                  </div>
-                )}
-              </div>
-            );
-          })
+          shown.map((feedback) => <FeedbackCard key={feedback.id} feedback={feedback} />)
         )}
-      </div>
+      </DataStatus>
     </div>
+  );
+}
+
+function roleLabel(role: string) {
+  if (role === ROLES.ADMIN) return 'roleAdminLabel';
+  return role === ROLES.MFR ? 'roleMfrLabel' : 'roleSellerLabel';
+}
+
+function FeedbackCard({ feedback }: { feedback: Feedback }) {
+  const { t } = useSettings();
+  const { category, subject } = parseFeedbackTitle(feedback.title);
+  const { Icon, badge, label } = CATEGORY_VIEWS[category];
+
+  return (
+    <article className="admin-feedback-card">
+      <div className="admin-feedback-meta">
+        <div className="admin-feedback-user">
+          <User size={14} />
+          <span className="admin-feedback-username">{feedback.username}</span>
+          <span className="admin-feedback-user-role">({t(roleLabel(feedback.role))})</span>
+        </div>
+        <div className="admin-feedback-date">
+          <Clock size={14} />
+          <span>{new Date(feedback.createdAt).toLocaleString(t('dateLocale'))}</span>
+        </div>
+      </div>
+
+      <div className="admin-feedback-title-row">
+        <span className={`admin-role-badge ${badge}`}>
+          <Icon size={16} />
+          {t(label)}
+        </span>
+        <span className="admin-feedback-title">{subject}</span>
+      </div>
+
+      <div className="admin-feedback-message">{feedback.message}</div>
+
+      {feedback.browserInfo && (
+        <details>
+          <summary className="admin-feedback-sys-toggle">
+            <Terminal size={12} />
+            {t('feedbackBrowserInfo')}
+          </summary>
+          <pre className="admin-feedback-sys-info">{feedback.browserInfo}</pre>
+        </details>
+      )}
+    </article>
   );
 }

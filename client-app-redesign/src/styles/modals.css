@@ -60,45 +60,16 @@
   margin-top: 24px;
 }
 
+@media (max-width: 768px) {
+  .modal-actions button {
+    flex: 1;
+  }
+}
+
 .modal-actions--tight {
   margin-top: 8px;
 }
 
-/* ===== CONNECTION PANEL LISTS ===== */
-.connection-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 16px;
-  animation: fadeIn 0.2s ease-out;
-}
-
-.connection-row .conn-name {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.connection-row .conn-remove {
-  background: none;
-  border: none;
-  color: var(--danger);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-  outline: none;
-  transition:
-    opacity 0.2s,
-    text-shadow 0.2s;
-}
-
-.connection-row .conn-remove:hover {
-  text-decoration: underline;
-  opacity: 0.9;
-  text-shadow: 0 0 10px var(--danger-glow);
-}
 /* ===== TOAST ALERTS ===== */
 /* Toast: uygulamanın cam panel dilinde bildirim — surface zemin + blur, sol vurgu
    çubuğu, durum ikonu ve otomatik kapanma ilerleme çizgisi. Durum rengi düz zemin
@@ -235,25 +206,6 @@
   letter-spacing: 0.5px;
 }
 
-.modal-textarea {
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.5;
-  resize: vertical;
-  outline: none;
-  transition: border-color 0.2s;
-  font-family: inherit;
-}
-
-.modal-textarea:focus {
-  border-color: var(--danger);
-}
-
 .modal-body-stack {
   display: flex;
   flex-direction: column;
@@ -359,7 +311,7 @@
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--field-font-size, 13.5px);
   line-height: 1.5;
   resize: vertical;
   outline: none;
@@ -376,7 +328,7 @@
 
 .btn-danger {
   background: var(--danger);
-  color: white;
+  color: var(--color-on-accent);
   border: none;
   border-radius: 6px;
   padding: 10px 16px;
@@ -385,10 +337,11 @@
   transition: opacity 0.2s;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
 }
 
-.btn-danger:hover {
+.btn-danger:not(:disabled):hover {
   opacity: 0.9;
 }
 

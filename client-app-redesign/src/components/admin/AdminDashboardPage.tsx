@@ -48,7 +48,7 @@ export default function AdminDashboardPage() {
   if (loading) {
     return (
       <div className="profile-loading-container profile-loading-container--full">
-        <Loader2 className="spinner" size={40} />
+        <Loader2 className="animate-spin" size={40} />
       </div>
     );
   }
@@ -117,7 +117,7 @@ export default function AdminDashboardPage() {
             title={t('adminRefresh')}
             disabled={busy}
           >
-            <RefreshCw size={14} className={loading ? 'spinner' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
 
@@ -183,7 +183,7 @@ export default function AdminDashboardPage() {
                           <div className={styles.balanceRow}>
                             <span className={styles.secondary}>
                               {assigning === u.id ? (
-                                <Loader2 className="spinner" size={14} />
+                                <Loader2 className="animate-spin" size={14} />
                               ) : (
                                 t('adminBalance').replace('{count}', String(u.credits))
                               )}
@@ -219,7 +219,7 @@ export default function AdminDashboardPage() {
                             aria-label={`${t('promoteAction')} · ${u.username}`}
                           >
                             {promoting === u.id ? (
-                              <Loader2 size={18} className="spinner" />
+                              <Loader2 size={18} className="animate-spin" />
                             ) : (
                               <ShieldCheck size={18} />
                             )}
@@ -235,7 +235,7 @@ export default function AdminDashboardPage() {
                             aria-label={`${t('btnDeleteUser')} · ${u.username}`}
                           >
                             {deleting === u.id ? (
-                              <Loader2 size={18} className="spinner" />
+                              <Loader2 size={18} className="animate-spin" />
                             ) : (
                               <Trash2 size={18} />
                             )}

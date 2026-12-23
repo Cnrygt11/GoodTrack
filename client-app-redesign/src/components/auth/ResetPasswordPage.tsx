@@ -5,6 +5,8 @@ import { ROUTES } from '../../constants/routes';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useResetPassword } from '../../hooks/usePasswordReset';
+import PasswordInput from '../common/PasswordInput';
+import AuthField from './AuthField';
 import AuthShell from './AuthShell';
 
 export default function ResetPasswordPage() {
@@ -33,31 +35,26 @@ export default function ResetPasswordPage() {
 
         {hasToken && (
           <>
-            <div className="auth-field">
-              <label htmlFor="reset-password">{t('newPassword')}</label>
-              <input
+            <AuthField id="reset-password" label={t('newPassword')} hint={t('passwordHint')}>
+              <PasswordInput
                 id="reset-password"
-                type="password"
                 autoComplete="new-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="auth-input-field"
               />
-              <span className="auth-field-hint">{t('passwordHint')}</span>
-            </div>
-            <div className="auth-field">
-              <label htmlFor="reset-password-confirm">{t('confirmNewPassword')}</label>
-              <input
+            </AuthField>
+            <AuthField id="reset-password-confirm" label={t('confirmNewPassword')}>
+              <PasswordInput
                 id="reset-password-confirm"
-                type="password"
                 autoComplete="new-password"
                 required
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 className="auth-input-field"
               />
-            </div>
+            </AuthField>
           </>
         )}
 

@@ -12,8 +12,8 @@ export default function DefectReportModal({
   setNote,
   image,
   imageName,
-  isSaving,
-  onImageChange,
+  isBusy,
+  changeImage,
   onSubmit,
 }: DefectReportModalProps) {
   const { t } = useSettings();
@@ -50,7 +50,7 @@ export default function DefectReportModal({
               accept="image/*"
               id="defect-image-input"
               title={t('clickToUpload')}
-              onChange={onImageChange}
+              onChange={(e) => changeImage(e.target)}
             />
             {!image ? (
               <>
@@ -68,11 +68,11 @@ export default function DefectReportModal({
           </div>
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={isSaving}>
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={isBusy}>
             {t('btnCancel')}
           </button>
-          <button type="submit" className="btn-danger" disabled={isSaving}>
-            {isSaving ? <Loader2 className="animate-spin" size={16} /> : <X size={16} />}
+          <button type="submit" className="btn-danger" disabled={isBusy}>
+            {isBusy ? <Loader2 className="animate-spin" size={16} /> : <X size={16} />}
             {t('btnReport')}
           </button>
         </div>
