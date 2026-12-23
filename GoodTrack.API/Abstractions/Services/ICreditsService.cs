@@ -67,6 +67,15 @@ public interface ICreditsService
     /// <returns>Güncel UserCredit kaydı.</returns>
     Task<UserCredit> TopUpAsync(string userId, string packageId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Cancels the paid plan at the end of the current period, or withdraws that cancellation.
+    /// </summary>
+    /// <param name="userId">The ID of the user.</param>
+    /// <param name="cancelAtPeriodEnd">True to cancel, false to keep the plan.</param>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    /// <returns>The updated UserCredit record.</returns>
+    Task<UserCredit> SetPlanCancellationAsync(string userId, bool cancelAtPeriodEnd, CancellationToken cancellationToken = default);
+
     /// <summary>Satın alınabilir kredi paketlerini döner.</summary>
     Task<List<CreditPackage>> GetPackagesAsync(CancellationToken cancellationToken = default);
 }

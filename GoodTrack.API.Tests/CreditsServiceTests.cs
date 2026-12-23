@@ -360,4 +360,69 @@ public class CreditsServiceTests
         record.Credits.Should().Be(149);
         record.RenewsAt.Should().BeAfter(DateTime.UtcNow);
     }
+
+    private UserCredit SetupRecord(string plan, int credits, int purchased, DateTime renewsAt)
+    {
+        var record = new UserCredit { UserId = "u", Plan = plan, Credits = credits, PurchasedCredits = purchased, RenewsAt = renewsAt };
+        _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
+        return record;
+    }
+
+    [Fact]
+    public async Task CancelPlan_KeepsPlanUntilPeriodEnd_ThenDropsToFreeWithPurchasedCredits()
+    {
+        var renewsAt = DateTime.UtcNow.AddDays(10);
+        var record = SetupRecord(SubscriptionPlan.Pro, credits: 125, purchased: 25, renewsAt);
+
+        await _creditsService.SetPlanCancellationAsync("u", cancelAtPeriodEnd: true);
+
+        record.Plan.Should().Be(SubscriptionPlan.Pro);
+        record.Credits.Should().Be(125);
+
+        CreditRenewalService.ApplyRenewal(record, renewsAt.AddMinutes(1));
+
+        record.Plan.Should().Be(SubscriptionPlan.Free);
+        record.Credits.Should().Be(30); // Free 5 + satın alınan 25
+        record.PurchasedCredits.Should().Be(25);
+        record.CancelAtPeriodEnd.Should().BeFalse();
+        record.RenewsAt.Should().Be(renewsAt.AddMonths(1));
+    }
+
+    [Fact]
+    public async Task ResumePlan_BeforePeriodEnd_RenewsAsUsual()
+    {
+        var renewsAt = DateTime.UtcNow.AddDays(10);
+        var record = SetupRecord(SubscriptionPlan.Pro, credits: 10, purchased: 0, renewsAt);
+        await _creditsService.SetPlanCancellationAsync("u", cancelAtPeriodEnd: true);
+
+        await _creditsService.SetPlanCancellationAsync("u", cancelAtPeriodEnd: false);
+        CreditRenewalService.ApplyRenewal(record, renewsAt.AddMinutes(1));
+
+        record.Plan.Should().Be(SubscriptionPlan.Pro);
+        record.Credits.Should().Be(150);
+    }
+
+    [Fact]
+    public async Task UpgradePlan_WithdrawsPendingCancellation()
+    {
+        var record = SetupRecord(SubscriptionPlan.Pro, credits: 10, purchased: 0, DateTime.UtcNow.AddDays(10));
+        record.CancelAtPeriodEnd = true;
+
+        await _creditsService.UpgradePlanAsync("u", SubscriptionPlan.Enterprise);
+
+        record.CancelAtPeriodEnd.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SetPlanCancellation_FreePlan_IsRejected(bool cancel)
+    {
+        SetupRecord(SubscriptionPlan.Free, credits: 5, purchased: 0, DateTime.UtcNow.AddDays(10));
+
+        var act = () => _creditsService.SetPlanCancellationAsync("u", cancel);
+
+        await act.Should().ThrowAsync<BusinessRuleException>();
+        _creditsRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<UserCredit>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

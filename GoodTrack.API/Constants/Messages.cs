@@ -60,6 +60,11 @@ public static class Messages
         public const string UserHasOpenOrders = "Bu kullanıcının tamamlanmamış siparişleri var. Önce bu siparişler kargolanmalı veya iptal edilmeli.";
     }
 
+    public static class Credits
+    {
+        public const string NoPaidPlan = "İptal edilebilecek ücretli bir planınız yok.";
+    }
+
     public static class Etsy
     {
         public const string NoActiveConnection = "Aktif Etsy bağlantınız yok. Lütfen mağazanızı yeniden bağlayın.";

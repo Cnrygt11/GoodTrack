@@ -523,6 +523,13 @@ export const api = {
     });
   },
 
+  /** Planı dönem sonunda iptal eder veya bekleyen iptali geri alır. */
+  setPlanCancellation(cancel: boolean): Promise<UserCredit> {
+    return apiCall<UserCredit>(cancel ? '/credits/cancel-plan' : '/credits/resume-plan', {
+      method: 'POST',
+    });
+  },
+
   getCreditPackages(): Promise<CreditPackage[]> {
     return apiCall<CreditPackage[]>('/credits/packages');
   },

@@ -868,6 +868,12 @@ namespace GoodTrack.API.Migrations
                         .HasColumnName("id")
                         .HasDefaultValueSql("gen_random_uuid()::text");
 
+                    b.Property<bool>("CancelAtPeriodEnd")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cancel_at_period_end");
+
                     b.Property<int>("Credits")
                         .HasColumnType("integer")
                         .HasColumnName("credits");

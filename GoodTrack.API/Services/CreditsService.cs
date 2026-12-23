@@ -82,11 +82,7 @@ public sealed class CreditsService : ICreditsService
         for (int attempt = 1; ; attempt++)
         {
             // Vade geçmiş ama yenileme taraması henüz çalışmamışsa sipariş yeni dönemin kredisinden düşülür.
-            var now = DateTime.UtcNow;
-            if (record.RenewsAt <= now)
-            {
-                CreditRenewalService.ApplyRenewal(record, now);
-            }
+            RenewIfDue(record);
 
             if (record.Credits < CreditCost.OrderCreation)
             {
@@ -166,11 +162,51 @@ public sealed class CreditsService : ICreditsService
         }
     }
 
+    /// <inheritdoc />
+    public async Task<UserCredit> SetPlanCancellationAsync(string userId, bool cancelAtPeriodEnd, CancellationToken cancellationToken = default)
+    {
+        const int maxAttempts = 3;
+        var record = await GetOrCreateCreditsAsync(userId, cancellationToken);
+
+        for (int attempt = 1; ; attempt++)
+        {
+            // Vadesi geçmiş dönem önce kapanır; iptal yeni başlayan dönemin sonunda geçerli olur.
+            RenewIfDue(record);
+
+            if (SubscriptionPlanCatalog.ResolveOrFree(record.Plan).Plan == SubscriptionPlan.Free)
+            {
+                throw new BusinessRuleException(Messages.Credits.NoPaidPlan);
+            }
+
+            record.CancelAtPeriodEnd = cancelAtPeriodEnd;
+
+            try
+            {
+                await _creditsRepository.SaveAsync(record, cancellationToken);
+                return record;
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < maxAttempts)
+            {
+                await _creditsRepository.ReloadAsync(record, cancellationToken);
+            }
+        }
+    }
+
+    private static void RenewIfDue(UserCredit record)
+    {
+        var now = DateTime.UtcNow;
+        if (record.RenewsAt <= now)
+        {
+            CreditRenewalService.ApplyRenewal(record, now);
+        }
+    }
+
     private Task ApplyPlanAsync(UserCredit record, PlanDefinition targetPlan, CancellationToken cancellationToken)
     {
         // Plan değişiminde bakiye asla azalmaz: yeni planın aylık kredisi, satın alınanlardan
         // ayrı olarak tabandır (yenileme semantiğiyle aynı — bkz. TopUpMonthlyCredits).
         record.Plan = targetPlan.Plan;
+        record.CancelAtPeriodEnd = false;
         TopUpMonthlyCredits(record, targetPlan);
         record.PlanStartedAt = DateTime.UtcNow;
         record.RenewsAt = record.PlanStartedAt.AddMonths(1);

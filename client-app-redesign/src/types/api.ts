@@ -142,6 +142,8 @@ export interface UserCredit {
   credits: number;
   planStartedAt: string;
   renewsAt: string;
+  /** İptal edildi: plan renewsAt tarihine kadar sürer, sonra Free olur. */
+  cancelAtPeriodEnd: boolean;
 }
 
 export interface SubscriptionPlanDetail {

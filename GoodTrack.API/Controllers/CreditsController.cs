@@ -52,6 +52,30 @@ public class CreditsController : BaseApiController
         return Ok(ApiResponse<UserCredit>.Ok(updatedCredits));
     }
 
+    /// <summary>Cancels the paid plan at the end of the current period.</summary>
+    [HttpPost("cancel-plan")]
+    [ProducesResponseType(typeof(ApiResponse<UserCredit>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    public Task<IActionResult> CancelPlan(CancellationToken cancellationToken)
+        => SetPlanCancellationAsync(cancelAtPeriodEnd: true, cancellationToken);
+
+    /// <summary>Withdraws a cancellation that has not taken effect yet.</summary>
+    [HttpPost("resume-plan")]
+    [ProducesResponseType(typeof(ApiResponse<UserCredit>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    public Task<IActionResult> ResumePlan(CancellationToken cancellationToken)
+        => SetPlanCancellationAsync(cancelAtPeriodEnd: false, cancellationToken);
+
+    private async Task<IActionResult> SetPlanCancellationAsync(bool cancelAtPeriodEnd, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
+
+        var credits = await _creditsService.SetPlanCancellationAsync(userId, cancelAtPeriodEnd, cancellationToken);
+        return Ok(ApiResponse<UserCredit>.Ok(credits));
+    }
+
     /// <summary>
     /// Gets available subscription plans.
     /// </summary>

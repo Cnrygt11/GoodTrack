@@ -78,6 +78,20 @@ export const translations = {
     feature_ent_custom: 'Kurumsal entegrasyonlar',
     ownedPlanSuffix: 'planına sahipsiniz!',
     lowerPlanLocked: 'Alt plana geçilemez',
+    freePlanByCancelling: 'Planınızı iptal edince geçilir',
+    planEndDate: 'Bitiş Tarihi',
+    planCancelTitle: 'Planı İptal Et',
+    planCancelDesc:
+      'Planınız {date} tarihine kadar sürer, sonra Free plana geçersiniz. Satın aldığınız krediler silinmez.',
+    planCancelConfirm:
+      'Planınız {date} tarihine kadar sürer. O tarihte kalan plan krediniz silinir, Free plana geçersiniz, Etsy eşitlemesi ve Etsy siparişlerinin aktarımı durur. Satın aldığınız krediler kalır.',
+    planCancelBtn: 'Planı İptal Et',
+    planCancelledDesc:
+      'Planınız iptal edildi. {date} tarihine kadar kullanmaya devam edebilirsiniz, sonra Free plana geçersiniz.',
+    planKeepBtn: 'Vazgeç',
+    planResumeBtn: 'İptalden Vazgeç',
+    planCancelSuccess: 'Planınız dönem sonunda bitecek.',
+    planResumeSuccess: 'İptal geri alındı, planınız devam ediyor.',
     creditPackagesTitle: 'Ek Kredi Paketleri',
     creditPackagesSubtitle:
       'Krediniz mi bitti? Planınızı değiştirmeden tek seferlik kredi paketi satın alın — paket kredileri aylık yenilemede silinmez.',
@@ -764,6 +778,20 @@ export const translations = {
     feature_ent_custom: 'Enterprise integrations',
     ownedPlanSuffix: 'is your current plan!',
     lowerPlanLocked: 'Lower plans unavailable',
+    freePlanByCancelling: 'Available by cancelling your plan',
+    planEndDate: 'End Date',
+    planCancelTitle: 'Cancel Plan',
+    planCancelDesc:
+      'Your plan stays active until {date}, then you move to the Free plan. Credits you purchased are kept.',
+    planCancelConfirm:
+      'Your plan stays active until {date}. On that date your remaining plan credits expire, you move to the Free plan, and Etsy sync and Etsy order import stop. Credits you purchased are kept.',
+    planCancelBtn: 'Cancel Plan',
+    planCancelledDesc:
+      'Your plan is cancelled. You can keep using it until {date}, then you move to the Free plan.',
+    planKeepBtn: 'Go Back',
+    planResumeBtn: 'Keep My Plan',
+    planCancelSuccess: 'Your plan will end at the end of the period.',
+    planResumeSuccess: 'Cancellation withdrawn, your plan continues.',
     creditPackagesTitle: 'Extra Credit Packages',
     creditPackagesSubtitle:
       'Out of credits? Buy a one-time credit package without changing your plan — package credits are never wiped by monthly renewal.',
