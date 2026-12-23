@@ -35,7 +35,7 @@ public static class AuditTrail
     /// EF property değerleri converter'dan ÖNCEKİ (şifresiz) hâldir; maskelenmezse veritabanında
     /// şifreli duran secret'lar audit_logs'a açık metin olarak sızar ve 30 günlük PII temizliği delinir.
     /// </summary>
-    private static readonly HashSet<string> SensitiveAuditColumns = new()
+    internal static readonly HashSet<string> SensitiveAuditColumns = new()
     {
         nameof(User.PasswordHash),
         nameof(User.PasswordResetTokenHash),
@@ -62,7 +62,9 @@ public static class AuditTrail
 
     private const string OmittedAuditValue = "[omitted]";
 
-    private const string RedactedAuditValue = "[redacted]";
+    internal const string RedactedAuditValue = "[redacted]";
+
+    internal const string NullAuditValue = "NULL";
 
     /// <summary>
     /// Audit'e yazılacak değeri sanitize eder: ağır sütunlar ve eşiği aşan uzun string'ler için
@@ -70,7 +72,7 @@ public static class AuditTrail
     /// </summary>
     private static object SanitizeAuditValue(string propertyName, object? value)
     {
-        if (value is null) return "NULL";
+        if (value is null) return NullAuditValue;
         if (SensitiveAuditColumns.Contains(propertyName)) return RedactedAuditValue;
         if (HeavyAuditColumns.Contains(propertyName)) return OmittedAuditValue;
         if (value is string s && s.Length > MaxAuditValueLength) return OmittedAuditValue;

@@ -81,6 +81,13 @@ public sealed class CreditsService : ICreditsService
 
         for (int attempt = 1; ; attempt++)
         {
+            // Vade geçmiş ama yenileme taraması henüz çalışmamışsa sipariş yeni dönemin kredisinden düşülür.
+            var now = DateTime.UtcNow;
+            if (record.RenewsAt <= now)
+            {
+                CreditRenewalService.ApplyRenewal(record, now);
+            }
+
             if (record.Credits < CreditCost.OrderCreation)
             {
                 throw new InsufficientCreditsException("Krediniz yetersiz! Lütfen sipariş oluşturabilmek için planınızı yükseltin.");
@@ -245,7 +252,7 @@ public sealed class CreditsService : ICreditsService
     }
 
     /// <inheritdoc />
-    public async Task RefundCreditAsync(string userId, int amount = 1, bool toPurchased = false, CancellationToken cancellationToken = default)
+    public async Task RefundCreditAsync(string userId, DateTime orderCreatedAt, bool toPurchased, CancellationToken cancellationToken = default)
     {
         // Bakiye xmin ile optimistic-lock'lu; eşzamanlı sipariş düşümüyle çakışırsa güncel değeri
         // yükleyip sınırlı sayıda tekrar dene (DeductForOrderAsync/TopUpAsync ile aynı desen).
@@ -255,10 +262,16 @@ public sealed class CreditsService : ICreditsService
 
         for (int attempt = 1; ; attempt++)
         {
-            record.Credits += amount;
+            // Önceki dönemde harcanan aylık kredi, kullanılmasa da yenilemede silinecekti; iade edilirse birikirdi.
+            if (!toPurchased && orderCreatedAt < CurrentPeriodStart(record))
+            {
+                return;
+            }
+
+            record.Credits += CreditCost.OrderCreation;
             if (toPurchased)
             {
-                record.PurchasedCredits += amount;
+                record.PurchasedCredits += CreditCost.OrderCreation;
             }
 
             try
@@ -287,6 +300,13 @@ public sealed class CreditsService : ICreditsService
                 }
             }
         }
+    }
+
+    /// <summary>Aylık kredinin son tamamlandığı an: son yenileme vadesi veya sonrasındaki plan değişikliği.</summary>
+    private static DateTime CurrentPeriodStart(UserCredit record)
+    {
+        var lastRenewal = record.RenewsAt.AddMonths(-1);
+        return record.PlanStartedAt > lastRenewal ? record.PlanStartedAt : lastRenewal;
     }
 
     /// <inheritdoc />

@@ -372,8 +372,8 @@ public class ProductServiceTests : IDisposable
     public async Task CancelOrder_TwoConcurrentRequests_RefundsOnlyOnce()
     {
         _context.Users.Add(new User { Id = "s1", Username = "s1", PasswordHash = "hash", Role = Roles.Seller });
-        _context.UserCredits.Add(new UserCredit { Id = "c1", UserId = "s1", Plan = SubscriptionPlan.Free, Credits = 4 });
-        _context.Products.Add(new Product { Id = "o1", Code = "X", SellerId = "s1", ManufacturerId = "m1", Status = OrderStatus.Awaiting });
+        _context.UserCredits.Add(new UserCredit { Id = "c1", UserId = "s1", Plan = SubscriptionPlan.Free, Credits = 4, RenewsAt = DateTime.UtcNow.AddDays(20) });
+        _context.Products.Add(new Product { Id = "o1", Code = "X", SellerId = "s1", ManufacturerId = "m1", Status = OrderStatus.Awaiting, CreatedAt = DateTime.UtcNow });
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
 

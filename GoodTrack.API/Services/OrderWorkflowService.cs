@@ -58,7 +58,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
                         p.IsPendingApproval = false;
                         p.IsDefective = false;
                         p.Completed = false;
-                        await svc._creditsService.RefundCreditAsync(p.SellerId, toPurchased: p.PaidWithPurchasedCredit);
+                        await svc._creditsService.RefundCreditAsync(p.SellerId, p.CreatedAt, p.PaidWithPurchasedCredit);
                         return "Sipariş satıcı tarafından iptal edildi.";
                     }
                 }
@@ -304,7 +304,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             product.IsPendingApproval = false;
             product.IsDefective = false;
             product.Completed = false;
-            await _creditsService.RefundCreditAsync(product.SellerId, toPurchased: product.PaidWithPurchasedCredit);
+            await _creditsService.RefundCreditAsync(product.SellerId, product.CreatedAt, product.PaidWithPurchasedCredit);
             logMsg = "Sipariş iptal talebi üretici tarafından onaylandı ve sipariş iptal edildi.";
         }
         else
@@ -378,7 +378,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             product.IsPendingApproval = false;
             product.IsDefective = false;
             product.Completed = false;
-            await _creditsService.RefundCreditAsync(product.SellerId, toPurchased: product.PaidWithPurchasedCredit);
+            await _creditsService.RefundCreditAsync(product.SellerId, product.CreatedAt, product.PaidWithPurchasedCredit);
             AppendLog(product, sellerId, product.SellerName, cancelReason);
             product.IsReadBySeller = false;
             product.IsReadByMfr = false;

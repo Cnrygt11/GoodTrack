@@ -43,13 +43,14 @@ public interface ICreditsService
     Task<UserCredit> UpgradePlanAsync(string userId, string plan, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Refunds credits for a seller when a production order is cancelled.
+    /// Refunds the credit of a cancelled order. A monthly plan credit spent before the current period has expired
+    /// and is not returned, because plan credits do not accumulate.
     /// </summary>
     /// <param name="userId">The ID of the user.</param>
-    /// <param name="amount">The credit amount to refund.</param>
+    /// <param name="orderCreatedAt">When the order was created (UTC).</param>
     /// <param name="toPurchased">Whether the order was paid with purchased credits, so the refund goes back there.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    Task RefundCreditAsync(string userId, int amount = 1, bool toPurchased = false, CancellationToken cancellationToken = default);
+    Task RefundCreditAsync(string userId, DateTime orderCreatedAt, bool toPurchased, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Retrieves all available subscription plans.

@@ -9,10 +9,8 @@ namespace GoodTrack.API.Services;
 /// Eskiden her listing için tüm katalog listesi taranıyordu (O(listing × katalog)); satıcı
 /// büyüdükçe senkron süresi karesel artıyordu.
 ///
-/// Eşleşme önceliği, taranan listedeki SIRA ile belirlenir (eski doğrusal aramanın
-/// FirstOrDefault davranışı birebir korunur): birden çok aday varsa katalogda önce gelen kazanır.
-/// (Pratikte (SellerId, ProductCode) üzerindeki unique indeks çoklu adayı zaten engeller;
-/// sıra kuralı yalnız davranış eşdeğerliği için vardır.)
+/// Listing numarası ürünü kesin tanımlar, bu yüzden SKU'dan önce gelir: Etsy'de iki ürüne aynı SKU
+/// verilebilir. Aynı anahtarı taşıyan birden çok ürün varsa katalogda önce gelen kazanır.
 /// </summary>
 internal sealed class CatalogMatchIndex
 {
@@ -20,12 +18,10 @@ internal sealed class CatalogMatchIndex
     private const string FallbackCodePrefix = "etsy-";
 
     /// <summary>Extras["etsy_listing_id"] değerine göre (listing id → katalogdaki ilk ürün).</summary>
-    private readonly Dictionary<string, (int Order, CatalogProduct Product)> _byListingId = new();
+    private readonly Dictionary<string, CatalogProduct> _byListingId = new();
 
     /// <summary>ProductCode'a göre (kod → katalogdaki ilk ürün).</summary>
-    private readonly Dictionary<string, (int Order, CatalogProduct Product)> _byProductCode = new();
-
-    private int _count;
+    private readonly Dictionary<string, CatalogProduct> _byProductCode = new();
 
     public static CatalogMatchIndex Build(IReadOnlyList<CatalogProduct> products)
     {
@@ -41,18 +37,16 @@ internal sealed class CatalogMatchIndex
     /// <summary>Ürünü sona ekler. Bu turda eklenen ürün de kaydedilir ki aynı SKU'yu taşıyan ikinci listing yinelenen kod üretmesin.</summary>
     public void Add(CatalogProduct product)
     {
-        var order = _count++;
-
         if (product.Extras != null &&
             product.Extras.TryGetValue(EtsyListingIdField, out var listingIdValue) &&
             !string.IsNullOrEmpty(listingIdValue.Value))
         {
-            _byListingId.TryAdd(listingIdValue.Value, (order, product));
+            _byListingId.TryAdd(listingIdValue.Value, product);
         }
 
         if (!string.IsNullOrEmpty(product.ProductCode))
         {
-            _byProductCode.TryAdd(product.ProductCode, (order, product));
+            _byProductCode.TryAdd(product.ProductCode, product);
         }
     }
 
@@ -72,26 +66,29 @@ internal sealed class CatalogMatchIndex
             : null;
     }
 
-    /// <summary>
-    /// Listing için katalog karşılığını bulur: listing id etiketi, "etsy-{id}" fallback kodu
-    /// veya hedef ürün kodu (SKU) üzerinden. Birden çok aday varsa katalogda önce gelen döner.
-    /// </summary>
-    public CatalogProduct? Find(long listingId, string targetProductCode)
-    {
-        (int Order, CatalogProduct Product)? best = null;
+    /// <summary>Listing'in katalog karşılığı: listing etiketi, "etsy-{id}" kodu, son olarak ürün kodu (SKU).</summary>
+    public CatalogProduct? Find(long listingId, string productCode)
+        => FindByListing(listingId) ?? _byProductCode.GetValueOrDefault(productCode);
 
-        void Consider((int Order, CatalogProduct Product) candidate)
+    /// <summary>
+    /// Siparişteki satırın katalog karşılığı. Varyantın kendi SKU'suyla açılmış ürün önce gelir; o SKU başka bir
+    /// listing'e aitse veya katalogda yoksa (katalog listing başına tek SKU tutar) listing'in ürünü kullanılır.
+    /// </summary>
+    public CatalogProduct? FindForOrder(long listingId, string? sku)
+    {
+        var bySku = string.IsNullOrEmpty(sku) ? null : _byProductCode.GetValueOrDefault(sku);
+        if (bySku != null && (GetListingId(bySku) is not { } ownerId || ownerId == listingId))
         {
-            if (best == null || candidate.Order < best.Value.Order)
-            {
-                best = candidate;
-            }
+            return bySku;
         }
 
-        if (_byListingId.TryGetValue(listingId.ToString(), out var byListing)) Consider(byListing);
-        if (_byProductCode.TryGetValue($"{FallbackCodePrefix}{listingId}", out var byFallbackCode)) Consider(byFallbackCode);
-        if (_byProductCode.TryGetValue(targetProductCode, out var byTargetCode)) Consider(byTargetCode);
-
-        return best?.Product;
+        return FindByListing(listingId) ?? bySku;
     }
+
+    /// <summary>Kodu ürüne ayırır. Kod başka bir üründeyse false: (SellerId, ProductCode) tekildir, ikinci kayıt tüm eşitlemeyi durdurur.</summary>
+    public bool TryClaimCode(CatalogProduct product, string productCode)
+        => _byProductCode.TryAdd(productCode, product) || _byProductCode[productCode].Id == product.Id;
+
+    private CatalogProduct? FindByListing(long listingId)
+        => _byListingId.GetValueOrDefault(listingId.ToString()) ?? _byProductCode.GetValueOrDefault($"{FallbackCodePrefix}{listingId}");
 }

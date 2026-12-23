@@ -37,16 +37,13 @@ public interface ICatalogRepository
     void Unhide(HiddenEtsyListing hiddenListing);
 
     /// <summary>
-    /// Etsy eşleştirmesi için satıcının ürünlerini yalnız Id, ProductCode ve Extras alanlarıyla döner.
+    /// Etsy eşleştirmesi için satıcının ürünlerini yalnız kod, Extras, üretici ve ölçü alanlarıyla döner.
     /// Görseller (base64) okunmaz; otomatik eşitleme sık çalıştığından bu, veritabanı trafiğini belirler.
     /// </summary>
     Task<List<CatalogProduct>> GetMatchKeysBySellerAsync(string sellerId, CancellationToken cancellationToken = default);
 
     /// <summary>Verilen ürünleri İZLENEN entity olarak döner; değişiklikler <see cref="SaveChangesAsync"/> ile kaydedilir.</summary>
     Task<List<CatalogProduct>> GetTrackedByIdsAsync(string sellerId, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
-
-    /// <summary>SKU (ProductCode) veya "etsy-{listingId}" fallback koduna göre katalog ürünü bulur.</summary>
-    Task<CatalogProduct?> FindBySkuOrEtsyListingAsync(string sellerId, string? sku, long listingId, CancellationToken cancellationToken = default);
 
     /// <summary>Yeni ürünü context'e ekler (SaveChangesAsync çağrılana kadar kalıcı olmaz).</summary>
     Task AddAsync(CatalogProduct product, CancellationToken cancellationToken = default);

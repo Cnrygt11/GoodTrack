@@ -86,7 +86,15 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         return _context.CatalogProducts
             .AsNoTracking()
             .Where(c => c.SellerId == sellerId)
-            .Select(c => new CatalogProduct { Id = c.Id, ProductCode = c.ProductCode, Extras = c.Extras })
+            .Select(c => new CatalogProduct
+            {
+                Id = c.Id,
+                ProductCode = c.ProductCode,
+                Extras = c.Extras,
+                ManufacturerId = c.ManufacturerId,
+                ManufacturerName = c.ManufacturerName,
+                Length = c.Length
+            })
             .ToListAsync(cancellationToken);
     }
 
@@ -95,16 +103,6 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         return _context.CatalogProducts
             .Where(c => c.SellerId == sellerId && ids.Contains(c.Id))
             .ToListAsync(cancellationToken);
-    }
-
-    public Task<CatalogProduct?> FindBySkuOrEtsyListingAsync(string sellerId, string? sku, long listingId, CancellationToken cancellationToken = default)
-    {
-        var etsyFallbackCode = $"etsy-{listingId}";
-        return _context.CatalogProducts
-            .FirstOrDefaultAsync(p => p.SellerId == sellerId && (
-                (!string.IsNullOrEmpty(sku) && p.ProductCode == sku) ||
-                p.ProductCode == etsyFallbackCode
-            ), cancellationToken);
     }
 
     public async Task AddAsync(CatalogProduct product, CancellationToken cancellationToken = default)

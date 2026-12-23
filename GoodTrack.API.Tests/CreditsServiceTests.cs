@@ -103,7 +103,8 @@ public class CreditsServiceTests
         {
             UserId = userId,
             Plan = SubscriptionPlan.Free,
-            Credits = 0
+            Credits = 0,
+            RenewsAt = DateTime.UtcNow.AddDays(1)
         };
 
         _creditsRepositoryMock
@@ -259,7 +260,7 @@ public class CreditsServiceTests
     public async Task DeductForOrderAsync_SpendsMonthlyCreditsFirst(
         int credits, int purchased, bool usesPurchased, int expectedCredits, int expectedPurchased)
     {
-        var record = new UserCredit { UserId = "u", Plan = SubscriptionPlan.Free, Credits = credits, PurchasedCredits = purchased };
+        var record = new UserCredit { UserId = "u", Plan = SubscriptionPlan.Free, Credits = credits, PurchasedCredits = purchased, RenewsAt = DateTime.UtcNow.AddDays(1) };
         _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
 
         (await _creditsService.DeductForOrderAsync("u")).Should().Be(usesPurchased);
@@ -305,27 +306,58 @@ public class CreditsServiceTests
         _creditsRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<UserCredit>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task RefundCreditAsync_ShouldIncreaseCreditsByAmount()
+    [Theory]
+    [InlineData(-1, false, 6, 0)]  // bu dönemin siparişi: aylık kredi geri gelir
+    [InlineData(-40, false, 5, 0)] // önceki dönemin aylık kredisi birikmez
+    [InlineData(-40, true, 6, 1)]  // satın alınan kredi her zaman geri gelir
+    public async Task RefundCreditAsync_ReturnsPlanCreditOnlyWithinItsPeriod(
+        int orderAgeDays, bool toPurchased, int expectedCredits, int expectedPurchased)
     {
-        // Arrange
-        var userId = "user-refund";
-        var existingRecord = new UserCredit
+        var now = DateTime.UtcNow;
+        var record = new UserCredit
         {
-            UserId = userId,
+            UserId = "u",
             Plan = SubscriptionPlan.Free,
-            Credits = 5
+            Credits = 5,
+            PlanStartedAt = now.AddMonths(-6),
+            RenewsAt = now.AddDays(20)
         };
+        _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
 
-        _creditsRepositoryMock
-            .Setup(r => r.GetByUserIdAsync(userId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existingRecord);
+        await _creditsService.RefundCreditAsync("u", now.AddDays(orderAgeDays - 1), toPurchased);
 
-        // Act
-        await _creditsService.RefundCreditAsync(userId, 2);
+        record.Credits.Should().Be(expectedCredits);
+        record.PurchasedCredits.Should().Be(expectedPurchased);
+    }
 
-        // Assert
-        existingRecord.Credits.Should().Be(7); // 5 + 2 = 7
-        _creditsRepositoryMock.Verify(r => r.SaveAsync(existingRecord, It.IsAny<CancellationToken>()), Times.Once);
+    [Fact]
+    public async Task RefundCreditAsync_OrderBeforePlanChange_DoesNotAddToNewPlan()
+    {
+        var now = DateTime.UtcNow;
+        var record = new UserCredit
+        {
+            UserId = "u",
+            Plan = SubscriptionPlan.Pro,
+            Credits = 150,
+            PlanStartedAt = now.AddDays(-1),
+            RenewsAt = now.AddDays(-1).AddMonths(1)
+        };
+        _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
+
+        await _creditsService.RefundCreditAsync("u", now.AddDays(-2), toPurchased: false);
+
+        record.Credits.Should().Be(150);
+    }
+
+    [Fact]
+    public async Task DeductForOrderAsync_RenewalDueButNotRunYet_SpendsNewPeriodCredit()
+    {
+        var record = new UserCredit { UserId = "u", Plan = SubscriptionPlan.Pro, Credits = 0, RenewsAt = DateTime.UtcNow.AddHours(-1) };
+        _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
+
+        await _creditsService.DeductForOrderAsync("u");
+
+        record.Credits.Should().Be(149);
+        record.RenewsAt.Should().BeAfter(DateTime.UtcNow);
     }
 }

@@ -683,6 +683,73 @@ public class EtsyServiceTests : IDisposable
         _context.CatalogProducts.Single(p => p.ProductCode == "SKU-A").Image.Should().Be("https://img/1.jpg");
     }
 
+    [Theory]
+    [InlineData("own", "other")]
+    [InlineData("other", "own")]
+    public async Task SyncCatalog_SkuBelongsToAnotherProduct_KeepsOldCodeAndStillSyncs(string first, string second)
+    {
+        foreach (var id in new[] { first, second })
+        {
+            if (id == "own") SeedCatalogProduct("own", "etsy-111", etsyListingId: "111");
+            else SeedCatalogProduct("other", "SKU-A", etsyListingId: "222");
+        }
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.ChangeTracker.Clear();
+        var own = _context.CatalogProducts.Single(p => p.Id == "own");
+        own.ProductCode.Should().Be("etsy-111");
+        own.Text.Should().Be("A");
+        _context.CatalogProducts.Single(p => p.Id == "other").Text.Should().NotBe("A");
+    }
+
+    [Fact]
+    public async Task SyncCatalog_TwoShopsWithSameSku_DoesNotFail()
+    {
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+        var first = Connection(DateTime.UtcNow.AddHours(1));
+        var second = Connection(DateTime.UtcNow.AddHours(1));
+        second.EtsyShopId = "shop-2";
+        _connectionRepositoryMock.Setup(r => r.GetActiveForUserAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyConnection> { first, second });
+        _connectionRepositoryMock.Setup(r => r.GetAsync("u1", "shop-2", It.IsAny<CancellationToken>())).ReturnsAsync(second);
+        _apiClientMock
+            .Setup(c => c.GetActiveListingsAsync("shop-2", It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EtsyListingsContainer { Results = new List<EtsyListingResult> { new() { ListingId = 111, Title = "A" } } });
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.CatalogProducts.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("SKU-BLUE", "red")]   // katalog yalnız ilk varyantın SKU'sunu tutar
+    [InlineData("SKU-RED", "red")]
+    [InlineData("SKU-GREEN", "green")] // varyant için elle açılmış ürün önce gelir
+    [InlineData("SKU-OTHER", "red")]  // SKU başka bir listing'in ürününe ait
+    public async Task ProcessEtsyOrderSync_VariantSku_FindsProductOfItsListing(string sku, string expectedProductId)
+    {
+        SeedCatalogProduct("other", "SKU-OTHER", etsyListingId: "222");
+        SeedCatalogProduct("red", "SKU-RED", etsyListingId: "111");
+        SeedCatalogProduct("green", "SKU-GREEN", etsyListingId: null);
+        foreach (var product in _context.CatalogProducts) product.ManufacturerId = "m1";
+        await _context.SaveChangesAsync();
+        SetupReceipt(new EtsyReceipt
+        {
+            ReceiptId = 9000,
+            Transactions = new List<EtsyTransaction> { new() { TransactionId = 501, ListingId = 111, Quantity = 1, Sku = sku } }
+        });
+
+        var result = await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        result.Created.Should().Be(1);
+        _productServiceMock.Verify(s => s.CreateOrderAsync(
+            "u1", It.IsAny<string>(),
+            It.Is<CreateProductDto>(d => d.CatalogProductId == expectedProductId && d.Code == sku),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private async Task DeleteEtsyProductAsync()
     {
         _context.Users.Add(new User { Id = "u1", Username = "u1", Email = "u1@example.com" });
