@@ -226,8 +226,8 @@ export default function useConnections() {
     async (username: string) => {
       try {
         setActionLoading(true);
-        const data = await api.sendConnectionRequest(username);
-        showToast(data.message || t('connReqSuccess'));
+        await api.sendConnectionRequest(username);
+        showToast(t('connReqSuccess'));
         await queryClient.invalidateQueries({ queryKey: connectionKeys.sent });
       } catch (err: unknown) {
         showToast(extractErrorMessage(err));

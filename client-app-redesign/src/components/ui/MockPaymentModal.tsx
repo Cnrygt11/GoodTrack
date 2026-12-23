@@ -9,6 +9,8 @@ interface MockPaymentModalProps {
   onClose: () => void;
   planName: string;
   planPrice: number;
+  /** false: tek seferlik kredi paketi; aylık ücret ve plan metni gösterilmez. */
+  isSubscription: boolean;
   onSuccess: () => Promise<void>;
 }
 
@@ -17,6 +19,7 @@ export default function MockPaymentModal({
   onClose,
   planName,
   planPrice,
+  isSubscription,
   onSuccess
 }: MockPaymentModalProps) {
   const { t } = useSettings();
@@ -213,11 +216,12 @@ export default function MockPaymentModal({
         {/* Selected Plan Banner */}
         <div className="selected-plan-badge">
           <div className="selected-plan-info">
-            <span className="plan-badge-label">Seçilen Plan / Selected Plan</span>
+            <span className="plan-badge-label">{t('paymentSelection')}</span>
             <span className="plan-badge-name">{planName}</span>
           </div>
           <div className="selected-plan-price">
-            ${planPrice} <span className="price-term">/mo</span>
+            ${planPrice}
+            {isSubscription && <span className="price-term"> {t('pricePerMonth')}</span>}
           </div>
         </div>
 
@@ -371,7 +375,7 @@ export default function MockPaymentModal({
                   <ShieldCheck size={48} className="checkmark-success-icon" />
                 </div>
                 <h4 className="payment-success-title">{t('paymentStatusSuccess')}</h4>
-                <p className="payment-success-subtitle">{t('upgradeSuccess')}</p>
+                <p className="payment-success-subtitle">{t(isSubscription ? 'upgradeSuccess' : 'topUpSuccess')}</p>
               </div>
             ) : (
               <div className="payment-spinner-loader">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin, X, ChevronDown } from 'lucide-react';
+import { useSettings } from '../../context/SettingsContext';
 import { TURKISH_PROVINCES } from '../../utils/constants';
 
 /**
@@ -44,6 +45,7 @@ export default function CitySelect({
   noMatchText,
   disabled = false,
 }: CitySelectProps) {
+  const { t } = useSettings();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState(0);
@@ -139,7 +141,7 @@ export default function CitySelect({
             type="button"
             className="city-select-clear"
             onClick={() => onClear?.()}
-            title="Temizle"
+            title={t('clearBtn')}
           >
             <X size={13} />
           </button>

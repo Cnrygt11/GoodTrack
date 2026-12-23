@@ -87,7 +87,7 @@ export default function useSearchMfr() {
   const hasMore = directoryQuery.hasNextPage;
   const loading = directoryQuery.isPending || directoryQuery.isFetchingNextPage;
   const error = directoryQuery.isError
-    ? extractErrorMessage(directoryQuery.error) || t('mfrLoadError')
+    ? extractErrorMessage(directoryQuery.error, language)
     : '';
 
   const fetchManufacturers = useCallback(() => {

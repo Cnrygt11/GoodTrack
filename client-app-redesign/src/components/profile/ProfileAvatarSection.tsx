@@ -34,7 +34,7 @@ export default function ProfileAvatarSection({
           title={t('changePictureBtn')}
         >
           {profilePicture ? (
-            <img src={profilePicture} alt="Avatar" />
+            <img src={profilePicture} alt={t('profilePictureLabel')} />
           ) : (
             <span className="profile-avatar-initials">
               {firstName.charAt(0).toUpperCase()}

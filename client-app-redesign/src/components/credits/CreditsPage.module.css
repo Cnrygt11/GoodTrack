@@ -367,8 +367,15 @@
 .package-price {
   display: flex;
   align-items: baseline;
-  gap: 2px;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
   color: var(--accent-seller);
+}
+
+.package-price .price-currency {
+  margin-top: 2px;
+  font-size: 1.1rem;
 }
 
 /* Plan iptali (sayfanın en altı) */

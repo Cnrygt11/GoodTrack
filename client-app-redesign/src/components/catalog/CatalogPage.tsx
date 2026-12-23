@@ -65,12 +65,12 @@ export default function CatalogPage({
           {syncEtsyLoading ? (
             <>
               <Loader2 className="animate-spin" size={14} />
-              Ürünler Çekiliyor...
+              {t('etsyImportingListings')}
             </>
           ) : (
             <>
               <Sparkles size={14} />
-              Etsy Ürünlerini Çek
+              {t('etsyImportListings')}
             </>
           )}
         </button>

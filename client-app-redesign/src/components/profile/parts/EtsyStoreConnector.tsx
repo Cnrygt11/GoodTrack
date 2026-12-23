@@ -1,5 +1,6 @@
 import React from 'react';
 import { PlusCircle, Loader2, Store } from 'lucide-react';
+import { useSettings } from '../../../context/SettingsContext';
 import styles from '../EtsyIntegration.module.css';
 
 interface EtsyStoreConnectorProps {
@@ -8,17 +9,15 @@ interface EtsyStoreConnectorProps {
 }
 
 export function EtsyStoreConnector({ connectLoading, handleConnect }: EtsyStoreConnectorProps) {
+  const { t } = useSettings();
   return (
     <div className={styles.card}>
       <h4 className={styles.cardTitle}>
         <PlusCircle size={18} style={{ color: '#F1641E' }} />
-        Yeni Etsy Mağazası Bağla
+        {t('etsyConnectTitle')}
       </h4>
       <div>
-        <p className={styles.cardDescription}>
-          GoodTrack sunucuları aracılığıyla yeni bir Etsy mağazasını saniyeler içinde bağlayabilirsiniz.
-          Aşağıdaki butona tıkladığınızda güvenli bir şekilde Etsy izin ekranına yönlendirileceksiniz.
-        </p>
+        <p className={styles.cardDescription}>{t('etsyConnectText')}</p>
 
         <form onSubmit={handleConnect} className={styles.formActions}>
           <button 
@@ -27,7 +26,7 @@ export function EtsyStoreConnector({ connectLoading, handleConnect }: EtsyStoreC
             disabled={connectLoading}
           >
             {connectLoading ? <Loader2 className="animate-spin" size={14} /> : <Store size={14} />}
-            Yeni Mağaza Bağla (OAuth)
+            {t('etsyConnectBtn')}
           </button>
         </form>
       </div>

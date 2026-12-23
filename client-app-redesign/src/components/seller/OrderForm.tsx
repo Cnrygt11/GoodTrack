@@ -77,7 +77,7 @@ export default function OrderForm({
             <div className="form-group">
               <label>{t('productImage')}</label>
               <div className="image-upload-area">
-                <input type="file" accept="image/*" id="field-image" onChange={onImageChange} />
+                <input type="file" accept="image/*" id="field-image" title={t('clickToUpload')} onChange={onImageChange} />
                 {!orderImage ? (
                   <>
                     <div className="upload-icon">
@@ -87,7 +87,7 @@ export default function OrderForm({
                   </>
                 ) : (
                   <>
-                    <img className="image-preview" src={orderImage} alt="preview" />
+                    <img className="image-preview" src={orderImage} alt={t('productImage')} />
                     <span className="filename-preview">{imageFileName.substring(0, 16)}...</span>
                   </>
                 )}

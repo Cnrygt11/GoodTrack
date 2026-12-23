@@ -53,7 +53,7 @@ export default function useProfile() {
   const profile = profileQuery.data ?? null;
   const loading = profileQuery.isPending;
   const error = profileQuery.isError
-    ? extractErrorMessage(profileQuery.error) || t('profileLoadError')
+    ? extractErrorMessage(profileQuery.error, language)
     : '';
 
   const fetchProfile = useCallback(

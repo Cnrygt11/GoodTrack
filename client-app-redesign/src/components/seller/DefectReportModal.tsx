@@ -54,6 +54,7 @@ export default function DefectReportModal({
               type="file"
               accept="image/*"
               id="defect-image-input"
+              title={t('clickToUpload')}
               onChange={onImageChange}
             />
             {!defectImage ? (
@@ -65,7 +66,7 @@ export default function DefectReportModal({
               </>
             ) : (
               <>
-                <img className="image-preview" src={defectImage} alt="preview" />
+                <img className="image-preview" src={defectImage} alt={t('defectPhoto')} />
                 <span className="filename-preview">
                   {defectImageFileName.substring(0, 20)}...
                 </span>

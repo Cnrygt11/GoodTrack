@@ -73,8 +73,8 @@ export default function MyAccountPage() {
   if (error || !profile) {
     return (
       <div className="card profile-error-container">
-        <h3>Hata / Error</h3>
-        <p>{error || 'Profil verileri alınamadı.'}</p>
+        <h3>{t('anErrorOccurred')}</h3>
+        <p>{error || t('profileLoadError')}</p>
         <button className="btn-secondary" onClick={() => window.location.reload()}>
           {t('btnTryAgain')}
         </button>
@@ -97,7 +97,7 @@ export default function MyAccountPage() {
             onClick={() => setSearchParams({ tab: 'profile' })}
           >
             <User size={14} />
-            Profil Bilgileri
+            {t('profileInfoTab')}
           </button>
           <button
             type="button"
@@ -105,7 +105,7 @@ export default function MyAccountPage() {
             onClick={() => setSearchParams({ tab: 'integrations' })}
           >
             <Store size={14} />
-            Etsy Entegrasyonu
+            {t('etsyTitle')}
           </button>
         </div>
       )}

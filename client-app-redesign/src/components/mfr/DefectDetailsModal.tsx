@@ -35,7 +35,7 @@ export default function DefectDetailsModal({ isOpen, onClose, product }: DefectD
             <div className="field-group">
               <span className="modal-label">{t('defectPhoto')}</span>
               <div className="modal-image-frame">
-                <img src={product.defectImage} alt="Hata Görseli" />
+                <img src={product.defectImage} alt={t('defectPhoto')} />
               </div>
             </div>
           ) : product.hasDefectImage ? (

@@ -9,7 +9,7 @@ export const userProfileKey = (username: string) => ['userProfile', username] as
 
 export default function useUserProfileDetail(username: string | undefined) {
   const { user: currentUser } = useAuth();
-  const { t } = useSettings();
+  const { t, language } = useSettings();
 
   // Profil verisi dile bağlı değildir; dil değişiminde yeniden çekilmez (eski effect
   // language'a bağlıydı ve aynı veriyi gereksiz yere tekrar istiyordu).
@@ -22,7 +22,7 @@ export default function useUserProfileDetail(username: string | undefined) {
   return {
     profile: query.data ?? null,
     loading: query.isPending && Boolean(username),
-    error: query.isError ? extractErrorMessage(query.error) : '',
+    error: query.isError ? extractErrorMessage(query.error, language) : '',
     currentUser,
     t,
   };

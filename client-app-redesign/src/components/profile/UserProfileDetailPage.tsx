@@ -166,7 +166,7 @@ export default function UserProfileDetailPage() {
               >
                 <img 
                   src={imgUrl} 
-                  alt={`Showcase ${idx}`} 
+                  alt={`${t('productGalleryLabel')} ${idx + 1}`} 
                 />
               </div>
             ))}

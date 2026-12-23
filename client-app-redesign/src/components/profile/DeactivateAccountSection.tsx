@@ -33,8 +33,8 @@ export default function DeactivateAccountSection() {
     }
     try {
       setLoading(true);
-      const res = await api.deactivateAccount(password);
-      showToast(res.message || t('deactivateSuccess'));
+      await api.deactivateAccount(password);
+      showToast(t('deactivateSuccess'));
       setOpen(false);
       logout(); // oturumu kapat → giriş ekranına yönlenir
     } catch (err: unknown) {

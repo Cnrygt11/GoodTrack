@@ -6,7 +6,11 @@ import BrokenDetailsModal from '../seller/BrokenDetailsModal';
 import { ORDER_STATUS } from '../../utils/constants';
 import { deriveStatus } from '../../utils/orderStatus';
 import { useSettings } from '../../context/SettingsContext';
-import { translateLogMessage } from '../../services/translations';
+import {
+  translateFieldName,
+  translateLogMessage,
+  translateUserName,
+} from '../../services/translations';
 import {
   ArrowLeft,
   Package,
@@ -141,7 +145,7 @@ export default function OrderDetailPage() {
           {/* Large Image Preview */}
           <div className="order-detail-image-preview">
             {product.image ? (
-              <img src={product.image} alt="ürün" />
+              <img src={product.image} alt={t('productImage')} />
             ) : (
               <Package size={64} className="order-detail-image-fallback" />
             )}
@@ -179,7 +183,7 @@ export default function OrderDetailPage() {
                   <User size={13} className="seller-color" />
                   {t('sellerLabel')}
                 </span>
-                <span className="order-detail-spec-val">{product.sellerName}</span>
+                <span className="order-detail-spec-val">{translateUserName(product.sellerName, language)}</span>
               </div>
             )}
 
@@ -189,7 +193,7 @@ export default function OrderDetailPage() {
                   <Factory size={13} className="mfr-color" />
                   {t('mfrLabel')}
                 </span>
-                <span className="order-detail-spec-val">{product.mfrName}</span>
+                <span className="order-detail-spec-val">{translateUserName(product.mfrName, language)}</span>
               </div>
             )}
 
@@ -197,7 +201,7 @@ export default function OrderDetailPage() {
               if (!item.value) return null;
               return (
                 <div key={key} className="order-detail-spec-row">
-                  <span className="order-detail-spec-muted">{item.name}</span>
+                  <span className="order-detail-spec-muted">{translateFieldName(item.name, language)}</span>
                   <span className="order-detail-spec-val">{item.value}</span>
                 </div>
               );
@@ -240,7 +244,7 @@ export default function OrderDetailPage() {
               <p className="order-detail-defect-text">{product.defectNote}</p>
               {product.defectImage && (
                 <div className="order-detail-defect-image">
-                  <img src={product.defectImage} alt="sorun" />
+                  <img src={product.defectImage} alt={t('defectPhoto')} />
                 </div>
               )}
             </div>
@@ -274,7 +278,7 @@ export default function OrderDetailPage() {
                           type="button"
                           className="log-explanation-btn"
                           onClick={() => toggleExplanation(index)}
-                          title={t('defectNoteLabel') || 'Hata Açıklaması'}
+                          title={t('defectNoteLabel')}
                         >
                           <AlertTriangle size={14} className="log-alert-icon" />
                         </button>
@@ -282,13 +286,13 @@ export default function OrderDetailPage() {
                     </span>
                     {expandedLogs[index] && explanation && (
                       <div className="log-explanation-box">
-                        <strong>{t('defectNoteLabel') || 'Hata Açıklaması'}:</strong> {explanation}
+                        <strong>{t('defectNoteLabel')}:</strong> {explanation}
                       </div>
                     )}
                     <span className="order-detail-log-time">{dateStr}</span>
                     <div className="order-detail-log-user">
                       <span>
-                        <strong>{t('byLabel')}</strong> {log.userName}
+                        <strong>{t('byLabel')}</strong> {translateUserName(log.userName, language)}
                       </span>
                     </div>
                   </div>

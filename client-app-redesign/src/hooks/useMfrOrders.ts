@@ -155,7 +155,7 @@ export default function useMfrOrders() {
         optimistic: () =>
           patchProduct(productId, { status, defectNote: defectNote || target?.defectNote }),
         action: () => api.updateOrderStatus(productId, status, defectNote),
-        successToast: (data) => data.message || t('statusUpdatedSuccess'),
+        successToast: () => t('statusUpdatedSuccess'),
       });
     },
     [products, run, patchProduct, t],
@@ -171,7 +171,7 @@ export default function useMfrOrders() {
       await run({
         optimistic: () => patchProduct(savedProductId, { status: 'broken', defectNote: note }),
         action: () => api.updateOrderStatus(savedProductId, 'broken', note),
-        successToast: (data) => data.message || t('statusUpdatedSuccess'),
+        successToast: () => t('statusUpdatedSuccess'),
         onError: (err) => {
           showToast(extractErrorMessage(err));
           setIsBrokenModalOpen(true);
@@ -192,7 +192,7 @@ export default function useMfrOrders() {
             cancelRequested: false,
           }),
         action: () => api.respondToOrderCancellation(productId, approve),
-        successToast: (data) => data.message || t('statusUpdatedSuccess'),
+        successToast: () => t(approve ? 'cancelRequestApproved' : 'cancelRequestRejected'),
       });
     },
     [products, run, patchProduct, t],

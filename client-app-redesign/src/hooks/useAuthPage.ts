@@ -210,7 +210,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
       try {
         isSubmitting.current = true;
         setSubmitting(true);
-        const data = await api.register({
+        await api.register({
           firstname: firstName.trim(),
           lastname: lastName.trim(),
           username: regUsername.trim(),
@@ -221,7 +221,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
           role: regRole,
         });
 
-        showToast(data.message || t('registerSuccess'));
+        showToast(t('registerSuccess'));
         navigate('/login');
         setLoginUsername(regUsername.trim());
 

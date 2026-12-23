@@ -91,7 +91,7 @@ export default function useSellerOrderActions(
     await run({
       optimistic: () => patchProduct(productId, { status: 'cancelled' }),
       action: () => api.updateOrderStatus(productId, 'cancelled'),
-      successToast: (data) => data.message || t('statusUpdatedSuccess'),
+      successToast: () => t('statusUpdatedSuccess'),
       // İptal bir kredi iade eder.
       onSuccess: () =>
         queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true }),
@@ -111,7 +111,7 @@ export default function useSellerOrderActions(
     await run({
       optimistic: () => patchProduct(productId, { cancelRequested: true }),
       action: () => api.requestOrderCancellation(productId),
-      successToast: (data) => data.message || t('statusUpdatedSuccess'),
+      successToast: () => t('cancelRequestSent'),
     });
   }, [confirm, isRunning, run, patchProduct, t]);
 
@@ -134,7 +134,7 @@ export default function useSellerOrderActions(
       await run({
         optimistic: () => patchProduct(productId, { status: 'to_ship' }),
         action: () => api.updateOrderStatus(productId, 'to_ship'),
-        successToast: (data) => data.message || t('statusUpdatedSuccess'),
+        successToast: () => t('statusUpdatedSuccess'),
       });
     } else {
       // Open defect modal pre-filled
@@ -160,7 +160,7 @@ export default function useSellerOrderActions(
     await run({
       optimistic: () => patchProduct(productId, { status: 'shipped' }),
       action: () => api.updateOrderStatus(productId, 'shipped'),
-      successToast: (data) => data.message || t('statusUpdatedSuccess'),
+      successToast: () => t('statusUpdatedSuccess'),
     });
   }, [confirm, isRunning, run, patchProduct, t]);
 
@@ -199,7 +199,7 @@ export default function useSellerOrderActions(
           defectImage: defectImage || null,
         }),
       action: () => api.updateOrderStatus(defectProductId, defectType, defectNote, defectImage),
-      successToast: (data) => data.message || t('statusUpdatedSuccess'),
+      successToast: () => t('statusUpdatedSuccess'),
       onError: (err) => {
         showToast(extractErrorMessage(err));
         setIsDefectModalOpen(true);
