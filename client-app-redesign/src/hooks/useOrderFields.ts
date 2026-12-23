@@ -10,7 +10,7 @@ const CREATE_KEY = 'create';
 
 /** Satıcının kendi tanımladığı sipariş alanları: ekleme penceresi ve silme. */
 export default function useOrderFields() {
-  const { extraFieldDefs, loadExtraFields } = useExtraFieldDefs();
+  const { extraFieldDefs, state, loadExtraFields } = useExtraFieldDefs();
   const { showToast } = useToast();
   const { t } = useSettings();
   const confirm = useConfirm();
@@ -68,6 +68,7 @@ export default function useOrderFields() {
 
   return {
     extraFieldDefs,
+    state,
     removeField,
     openModal: () => setIsModalOpen(true),
     modal: {

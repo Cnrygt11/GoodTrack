@@ -16,7 +16,9 @@ import useSellerOrders from '../../hooks/useSellerOrders';
 import type { Product } from '../../types/api';
 import type { ListFilter, SellerOrderCardActions } from '../../types/orders';
 import { ORDER_STATUS } from '../../utils/constants';
+import { combineDataStates } from '../../utils/dataState';
 import CatalogPage from '../catalog/CatalogPage';
+import DataStatus from '../common/DataStatus';
 import OrderList, { OrderTab } from '../orders/OrderList';
 import AddFieldModal from './AddFieldModal';
 import BrokenDetailsModal from './BrokenDetailsModal';
@@ -39,8 +41,10 @@ const TABS: readonly (OrderTab & { key: ListFilter })[] = [
 export default function SellerPage() {
   const { t } = useSettings();
   const navigate = useNavigate();
-  const { connections } = useConnectionsQuery();
+  const { connections, state: connectionsState } = useConnectionsQuery();
   const { activeTab, listFilter, setTab, list, unseen, form, actions, fields } = useSellerOrders();
+  // Üretici ve alanlar gelmeden form eksik görünür; satıcı alanı doldurmadan sipariş gönderebilir.
+  const formState = combineDataStates(connectionsState, fields.state);
   const [brokenOrder, setBrokenOrder] = useState<Product | null>(null);
 
   const openNewOrder = () => {
@@ -84,17 +88,20 @@ export default function SellerPage() {
       </div>
 
       {activeTab === 'create' && (
-        <OrderForm
-          form={form}
-          connections={connections}
-          extraFieldDefs={fields.extraFieldDefs}
-          onRemoveField={fields.removeField}
-          onOpenFieldModal={fields.openModal}
-        />
+        <DataStatus state={formState}>
+          <OrderForm
+            form={form}
+            connections={connections}
+            extraFieldDefs={fields.extraFieldDefs}
+            onRemoveField={fields.removeField}
+            onOpenFieldModal={fields.openModal}
+          />
+        </DataStatus>
       )}
 
       {activeTab === 'catalog' && (
         <CatalogPage
+          formState={formState}
           extraFieldDefs={fields.extraFieldDefs}
           onOpenFieldModal={fields.openModal}
           onRemoveField={fields.removeField}

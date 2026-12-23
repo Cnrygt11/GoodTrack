@@ -4,6 +4,7 @@ import { useSettings } from '../../context/SettingsContext';
 import useCatalog from '../../hooks/useCatalog';
 import usePagination from '../../hooks/usePagination';
 import type { ExtraFieldDef } from '../../types/api';
+import type { DataState } from '../../utils/dataState';
 import DataStatus from '../common/DataStatus';
 import Pagination from '../ui/Pagination';
 import CatalogForm from './CatalogForm';
@@ -12,12 +13,15 @@ import CatalogItemCard from './CatalogItemCard';
 const PAGE_SIZE = 20;
 
 interface CatalogPageProps {
+  /** Ekleme formunun üretici ve alan verisi. */
+  formState: DataState;
   extraFieldDefs: ExtraFieldDef[];
   onOpenFieldModal: () => void;
   onRemoveField: (id: string) => Promise<void>;
 }
 
 export default function CatalogPage({
+  formState,
   extraFieldDefs,
   onOpenFieldModal,
   onRemoveField,
@@ -55,13 +59,15 @@ export default function CatalogPage({
         </button>
       </div>
 
-      <CatalogForm
-        form={catalog.form}
-        connections={catalog.connections}
-        extraFieldDefs={extraFieldDefs}
-        onOpenFieldModal={onOpenFieldModal}
-        onRemoveField={onRemoveField}
-      />
+      <DataStatus state={formState}>
+        <CatalogForm
+          form={catalog.form}
+          connections={catalog.connections}
+          extraFieldDefs={extraFieldDefs}
+          onOpenFieldModal={onOpenFieldModal}
+          onRemoveField={onRemoveField}
+        />
+      </DataStatus>
 
       <h2>
         {t('registeredCatalogProductsTitlePart1')}{' '}

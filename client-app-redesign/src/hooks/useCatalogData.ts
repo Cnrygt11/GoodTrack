@@ -37,5 +37,5 @@ export function useExtraFieldDefs() {
     () => queryClient.invalidateQueries({ queryKey: catalogKeys.extraFields }),
     [queryClient],
   );
-  return { extraFieldDefs: query.data ?? NO_FIELDS, loadExtraFields };
+  return { extraFieldDefs: query.data ?? NO_FIELDS, state: toDataState(query), loadExtraFields };
 }
