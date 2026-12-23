@@ -382,6 +382,46 @@ public class ProductServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetProductSummary_CarriesThumbnailButNotTheFullImage()
+    {
+        SeedEtsyOrder();
+        await _context.Products.ExecuteUpdateAsync(order => order
+            .SetProperty(p => p.Image, "tam")
+            .SetProperty(p => p.ThumbnailImage, "kucuk"));
+
+        var result = await _productService.GetProductSummaryAsync("seller-pii", Roles.Seller, "order-pii");
+
+        result.Should().NotBeNull();
+        result!.Image.Should().BeNull();
+        result.ThumbnailImage.Should().Be("kucuk");
+        result.CustomerName.Should().Be("Ada Lovelace");
+    }
+
+    [Fact]
+    public async Task GetProductSummary_AsManufacturer_HidesCustomerNameAndAddress()
+    {
+        SeedEtsyOrder();
+
+        var result = await _productService.GetProductSummaryAsync("mfr-pii", Roles.Mfr, "order-pii");
+
+        result.Should().NotBeNull();
+        result!.CustomerName.Should().BeNull();
+        result.ShippingAddress.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("baska-satici", Roles.Seller)]
+    [InlineData("seller-pii", Roles.Mfr)]
+    [InlineData("mfr-pii", Roles.Seller)]
+    [InlineData("seller-pii", Roles.Admin)]
+    public async Task GetProductSummary_ForAnyoneButTheTwoParties_ReturnsNull(string userId, string role)
+    {
+        SeedEtsyOrder();
+
+        (await _productService.GetProductSummaryAsync(userId, role, "order-pii")).Should().BeNull();
+    }
+
+    [Fact]
     public async Task CancelOrder_TwoConcurrentRequests_RefundsOnlyOnce()
     {
         _context.Users.Add(new User { Id = "s1", Username = "s1", PasswordHash = "hash", Role = Roles.Seller });

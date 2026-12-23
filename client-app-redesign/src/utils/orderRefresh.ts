@@ -64,7 +64,7 @@ function refreshPending(queryClient: QueryClient) {
   }
   ids.forEach((id) => {
     api
-      .getProductById(id)
+      .getProductSummary(id)
       .then((order) => upsertProduct(queryClient, order))
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) removeProduct(queryClient, id);

@@ -298,6 +298,11 @@ export const api = {
     return apiCall<Product>(`/products/${productId}`);
   },
 
+  /** Siparişin listedeki hâli: tam görsel taşımaz. */
+  getProductSummary(productId: string): Promise<Product> {
+    return apiCall<Product>(`/products/${productId}?summary=true`);
+  },
+
   /** Yanıt: oluşturulan sipariş (+ zarf mesajı apiCall tarafından iliştirilir). */
   createProduct(productData: CreateProductPayload): Promise<Product & { message?: string }> {
     return apiCall<Product & { message?: string }>('/products', {

@@ -393,6 +393,15 @@ public sealed class ProductService : IProductService
         return response;
     }
 
+    public async Task<ProductResponseDto?> GetProductSummaryAsync(string userId, string role, string orderId, CancellationToken cancellationToken = default)
+    {
+        if (role != Roles.Seller && role != Roles.Mfr) return null;
+
+        var summary = await _productRepository.GetSummaryAsync(orderId, userId, asSeller: role == Roles.Seller, cancellationToken);
+        if (summary != null) MaskCustomerInfoForManufacturer(role, new[] { summary });
+        return summary;
+    }
+
     public async Task MarkStatusAsReadAsync(string userId, string role, string status)
     {
         await _productRepository.MarkProductsAsReadAsync(userId, role, status);

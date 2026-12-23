@@ -34,6 +34,9 @@ public interface IProductRepository
     Task<List<ProductResponseDto>> GetProductSummariesBySellerAsync(string sellerId, CancellationToken cancellationToken = default);
     Task<List<ProductResponseDto>> GetProductSummariesByManufacturerAsync(string mfrId, CancellationToken cancellationToken = default);
 
+    /// <summary>Tek siparişin aynı hafif projeksiyonla okunan özeti; kullanıcı siparişin tarafı değilse null döner.</summary>
+    Task<ProductResponseDto?> GetSummaryAsync(string id, string userId, bool asSeller, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Arşivlenmiş (kargolandı/iptal) siparişlerin sayfalı özeti; ArchivedAt'e göre yeniden eskiye.
     /// </summary>
