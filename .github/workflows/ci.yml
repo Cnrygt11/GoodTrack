@@ -2,9 +2,9 @@ name: GoodTrack CI Pipeline
 
 on:
   push:
-    branches: [ main, master, dev ]
+    branches: [ main, develop, staging, codex/goodtrack-redesign ]
   pull_request:
-    branches: [ main, master, dev ]
+    branches: [ main, develop, staging, codex/goodtrack-redesign ]
 
 jobs:
   backend-ci:
