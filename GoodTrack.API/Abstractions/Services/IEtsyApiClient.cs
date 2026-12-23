@@ -42,7 +42,7 @@ public interface IEtsyApiClient
     Task<EtsyReceipt?> GetReceiptAsync(string shopId, string receiptId, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
     /// <summary>Ödenmiş, iptal edilmemiş ve henüz kargolanmamış tüm receipt'ler (sayfalama içeride yapılır).</summary>
-    Task<List<EtsyReceipt>> GetUnshippedPaidReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset createdAfter, CancellationToken cancellationToken = default);
+    Task<List<EtsyReceipt>> GetUnshippedPaidReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset createdAfter, DateTimeOffset? createdBefore, CancellationToken cancellationToken = default);
 
     /// <summary>Verilen andan sonra değişmiş, iptal edilmiş tüm receipt'ler.</summary>
     Task<List<EtsyReceipt>> GetCanceledReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset modifiedAfter, CancellationToken cancellationToken = default);

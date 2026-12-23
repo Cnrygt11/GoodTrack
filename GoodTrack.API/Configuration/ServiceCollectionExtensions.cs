@@ -149,6 +149,7 @@ public static class ServiceCollectionExtensions
         .AddHttpMessageHandler<EtsyRateLimitingHandler>();
         services.AddScoped<IEtsyOAuthService, EtsyOAuthService>();
         services.AddScoped<IEtsyService, EtsyService>();
+        services.AddHostedService<EtsyCatalogSyncService>();
 
         // Arşivlenen siparişleri 30 gün sonra "başkalaştıran" (görseller + müşteri PII temizliği,
         // minimum veriyle süresiz saklama) arka plan job'ı. Hata görsellerini de kapsar.
@@ -312,13 +313,13 @@ public static class ServiceCollectionExtensions
             });
 
             // Manuel Etsy senkron butonları için cooldown: her tıklama Etsy API kotasını
-            // (10 QPS / 10k gün) tüketir; kullanıcı başına dakikada 2 tetikleme yeterlidir.
+            // (10 QPS / 10k gün) tüketir. Eski siparişlerde önizleme ve aktarım iki istektir; dakikada 4 tetikleme yeterlidir.
             options.AddPolicy("etsy-sync", httpContext =>
             {
                 var partitionKey = RateLimitPartitioners.ResolveUserOrIpPartitionKey(httpContext);
                 return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 2,
+                    PermitLimit = 4,
                     Window = TimeSpan.FromMinutes(1),
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                     QueueLimit = 0

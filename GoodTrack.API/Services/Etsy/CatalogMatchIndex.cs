@@ -23,28 +23,35 @@ internal sealed class CatalogMatchIndex
     /// <summary>ProductCode'a göre (kod → katalogdaki ilk ürün).</summary>
     private readonly Dictionary<string, (int Order, CatalogProduct Product)> _byProductCode = new();
 
+    private int _count;
+
     public static CatalogMatchIndex Build(IReadOnlyList<CatalogProduct> products)
     {
         var index = new CatalogMatchIndex();
-
-        for (var order = 0; order < products.Count; order++)
+        foreach (var product in products)
         {
-            var product = products[order];
-
-            if (product.Extras != null &&
-                product.Extras.TryGetValue(EtsyListingIdField, out var listingIdValue) &&
-                !string.IsNullOrEmpty(listingIdValue.Value))
-            {
-                index._byListingId.TryAdd(listingIdValue.Value, (order, product));
-            }
-
-            if (!string.IsNullOrEmpty(product.ProductCode))
-            {
-                index._byProductCode.TryAdd(product.ProductCode, (order, product));
-            }
+            index.Add(product);
         }
 
         return index;
+    }
+
+    /// <summary>Ürünü sona ekler. Bu turda eklenen ürün de kaydedilir ki aynı SKU'yu taşıyan ikinci listing yinelenen kod üretmesin.</summary>
+    public void Add(CatalogProduct product)
+    {
+        var order = _count++;
+
+        if (product.Extras != null &&
+            product.Extras.TryGetValue(EtsyListingIdField, out var listingIdValue) &&
+            !string.IsNullOrEmpty(listingIdValue.Value))
+        {
+            _byListingId.TryAdd(listingIdValue.Value, (order, product));
+        }
+
+        if (!string.IsNullOrEmpty(product.ProductCode))
+        {
+            _byProductCode.TryAdd(product.ProductCode, (order, product));
+        }
     }
 
     /// <summary>

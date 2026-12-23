@@ -80,10 +80,19 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public Task<List<CatalogProduct>> GetAllBySellerAsync(string sellerId, CancellationToken cancellationToken = default)
+    public Task<List<CatalogProduct>> GetMatchKeysBySellerAsync(string sellerId, CancellationToken cancellationToken = default)
     {
         return _context.CatalogProducts
+            .AsNoTracking()
             .Where(c => c.SellerId == sellerId)
+            .Select(c => new CatalogProduct { Id = c.Id, ProductCode = c.ProductCode, Extras = c.Extras })
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<List<CatalogProduct>> GetTrackedByIdsAsync(string sellerId, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
+    {
+        return _context.CatalogProducts
+            .Where(c => c.SellerId == sellerId && ids.Contains(c.Id))
             .ToListAsync(cancellationToken);
     }
 
@@ -102,7 +111,7 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         await _context.CatalogProducts.AddAsync(product, cancellationToken);
     }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         return _context.SaveChangesAsync(cancellationToken);
     }

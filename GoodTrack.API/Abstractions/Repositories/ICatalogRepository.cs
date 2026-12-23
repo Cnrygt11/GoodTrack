@@ -29,10 +29,13 @@ public interface ICatalogRepository
     Task DeleteAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Satıcının tüm katalog ürünlerini İZLENEN (tracked) entity olarak döner; Etsy içe
-    /// aktarımı bunların üzerinde değişiklik yapıp <see cref="SaveChangesAsync"/> ile toplu kaydeder.
+    /// Etsy eşleştirmesi için satıcının ürünlerini yalnız Id, ProductCode ve Extras alanlarıyla döner.
+    /// Görseller (base64) okunmaz; otomatik eşitleme sık çalıştığından bu, veritabanı trafiğini belirler.
     /// </summary>
-    Task<List<CatalogProduct>> GetAllBySellerAsync(string sellerId, CancellationToken cancellationToken = default);
+    Task<List<CatalogProduct>> GetMatchKeysBySellerAsync(string sellerId, CancellationToken cancellationToken = default);
+
+    /// <summary>Verilen ürünleri İZLENEN entity olarak döner; değişiklikler <see cref="SaveChangesAsync"/> ile kaydedilir.</summary>
+    Task<List<CatalogProduct>> GetTrackedByIdsAsync(string sellerId, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
 
     /// <summary>SKU (ProductCode) veya "etsy-{listingId}" fallback koduna göre katalog ürünü bulur.</summary>
     Task<CatalogProduct?> FindBySkuOrEtsyListingAsync(string sellerId, string? sku, long listingId, CancellationToken cancellationToken = default);
@@ -40,6 +43,6 @@ public interface ICatalogRepository
     /// <summary>Yeni ürünü context'e ekler (SaveChangesAsync çağrılana kadar kalıcı olmaz).</summary>
     Task AddAsync(CatalogProduct product, CancellationToken cancellationToken = default);
 
-    /// <summary>Bekleyen değişiklikleri (toplu Etsy içe aktarımı) kalıcı hale getirir.</summary>
-    Task SaveChangesAsync(CancellationToken cancellationToken = default);
+    /// <summary>Bekleyen değişiklikleri (toplu Etsy içe aktarımı) kalıcı hale getirir; değişen satır sayısını döner.</summary>
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

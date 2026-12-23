@@ -262,8 +262,8 @@ public sealed class EtsyApiClient : IEtsyApiClient
         return JsonSerializer.Deserialize<EtsyReceipt>(json, EtsyJsonOptions);
     }
 
-    public Task<List<EtsyReceipt>> GetUnshippedPaidReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset createdAfter, CancellationToken cancellationToken = default)
-        => GetReceiptsAsync(shopId, $"was_paid=true&was_shipped=false&was_canceled=false&min_created={createdAfter.ToUnixTimeSeconds()}", credentials, cancellationToken);
+    public Task<List<EtsyReceipt>> GetUnshippedPaidReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset createdAfter, DateTimeOffset? createdBefore, CancellationToken cancellationToken = default)
+        => GetReceiptsAsync(shopId, $"was_paid=true&was_shipped=false&was_canceled=false&min_created={createdAfter.ToUnixTimeSeconds()}{(createdBefore is { } before ? $"&max_created={before.ToUnixTimeSeconds()}" : string.Empty)}", credentials, cancellationToken);
 
     public Task<List<EtsyReceipt>> GetCanceledReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset modifiedAfter, CancellationToken cancellationToken = default)
         => GetReceiptsAsync(shopId, $"was_canceled=true&min_last_modified={modifiedAfter.ToUnixTimeSeconds()}", credentials, cancellationToken);

@@ -763,6 +763,81 @@ public class EtsyServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task OrderSync_TakesOrdersAfterConnection_AndOlderOnesOnlyThroughSeparateImport()
+    {
+        var connection = SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        connection.ConnectedAt = DateTime.UtcNow.AddDays(-3);
+        var connectedAt = new DateTimeOffset(connection.ConnectedAt);
+        SeedCatalogProduct("cat-1", productCode: "SKU-A", etsyListingId: null);
+        _context.CatalogProducts.Single().ManufacturerId = "m1";
+        SeedOrder("known", etsyReceiptId: 1);
+        _context.Products.Single().EtsyTransactionId = 10;
+        _context.SaveChanges();
+        _apiClientMock
+            .Setup(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>());
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), connectedAt, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>());
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.Is<DateTimeOffset>(d => d < connectedAt), connectedAt, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>
+            {
+                new() { ReceiptId = 1, Transactions = new() { new EtsyTransaction { TransactionId = 10, Sku = "SKU-A" } } },
+                new() { ReceiptId = 2, Transactions = new() { new EtsyTransaction { TransactionId = 11, Sku = "SKU-A" }, new EtsyTransaction { TransactionId = 12, Sku = "YOK" } } }
+            });
+
+        (await _service.SyncRecentOrdersAsync("u1")).Created.Should().Be(0);
+        var preview = await _service.PreviewOlderOrdersAsync("u1");
+        _productServiceMock.Invocations.Should().BeEmpty("önizleme sipariş oluşturmaz");
+        var imported = await _service.ImportOlderOrdersAsync("u1");
+
+        preview.Importable.Should().Be(1);
+        preview.Unassigned.Should().Be(1);
+        imported.Created.Should().Be(preview.Importable);
+    }
+
+    [Fact]
+    public async Task OlderOrders_ConnectedLongAgo_DoesNotAskEtsy()
+    {
+        var connection = SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        connection.ConnectedAt = DateTime.UtcNow.AddDays(-90);
+
+        (await _service.PreviewOlderOrdersAsync("u1")).Importable.Should().Be(0);
+
+        _apiClientMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task SyncCatalog_ReportsChangeOnlyWhenSomethingChanged()
+    {
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+
+        (await _service.SyncCatalogAsync("u1")).Should().BeTrue();
+        _context.ChangeTracker.Clear();
+        (await _service.SyncCatalogAsync("u1")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SyncCatalog_InventoryUnavailable_KeepsProductCodeAndManufacturer()
+    {
+        SeedCatalogProduct("cat-1", productCode: "SKU-A", etsyListingId: "111");
+        _context.CatalogProducts.Single().ManufacturerId = "m1";
+        _context.SaveChanges();
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+        _apiClientMock
+            .Setup(c => c.GetListingsInventoryBatchAsync(It.IsAny<IEnumerable<long>>(), It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EtsyBatchInventoryContainer?)null);
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.ChangeTracker.Clear();
+        var product = _context.CatalogProducts.Single();
+        product.ProductCode.Should().Be("SKU-A");
+        product.ManufacturerId.Should().Be("m1");
+    }
+
+    [Fact]
     public async Task SyncRecentOrders_TemporaryEtsyOutage_ReportsFailureAndKeepsConnection()
     {
         var connection = SetupActiveConnection(DateTime.UtcNow.AddMinutes(-1));
@@ -797,7 +872,7 @@ public class EtsyServiceTests : IDisposable
             .Setup(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<EtsyReceipt> { new() { ReceiptId = 111 } });
         _apiClientMock
-            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<EtsyReceipt>
             {
                 new() { ReceiptId = 222, Transactions = new() { new EtsyTransaction { TransactionId = 5, ListingId = 9 } } }

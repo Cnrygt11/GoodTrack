@@ -137,9 +137,22 @@ public class EtsySyncController : BaseApiController
         }
     }
 
+    [HttpGet("older-orders")]
+    [EnableRateLimiting("etsy-sync")]
+    public Task<IActionResult> PreviewOlderOrders(CancellationToken cancellationToken)
+        => RunOrderSyncAsync(userId => _etsyService.PreviewOlderOrdersAsync(userId, cancellationToken));
+
+    [HttpPost("older-orders")]
+    [EnableRateLimiting("etsy-sync")]
+    public Task<IActionResult> ImportOlderOrders(CancellationToken cancellationToken)
+        => RunOrderSyncAsync(userId => _etsyService.ImportOlderOrdersAsync(userId, cancellationToken));
+
     [HttpPost("sync-orders")]
     [EnableRateLimiting("etsy-sync")]
-    public async Task<IActionResult> SyncOrders(CancellationToken cancellationToken)
+    public Task<IActionResult> SyncOrders(CancellationToken cancellationToken)
+        => RunOrderSyncAsync(userId => _etsyService.SyncRecentOrdersAsync(userId, cancellationToken));
+
+    private async Task<IActionResult> RunOrderSyncAsync<T>(Func<string, Task<T>> run)
     {
         if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
 
@@ -147,10 +160,8 @@ public class EtsySyncController : BaseApiController
 
         try
         {
-            var result = await _etsyService.SyncRecentOrdersAsync(userId, cancellationToken);
-
             // Metni istemci sayaçlardan kurar (iki dilli); atlanan siparişler kaybolmaz, sonraki eşitleme yeniden dener.
-            return Ok(new ApiResponse<EtsyOrderSyncResult>(result));
+            return Ok(new ApiResponse<T>(await run(userId)));
         }
         catch (BusinessRuleException ex)
         {

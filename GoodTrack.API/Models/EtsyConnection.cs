@@ -38,5 +38,8 @@ public class EtsyConnection
     [MaxLength(200)]
     public string? WebhookSigningSecret { get; set; }
 
+    /// <summary>Mağazanın bağlandığı an. Sipariş eşitlemesi varsayılan olarak bundan sonraki siparişleri alır.</summary>
+    public DateTime ConnectedAt { get; set; }
+
     public bool IsActive { get; set; } = true;
 }

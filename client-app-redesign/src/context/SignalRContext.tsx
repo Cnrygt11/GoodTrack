@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
+import { catalogKeys } from '../hooks/useCatalogData';
 import { connectionKeys } from '../hooks/useConnectionsData';
 import { productKeys } from '../hooks/useProductsData';
 import { creditsKeys } from '../hooks/useCredits';
@@ -82,6 +83,10 @@ export function SignalRProvider({ children }: { children: React.ReactNode }) {
             queryClient.invalidateQueries({ queryKey: productKeys.products });
           }
         });
+    });
+
+    newConnection.on('ReceiveCatalogUpdate', () => {
+      queryClient.invalidateQueries({ queryKey: catalogKeys.catalog });
     });
 
     newConnection.on('ReceiveConnectionRequest', () => {

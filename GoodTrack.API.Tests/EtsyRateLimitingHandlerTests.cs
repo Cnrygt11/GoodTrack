@@ -141,4 +141,23 @@ public class EtsyRateLimitingHandlerTests
         inner.CallCount.Should().Be(2);
         inner.ReceivedBodies.Should().OnlyContain(b => b == "grant_type=refresh_token&code=abc");
     }
+
+    [Fact]
+    public async Task LowDailyQuota_PausesAutomaticCalls_UntilQuotaRecovers()
+    {
+        static HttpResponseMessage WithQuota(int remaining)
+        {
+            var response = Status(HttpStatusCode.OK);
+            response.Headers.Add("x-limit-per-day", "5000");
+            response.Headers.Add("x-remaining-today", remaining.ToString());
+            return response;
+        }
+
+        var client = BuildClient(new StubInnerHandler(_ => WithQuota(1000), _ => WithQuota(4000)));
+
+        await client.GetAsync("a");
+        EtsyRateLimitingHandler.HasQuotaForAutomaticCalls.Should().BeFalse();
+        await client.GetAsync("b");
+        EtsyRateLimitingHandler.HasQuotaForAutomaticCalls.Should().BeTrue();
+    }
 }

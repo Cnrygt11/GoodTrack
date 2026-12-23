@@ -1,4 +1,5 @@
 import { Store, CheckCircle2, Loader2, Sparkles, RefreshCw } from 'lucide-react';
+import { useSettings } from '../../../context/SettingsContext';
 import { EtsyConnectionInfo } from '../../../hooks/useEtsyIntegration';
 import styles from '../EtsyIntegration.module.css';
 
@@ -18,6 +19,7 @@ interface EtsyActiveStoresListProps {
   handleDisconnect: (shopId: string) => Promise<void>;
   handleSyncListings: () => Promise<void>;
   handleSyncOrders: () => Promise<void>;
+  handleImportOlderOrders: () => Promise<void>;
 }
 
 export function EtsyActiveStoresList({
@@ -29,7 +31,9 @@ export function EtsyActiveStoresList({
   handleDisconnect,
   handleSyncListings,
   handleSyncOrders,
+  handleImportOlderOrders,
 }: EtsyActiveStoresListProps) {
+  const { t } = useSettings();
   return (
     <div className={styles.connectionList}>
       <h4 className={styles.listHeader}>Bağlı Etsy Mağazalarınız ({connections.length})</h4>
@@ -78,6 +82,7 @@ export function EtsyActiveStoresList({
         <div className={styles.syncGrid}>
           <div className={styles.syncCard}>
             <h5 className={styles.syncTitle}>Kataloğu Eşitle</h5>
+            <p className={styles.syncNote}>{t('etsyCatalogAuto')}</p>
             <button
               className={`btn-primary ${styles.etsyButton} ${styles.syncListingsBtn}`}
               onClick={handleSyncListings}
@@ -94,6 +99,7 @@ export function EtsyActiveStoresList({
 
           <div className={styles.syncCard}>
             <h5 className={styles.syncTitle}>Siparişleri Tara</h5>
+            <p className={styles.syncNote}>{t('etsyOrdersScope')}</p>
             <button
               className={`btn-secondary ${styles.syncOrdersBtn}`}
               onClick={handleSyncOrders}
@@ -105,6 +111,14 @@ export function EtsyActiveStoresList({
                 <RefreshCw size={14} />
               )}
               Şimdi Eşitle
+            </button>
+            <button
+              type="button"
+              className={styles.olderOrdersBtn}
+              onClick={handleImportOlderOrders}
+              disabled={syncOrdersLoading}
+            >
+              {t('etsyOlderAction')}
             </button>
           </div>
         </div>

@@ -263,6 +263,13 @@ export interface EtsyOrderSyncResult {
   failed: number;
 }
 
+/** Mağaza bağlanmadan önceki siparişler; importable aynı zamanda harcanacak kredidir. */
+export interface EtsyOlderOrdersPreview {
+  importable: number;
+  unassigned: number;
+  credits: number;
+}
+
 export interface PasswordResetLink {
   username: string;
   token: string;

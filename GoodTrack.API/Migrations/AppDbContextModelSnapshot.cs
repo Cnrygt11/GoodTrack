@@ -242,6 +242,12 @@ namespace GoodTrack.API.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("api_key_shared_secret");
 
+                    b.Property<DateTime>("ConnectedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at")
+                        .HasDefaultValueSql("now()");
+
                     b.Property<string>("EtsyShopName")
                         .IsRequired()
                         .HasMaxLength(200)

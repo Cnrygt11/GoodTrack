@@ -293,7 +293,7 @@ public class EtsyApiClientTests
             _ => Json(Page(3)),
         });
 
-        var receipts = await BuildClient(handler).GetUnshippedPaidReceiptsAsync("1", Credentials, DateTimeOffset.FromUnixTimeSeconds(1000));
+        var receipts = await BuildClient(handler).GetUnshippedPaidReceiptsAsync("1", Credentials, DateTimeOffset.FromUnixTimeSeconds(1000), DateTimeOffset.FromUnixTimeSeconds(2000));
 
         receipts.Should().HaveCount(103);
         var query = HttpUtility.ParseQueryString(handler.Requests[1].Query);
@@ -301,6 +301,7 @@ public class EtsyApiClientTests
         query["was_shipped"].Should().Be("false");
         query["was_canceled"].Should().Be("false");
         query["min_created"].Should().Be("1000");
+        query["max_created"].Should().Be("2000");
         query["offset"].Should().Be("100");
         query["status"].Should().BeNull();
     }

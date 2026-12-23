@@ -72,6 +72,10 @@ dotnet user-secrets set "Etsy:Keystring" "<etsy-keystring>"
 dotnet user-secrets set "Etsy:SharedSecret" "<etsy-shared-secret>"
 ```
 
+#### Etsy katalog eşitlemesi
+
+Bağlı mağazaların kataloğu 5 dakikada bir otomatik eşitlenir. `Etsy:CatalogSyncMinutes` aralığı değiştirir, `0` kapatır. Her tur, satıcı başına her 100 ürün için 3 Etsy isteği kullanır. Günlük kotanın dörtte biri kaldığında otomatik eşitleme durur. Uygulama uykudayken eşitleme çalışmaz.
+
 #### Şifre sıfırlama e-postası
 
 Aşağıdaki ayarlar tanımlı değilse şifre sıfırlama "kullanılamıyor" yanıtı verir. Production'da `:` yerine `__` kullanın (ör. `App__PublicUrl`).
