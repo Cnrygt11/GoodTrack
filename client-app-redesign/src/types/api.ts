@@ -142,6 +142,8 @@ export interface UserCredit {
   credits: number;
   planStartedAt: string;
   renewsAt: string;
+  /** İptal edildi: plan renewsAt tarihine kadar sürer, sonra Free olur. */
+  cancelAtPeriodEnd: boolean;
 }
 
 export interface SubscriptionPlanDetail {
@@ -252,4 +254,26 @@ export interface EtsyConnectionInfo {
   isActive: boolean;
   tokenExpiresAt: string;
   hasWebhookSecret: boolean;
+}
+
+/** Etsy sipariş eşitlemesinin sayaçları. */
+export interface EtsyOrderSyncResult {
+  created: number;
+  cancelled: number;
+  skippedInsufficientCredits: number;
+  skippedUnassigned: number;
+  failed: number;
+}
+
+/** Mağaza bağlanmadan önceki siparişler; importable aynı zamanda harcanacak kredidir. */
+export interface EtsyOlderOrdersPreview {
+  importable: number;
+  unassigned: number;
+  credits: number;
+}
+
+export interface PasswordResetLink {
+  username: string;
+  token: string;
+  expiresAt: string;
 }

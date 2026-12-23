@@ -2,6 +2,9 @@ import React from 'react';
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import AuthPage from '../components/auth/AuthPage';
+import ForgotPasswordPage from '../components/auth/ForgotPasswordPage';
+import ResetPasswordPage from '../components/auth/ResetPasswordPage';
+import { ROUTES } from '../constants/routes';
 import LandingPage from '../components/home/LandingPage';
 import SellerPage from '../components/seller/SellerPage';
 import MfrPage from '../components/mfr/MfrPage';
@@ -114,6 +117,18 @@ export default function AppRoutes() {
           </PublicRoute>
         }
       />
+
+      <Route
+        path={ROUTES.forgotPassword}
+        element={
+          <PublicRoute>
+            <ForgotPasswordPage />
+          </PublicRoute>
+        }
+      />
+
+      {/* Bağlantı, başka bir hesap açıkken de çalışmalıdır; bu yüzden PublicRoute içinde değildir. */}
+      <Route path={ROUTES.resetPassword} element={<ResetPasswordPage />} />
 
       {/* Seller Nested Routes */}
       <Route path="/seller" element={<Navigate to="/seller/orders" replace />} />

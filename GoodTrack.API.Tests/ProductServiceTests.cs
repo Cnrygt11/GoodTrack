@@ -372,8 +372,8 @@ public class ProductServiceTests : IDisposable
     public async Task CancelOrder_TwoConcurrentRequests_RefundsOnlyOnce()
     {
         _context.Users.Add(new User { Id = "s1", Username = "s1", PasswordHash = "hash", Role = Roles.Seller });
-        _context.UserCredits.Add(new UserCredit { Id = "c1", UserId = "s1", Plan = SubscriptionPlan.Free, Credits = 4 });
-        _context.Products.Add(new Product { Id = "o1", Code = "X", SellerId = "s1", ManufacturerId = "m1", Status = OrderStatus.Awaiting });
+        _context.UserCredits.Add(new UserCredit { Id = "c1", UserId = "s1", Plan = SubscriptionPlan.Free, Credits = 4, RenewsAt = DateTime.UtcNow.AddDays(20) });
+        _context.Products.Add(new Product { Id = "o1", Code = "X", SellerId = "s1", ManufacturerId = "m1", Status = OrderStatus.Awaiting, CreatedAt = DateTime.UtcNow });
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
 
@@ -398,5 +398,34 @@ public class ProductServiceTests : IDisposable
             Mock.Of<IImageCleanupService>(),
             new CreditsService(new PostgresCreditsRepository(context)),
             Mock.Of<Microsoft.Extensions.Logging.ILogger<OrderWorkflowService>>());
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Awaiting, true)]
+    [InlineData(OrderStatus.Broken, true)]
+    [InlineData(OrderStatus.Production, false)]
+    [InlineData(OrderStatus.Shipped, false)]
+    [InlineData(OrderStatus.Cancelled, false)]
+    public async Task UpdateOrder_AllowedOnlyBeforeProduction_AndUsesServerManufacturerName(string status, bool allowed)
+    {
+        _context.Products.Add(new Product { Id = "e1", Code = "OLD", SellerId = "s1", ManufacturerId = "m1", ManufacturerName = "Gerçek Ad", Status = status, CreatedAt = DateTime.UtcNow });
+        await _context.SaveChangesAsync();
+        _userRepositoryMock.Setup(r => r.GetByIdAsync("m1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new User { Id = "m1", Username = "Gerçek Ad", Role = Roles.Mfr });
+        _userConnectionRepositoryMock.Setup(r => r.AreConnectedAsync("s1", "m1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var dto = new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", ManufacturerName = "Sahte Ad" };
+
+        var act = () => _productService.UpdateProductAsync("s1", "e1", dto);
+
+        if (!allowed)
+        {
+            await act.Should().ThrowAsync<BusinessRuleException>();
+            return;
+        }
+
+        await act();
+        var saved = await _context.Products.AsNoTracking().SingleAsync(p => p.Id == "e1");
+        saved.Code.Should().Be("NEW");
+        saved.ManufacturerName.Should().Be("Gerçek Ad");
     }
 }

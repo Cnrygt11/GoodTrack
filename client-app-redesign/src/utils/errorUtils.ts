@@ -31,6 +31,30 @@ const english: Record<string, string> = {
   'Etsy entegrasyonu Pro ve Enterprise planlarında kullanılabilir.':
     'Etsy integration is available on the Pro and Enterprise plans.',
   'Etsy API anahtarları yapılandırılmamış.': 'Etsy API keys are not configured.',
+  'Bu e-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.':
+    'If this email is registered, a reset link has been sent. Check your inbox and spam folder.',
+  'Şifre sıfırlama şu anda kullanılamıyor. Lütfen destek ile iletişime geçin.':
+    'Password reset is currently unavailable. Please contact support.',
+  'Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen yeni bir bağlantı isteyin.':
+    'This reset link is invalid or has expired. Please request a new one.',
+  'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.':
+    'Your password has been updated. You can now sign in.',
+  'Yönetici hesapları için sıfırlama bağlantısı oluşturulamaz.':
+    'Reset links cannot be created for administrator accounts.',
+  'Bu hesap aktif olmadığı için sıfırlama bağlantısı oluşturulamaz.':
+    'This account is not active, so a reset link cannot be created.',
+  'Üretime alınmış veya tamamlanmış sipariş düzenlenemez.':
+    'Orders cannot be edited once production has started.',
+  'Bu kullanıcının tamamlanmamış siparişleri var. Önce bu siparişler kargolanmalı veya iptal edilmeli.':
+    'This user has unfinished orders. They must be shipped or cancelled first.',
+  'Aktif Etsy bağlantınız yok. Lütfen mağazanızı yeniden bağlayın.':
+    'You have no active Etsy connection. Please reconnect your shop.',
+  'Etsy erişim izni geçersiz. Lütfen mağazanızı yeniden bağlayın.':
+    'Etsy access is no longer valid. Please reconnect your shop.',
+  "Etsy'den siparişler alınamadı. Lütfen biraz sonra tekrar deneyin.":
+    'Could not get orders from Etsy. Please try again shortly.',
+  "Etsy'den ürünler alınamadı. Lütfen biraz sonra tekrar deneyin.":
+    'Could not get listings from Etsy. Please try again shortly.',
   'Kendi yönetici hesabınızı silemezsiniz.': 'You cannot delete your own administrator account.',
   'Silinmek istenen kullanıcı bulunamadı.': 'The user you tried to delete no longer exists.',
   'Kredi planı yalnızca satıcılara atanabilir.': 'Only sellers can be assigned a credit plan.',

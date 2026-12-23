@@ -17,11 +17,20 @@ public interface IEtsyService
     Task<List<EtsyConnection>> GetConnectionsAsync(string userId, CancellationToken cancellationToken = default);
     Task<EtsyConnection?> GetConnectionAsync(string userId, string shopId, CancellationToken cancellationToken = default);
     Task<List<CatalogProduct>> FetchAndImportEtsyListingsAsync(string userId, CancellationToken cancellationToken = default);
+    /// <summary>Kataloğu Etsy ile eşitler; katalogda bir şey değiştiyse true döner (otomatik eşitleme).</summary>
+    Task<bool> SyncCatalogAsync(string userId, CancellationToken cancellationToken = default);
+
     /// <summary>Tek receipt'i işler; oluşturulan/kredi yetersizliğinden atlanan sipariş sayılarını döner.</summary>
     Task<EtsyOrderSyncResult> ProcessEtsyOrderSyncAsync(string userId, string shopId, string receiptId, CancellationToken cancellationToken = default);
-    Task ProcessEtsyOrderCancellationAsync(string userId, string shopId, string receiptId, CancellationToken cancellationToken = default);
+    Task<EtsyOrderSyncResult> ProcessEtsyOrderCancellationAsync(string userId, string shopId, string receiptId, CancellationToken cancellationToken = default);
 
-    /// <summary>Tüm aktif mağazaların son siparişlerini tarar; toplam sonuç sayaçlarını döner.</summary>
+    /// <summary>Mağaza bağlanmadan önce verilmiş, kargolanmamış siparişlerin sayısını ve kredi karşılığını hesaplar; hiçbir şey kaydetmez.</summary>
+    Task<EtsyOlderOrdersPreview> PreviewOlderOrdersAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Mağaza bağlanmadan önceki siparişleri aktarır. Yalnız satıcı kredi tutarını görüp onayladığında çağrılır.</summary>
+    Task<EtsyOrderSyncResult> ImportOlderOrdersAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Aktif mağazaların bağlantıdan sonraki siparişlerini ve son iptalleri tarar; toplam sonuç sayaçlarını döner.</summary>
     Task<EtsyOrderSyncResult> SyncRecentOrdersAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>Mağaza-başı webhook imza anahtarını günceller; bağlantı yoksa false döner.</summary>

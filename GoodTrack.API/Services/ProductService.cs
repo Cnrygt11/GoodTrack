@@ -54,7 +54,7 @@ public sealed class ProductService : IProductService
         _logger = logger;
     }
 
-    private async Task ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
+    private async Task<User> ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
     {
         var manufacturer = await _userRepository.GetByIdAsync(manufacturerId, cancellationToken);
         if (manufacturer == null || !manufacturer.Role.Equals(Roles.Mfr, StringComparison.OrdinalIgnoreCase))
@@ -67,6 +67,8 @@ public sealed class ProductService : IProductService
         {
             throw new UnauthorizedAccessException("Yalnızca bağlantılı olduğunuz üreticilere sipariş gönderebilirsiniz.");
         }
+
+        return manufacturer;
     }
 
     private static void ValidateImageSize(string? base64Image, string fieldName = "Görsel")
@@ -171,7 +173,7 @@ public sealed class ProductService : IProductService
             throw new ArgumentException(Messages.Order.ManufacturerRequired);
         }
 
-        await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
+        var manufacturer = await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
 
         // Katalog referansı: tam görsel siparişe kopyalanmaz, yalnız küçük thumbnail taşınır.
         // Tam görsel detay yanıtında katalogtan çözülür (bkz. GetProductByIdAsync).
@@ -199,7 +201,8 @@ public sealed class ProductService : IProductService
             CustomerName = dto.CustomerName,
             ShippingAddress = dto.ShippingAddress,
             ManufacturerId = dto.ManufacturerId,
-            ManufacturerName = dto.ManufacturerName,
+            // Ad istemciden alınmaz; siparişte yalnız gerçek üretici görünür.
+            ManufacturerName = manufacturer.Username,
             SellerId = sellerId,
             SellerName = sellerName,
             CreatedAt = DateTime.UtcNow,
@@ -268,7 +271,7 @@ public sealed class ProductService : IProductService
             throw new ArgumentException(Messages.Order.ManufacturerRequired);
         }
 
-        await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
+        var manufacturer = await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
 
         var existing = await _productRepository.GetByIdAsync(orderId, cancellationToken);
         if (existing == null)
@@ -279,6 +282,11 @@ public sealed class ProductService : IProductService
         if (existing.SellerId != sellerId)
         {
             throw new UnauthorizedAccessException("Bu siparişi düzenleme yetkiniz yok!");
+        }
+
+        if (!OrderStatus.IsEditableBySeller(OrderWorkflowService.ResolveCurrentStatus(existing)))
+        {
+            throw new BusinessRuleException(Messages.Order.NotEditable);
         }
 
         string oldMfrId = existing.ManufacturerId;
@@ -325,7 +333,7 @@ public sealed class ProductService : IProductService
         existing.Length = dto.Length;
         existing.Extras = dto.Extras;
         existing.ManufacturerId = newMfrId;
-        existing.ManufacturerName = dto.ManufacturerName;
+        existing.ManufacturerName = manufacturer.Username;
 
         if (existing.Status == OrderStatus.Broken)
         {

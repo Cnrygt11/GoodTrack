@@ -129,7 +129,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
         setSubmitting(true);
         const data = await api.login(loginUsername.trim(), loginPassword);
         showToast(t('loginSuccess'));
-        login(data.token, data.refreshToken, data.username, data.role, data.userId);
+        login(data);
       } catch (err: unknown) {
         const errorMessage = extractErrorMessage(err);
         if (errorMessage.includes('doğrulayın') || errorMessage.includes('verify your email')) {

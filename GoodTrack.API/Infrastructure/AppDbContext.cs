@@ -44,6 +44,7 @@ public sealed class AppDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<UserConnection> UserConnections => Set<UserConnection>();
     public DbSet<EtsyConnection> EtsyConnections => Set<EtsyConnection>();
     public DbSet<EtsyOAuthState> EtsyOAuthStates => Set<EtsyOAuthState>();
+    public DbSet<HiddenEtsyListing> HiddenEtsyListings => Set<HiddenEtsyListing>();
 
     /// <summary>
     /// Data Protection anahtar halkasının kalıcı deposu (production'da restart/multi-instance

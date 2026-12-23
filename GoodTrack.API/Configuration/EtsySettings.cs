@@ -16,4 +16,20 @@ public static class EtsySettings
             ?? Environment.GetEnvironmentVariable("ETSY_WEBHOOK_SIGNING_SECRET");
         return string.IsNullOrWhiteSpace(secret) ? null : secret;
     }
+
+    private const int DefaultCatalogSyncMinutes = 5;
+
+    /// <summary>
+    /// Otomatik katalog eşitleme aralığı (<c>Etsy:CatalogSyncMinutes</c>). 0 otomatik eşitlemeyi kapatır (null döner);
+    /// değer yoksa veya geçersizse 5 dakikadır.
+    /// </summary>
+    public static TimeSpan? ResolveCatalogSyncInterval(IConfiguration configuration)
+    {
+        if (!int.TryParse(configuration["Etsy:CatalogSyncMinutes"], out var minutes) || minutes < 0)
+        {
+            minutes = DefaultCatalogSyncMinutes;
+        }
+
+        return minutes == 0 ? null : TimeSpan.FromMinutes(minutes);
+    }
 }

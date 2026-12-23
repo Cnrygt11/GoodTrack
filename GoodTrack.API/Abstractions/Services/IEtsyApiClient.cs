@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,5 +41,9 @@ public interface IEtsyApiClient
 
     Task<EtsyReceipt?> GetReceiptAsync(string shopId, string receiptId, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
-    Task<EtsyReceiptsContainer?> GetPaidReceiptsAsync(string shopId, EtsyCredentials credentials, int limit, CancellationToken cancellationToken = default);
+    /// <summary>Ödenmiş, iptal edilmemiş ve henüz kargolanmamış tüm receipt'ler (sayfalama içeride yapılır).</summary>
+    Task<List<EtsyReceipt>> GetUnshippedPaidReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset createdAfter, DateTimeOffset? createdBefore, CancellationToken cancellationToken = default);
+
+    /// <summary>Verilen andan sonra değişmiş, iptal edilmiş tüm receipt'ler.</summary>
+    Task<List<EtsyReceipt>> GetCanceledReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset modifiedAfter, CancellationToken cancellationToken = default);
 }

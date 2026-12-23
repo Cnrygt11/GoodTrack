@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import useCredits from '../../hooks/useCredits';
+import { useConfirm } from '../../context/ConfirmContext';
 import { useSettings } from '../../context/SettingsContext';
 import { TranslationKey } from '../../services/translations';
 import { Check, ShieldCheck, Zap } from 'lucide-react';
@@ -15,16 +16,20 @@ export default function CreditsPage() {
     balance,
     plan,
     renewsAt,
+    cancelAtPeriodEnd,
     planDetails,
     packages,
     isLoading,
     isUpgrading,
     isToppingUp,
+    isChangingCancellation,
+    setPlanCancellation,
     upgradePlan,
     topUp,
   } = useCredits();
 
   const { language, t } = useSettings();
+  const confirm = useConfirm();
 
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   // Ödeme modali hem plan yükseltme hem kredi paketi satın alma için kullanılır.
@@ -80,6 +85,19 @@ export default function CreditsPage() {
     }
   };
 
+  const isPaidPlan = plan.toLowerCase() !== 'free';
+
+  const handleCancelPlan = async () => {
+    const accepted = await confirm({
+      title: t('planCancelTitle'),
+      message: t('planCancelConfirm').replace('{date}', formatDate(renewsAt)),
+      confirmText: t('planCancelBtn'),
+      cancelText: t('planKeepBtn'),
+      isDestructive: true,
+    });
+    if (accepted) await setPlanCancellation(true);
+  };
+
   if (isLoading) {
     return (
       <div className={styles['credits-page-loading']}>
@@ -99,7 +117,7 @@ export default function CreditsPage() {
           </p>
           {renewsAt && (
             <p className={styles['credits-panel-date']}>
-              {t('renewDate')}: <span>{formatDate(renewsAt)}</span>
+              {t(cancelAtPeriodEnd ? 'planEndDate' : 'renewDate')}: <span>{formatDate(renewsAt)}</span>
             </p>
           )}
         </div>
@@ -158,7 +176,7 @@ export default function CreditsPage() {
                 ) : isLowerPlan ? (
                   // Alt plana geçiş kapalı (bakiye/özellik kaybı olmasın).
                   <button type="button" className={styles['btn-plan-active']} disabled>
-                    {t('lowerPlanLocked')}
+                    {t(tierRank === 0 ? 'freePlanByCancelling' : 'lowerPlanLocked')}
                   </button>
                 ) : (
                   <button
@@ -212,6 +230,28 @@ export default function CreditsPage() {
             ))}
           </div>
         </>
+      )}
+
+      {isPaidPlan && (
+        <section className={styles['cancel-plan']}>
+          <div>
+            <h3 className={styles['cancel-plan-title']}>{t('planCancelTitle')}</h3>
+            <p className={styles['cancel-plan-desc']}>
+              {t(cancelAtPeriodEnd ? 'planCancelledDesc' : 'planCancelDesc').replace(
+                '{date}',
+                formatDate(renewsAt),
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={cancelAtPeriodEnd ? 'btn-secondary' : 'btn-danger'}
+            disabled={isChangingCancellation}
+            onClick={() => (cancelAtPeriodEnd ? setPlanCancellation(false) : handleCancelPlan())}
+          >
+            {t(cancelAtPeriodEnd ? 'planResumeBtn' : 'planCancelBtn')}
+          </button>
+        </section>
       )}
 
       {/* Mock Payment Dialog (plan yükseltme + kredi paketi satın alma) */}

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 
@@ -23,7 +24,22 @@ public static class RateLimitPartitioners
             return userId;
         }
 
-        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? httpContext.Request.Headers.Host.ToString();
-        return "ip:" + ip;
+        return "ip:" + ResolveClientIp(httpContext);
     }
+
+    private const string CloudflareClientIpHeader = "CF-Connecting-IP";
+
+    /// <summary>
+    /// Uygulama Render'da Cloudflare arkasında çalışır; en yakın hop birçok kullanıcı için ortak olabilir.
+    /// Cloudflare'in her istekte kendisi yazdığı CF-Connecting-IP varsa istemci odur. Başlık sahte olabilir
+    /// varsayımıyla kimliksiz uçlarda ayrıca hop başına üst sınır uygulanır (bkz. AddRateLimitingPolicies).
+    /// </summary>
+    public static string ResolveClientIp(HttpContext httpContext)
+    {
+        var header = httpContext.Request.Headers[CloudflareClientIpHeader].ToString();
+        return IPAddress.TryParse(header, out var clientIp) ? clientIp.ToString() : ResolveHopIp(httpContext);
+    }
+
+    public static string ResolveHopIp(HttpContext httpContext)
+        => httpContext.Connection.RemoteIpAddress?.ToString() ?? httpContext.Request.Headers.Host.ToString();
 }

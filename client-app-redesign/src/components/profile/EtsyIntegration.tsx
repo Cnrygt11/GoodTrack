@@ -27,6 +27,7 @@ export default function EtsyIntegration() {
     disconnectShop,
     syncListings,
     syncOrders,
+    importOlderOrders,
   } = useEtsyIntegration();
 
   const handleConnect = async (e: React.FormEvent) => {
@@ -52,7 +53,7 @@ export default function EtsyIntegration() {
         <div>
           <h3 className={styles.title}>Etsy Entegrasyonu</h3>
           <span className={styles.subtitle}>
-            Etsy mağazanızdan siparişlerinizi ve ürünlerinizi otomatik eşitleyin.
+            Etsy mağazanızdan siparişlerinizi ve ürünlerinizi eşitleyin.
           </span>
         </div>
       </div>
@@ -107,6 +108,7 @@ export default function EtsyIntegration() {
           handleDisconnect={disconnectShop}
           handleSyncListings={syncListings}
           handleSyncOrders={syncOrders}
+          handleImportOlderOrders={importOlderOrders}
         />
       ) : (
         <div className={styles.emptyState}>Henüz bağlanmış bir Etsy mağazası bulunmuyor.</div>

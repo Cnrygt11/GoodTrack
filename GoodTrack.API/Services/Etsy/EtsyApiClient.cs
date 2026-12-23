@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.DTOs.Etsy;
+using GoodTrack.API.Models;
 
 namespace GoodTrack.API.Services.Etsy;
 
@@ -72,6 +73,8 @@ public sealed class EtsyApiClient : IEtsyApiClient
         return tokenResponse;
     }
 
+    private const string InvalidGrantError = "invalid_grant";
+
     public async Task<EtsyTokenResponse> RefreshTokenAsync(string keystring, string sharedSecret, string refreshToken, CancellationToken cancellationToken = default)
     {
         var body = new Dictionary<string, string>
@@ -92,6 +95,12 @@ public sealed class EtsyApiClient : IEtsyApiClient
         {
             var errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
             _logger.LogError("Etsy token refresh failed. Status: {Status}, Body: {Body}", response.StatusCode, errorContent);
+            // Yalnız Etsy'nin izni açıkça reddetmesi kalıcıdır; kesinti veya 5xx bağlantıyı geçersiz kılmaz.
+            if (errorContent.Contains(InvalidGrantError, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new EtsyAccessRevokedException();
+            }
+
             throw new InvalidOperationException($"Etsy token refresh failed: {errorContent}");
         }
 
@@ -253,20 +262,37 @@ public sealed class EtsyApiClient : IEtsyApiClient
         return JsonSerializer.Deserialize<EtsyReceipt>(json, EtsyJsonOptions);
     }
 
-    public async Task<EtsyReceiptsContainer?> GetPaidReceiptsAsync(string shopId, EtsyCredentials credentials, int limit, CancellationToken cancellationToken = default)
-    {
-        var request = BuildAuthorizedRequest(HttpMethod.Get, $"v3/application/shops/{shopId}/receipts?status=paid&limit={limit}", credentials);
+    public Task<List<EtsyReceipt>> GetUnshippedPaidReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset createdAfter, DateTimeOffset? createdBefore, CancellationToken cancellationToken = default)
+        => GetReceiptsAsync(shopId, $"was_paid=true&was_shipped=false&was_canceled=false&min_created={createdAfter.ToUnixTimeSeconds()}{(createdBefore is { } before ? $"&max_created={before.ToUnixTimeSeconds()}" : string.Empty)}", credentials, cancellationToken);
 
-        var response = await _httpClient.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+    public Task<List<EtsyReceipt>> GetCanceledReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset modifiedAfter, CancellationToken cancellationToken = default)
+        => GetReceiptsAsync(shopId, $"was_canceled=true&min_last_modified={modifiedAfter.ToUnixTimeSeconds()}", credentials, cancellationToken);
+
+    /// <summary>Filtreye uyan tüm receipt'leri sayfa sayfa toplar. Herhangi bir sayfa alınamazsa eksik liste dönmez, hata verir.</summary>
+    private async Task<List<EtsyReceipt>> GetReceiptsAsync(string shopId, string filter, EtsyCredentials credentials, CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        const int maxPages = 20; // Güvenlik tavanı: 2000 receipt
+
+        var receipts = new List<EtsyReceipt>();
+        for (var page = 0; page < maxPages; page++)
         {
-            var err = await response.Content.ReadAsStringAsync(cancellationToken);
-            _logger.LogError("Failed to fetch recent receipts for shop {ShopId}. Error: {Error}", shopId, err);
-            return null;
+            var url = $"v3/application/shops/{shopId}/receipts?{filter}&sort_on=created&sort_order=asc&limit={pageSize}&offset={page * pageSize}";
+            var response = await _httpClient.SendAsync(BuildAuthorizedRequest(HttpMethod.Get, url, credentials), cancellationToken);
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogError("Failed to fetch receipts for shop {ShopId}. Status: {Status}, Error: {Error}", shopId, response.StatusCode, json);
+                throw new InvalidOperationException($"Etsy receipts request failed with status {(int)response.StatusCode}.");
+            }
+
+            var results = JsonSerializer.Deserialize<EtsyReceiptsContainer>(json, EtsyJsonOptions)?.Results ?? new List<EtsyReceipt>();
+            receipts.AddRange(results);
+            if (results.Count < pageSize) return receipts;
         }
 
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        return JsonSerializer.Deserialize<EtsyReceiptsContainer>(json, EtsyJsonOptions);
+        _logger.LogWarning("Etsy receipt page limit reached for shop {ShopId}; the rest is picked up by later syncs.", shopId);
+        return receipts;
     }
 
     private static HttpRequestMessage BuildAuthorizedRequest(HttpMethod method, string relativeUrl, EtsyCredentials credentials)

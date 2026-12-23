@@ -1,12 +1,14 @@
 import React, { createContext, useState, useContext, useCallback, useEffect } from 'react';
-import { User } from '../services/apiClient';
+import { useQueryClient } from '@tanstack/react-query';
+import { api, User } from '../services/apiClient';
+import { clearSession, readSession, storeSession } from '../services/session';
 import { useToast } from './ToastContext';
 import { extractErrorMessage } from '../utils/errorUtils';
 import { AUTH_STORAGE_KEYS, AUTH_EVENTS } from '../constants/authKeys';
 
 interface AuthContextType {
   user: User | null;
-  login: (token: string, refreshToken: string, username: string, role: 'seller' | 'mfr' | 'admin', userId: string) => void;
+  login: (session: User) => void;
   logout: () => void;
 }
 
@@ -14,45 +16,59 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
-  
-  const [user, setUser] = useState<User | null>(() => {
-    const token = localStorage.getItem(AUTH_STORAGE_KEYS.token);
-    const refreshToken = localStorage.getItem(AUTH_STORAGE_KEYS.refreshToken);
-    const username = localStorage.getItem(AUTH_STORAGE_KEYS.username);
-    const role = localStorage.getItem(AUTH_STORAGE_KEYS.role) as 'seller' | 'mfr' | 'admin' | null;
-    const userId = localStorage.getItem(AUTH_STORAGE_KEYS.userId);
-    return token && refreshToken && username && role && userId ? { token, refreshToken, username, role, userId } : null;
-  });
+  const queryClient = useQueryClient();
+  const [user, setUser] = useState<User | null>(readSession);
 
+  // Önbellek kullanıcıya özeldir; kullanıcı değişince önceki hesabın verisi ekranda kalmamalı.
+  const switchUser = useCallback(
+    (next: User | null) => {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      setUser(next);
+    },
+    [queryClient],
+  );
 
+  const login = useCallback(
+    (session: User) => {
+      storeSession(session);
+      switchUser(session);
+    },
+    [switchUser],
+  );
 
-  const login = useCallback((token: string, refreshToken: string, username: string, role: 'seller' | 'mfr' | 'admin', userId: string) => {
-    localStorage.setItem(AUTH_STORAGE_KEYS.token, token);
-    localStorage.setItem(AUTH_STORAGE_KEYS.refreshToken, refreshToken);
-    localStorage.setItem(AUTH_STORAGE_KEYS.username, username);
-    localStorage.setItem(AUTH_STORAGE_KEYS.role, role);
-    localStorage.setItem(AUTH_STORAGE_KEYS.userId, userId);
-    setUser({ token, refreshToken, username, role, userId });
-  }, []);
+  const endSession = useCallback(() => {
+    clearSession();
+    switchUser(null);
+  }, [switchUser]);
 
   const logout = useCallback(() => {
-    localStorage.removeItem(AUTH_STORAGE_KEYS.token);
-    localStorage.removeItem(AUTH_STORAGE_KEYS.refreshToken);
-    localStorage.removeItem(AUTH_STORAGE_KEYS.username);
-    localStorage.removeItem(AUTH_STORAGE_KEYS.role);
-    localStorage.removeItem(AUTH_STORAGE_KEYS.userId);
-    setUser(null);
-  }, []);
+    api.logout().catch(() => {
+      // Sunucuya ulaşılamasa da bu cihazdaki oturum kapanır.
+    });
+    endSession();
+  }, [endSession]);
+
+  // Başka sekmede çıkış yapılır veya hesap değişirse bu sekme de aynı oturuma geçer.
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== AUTH_STORAGE_KEYS.userId) return;
+      const session = readSession();
+      if (session?.userId !== user?.userId) switchUser(session);
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [switchUser, user?.userId]);
 
   // Listen to automatic token invalidation events from API client
   useEffect(() => {
     const handleUnauthorized = () => {
-      logout();
+      endSession();
       showToast(extractErrorMessage('Oturum süresi doldu. Lütfen tekrar giriş yapın.'), true);
     };
     window.addEventListener(AUTH_EVENTS.unauthorized, handleUnauthorized);
     return () => window.removeEventListener(AUTH_EVENTS.unauthorized, handleUnauthorized);
-  }, [logout, showToast]);
+  }, [endSession, showToast]);
 
   return (
     <AuthContext.Provider value={{

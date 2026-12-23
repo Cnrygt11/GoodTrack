@@ -25,6 +25,8 @@ export interface UseCreditsReturn {
   plan: string;
   /** Renewal date of the current plan cycle */
   renewsAt: string;
+  /** Plan iptal edildi mi: renewsAt tarihine kadar sürer, sonra Free olur */
+  cancelAtPeriodEnd: boolean;
   /** List of all available subscription plans and details */
   planDetails: SubscriptionPlanDetail[];
   /** Satın alınabilir tek seferlik kredi paketleri */
@@ -35,6 +37,10 @@ export interface UseCreditsReturn {
   isUpgrading: boolean;
   /** Kredi paketi satın alma işlemi sürüyor mu */
   isToppingUp: boolean;
+  /** İptal veya iptalden vazgeçme işlemi sürüyor mu */
+  isChangingCancellation: boolean;
+  /** Planı dönem sonunda iptal eder (true) veya iptali geri alır (false) */
+  setPlanCancellation: (cancel: boolean) => Promise<void>;
   /** Upgrades the user's plan to the target plan */
   upgradePlan: (planName: string) => Promise<boolean>;
   /** Kredi paketi satın alır; başarıda bakiye cache'i güncellenir */
@@ -88,6 +94,25 @@ export default function useCredits(): UseCreditsReturn {
     },
   });
 
+  const cancellationMutation = useMutation({
+    mutationFn: (cancel: boolean) => api.setPlanCancellation(cancel),
+    onSuccess: (res) => {
+      queryClient.setQueryData(creditsKeys.credits, res);
+    },
+  });
+
+  const setPlanCancellation = useCallback(
+    async (cancel: boolean): Promise<void> => {
+      try {
+        await cancellationMutation.mutateAsync(cancel);
+        showToast(t(cancel ? 'planCancelSuccess' : 'planResumeSuccess'));
+      } catch (err: unknown) {
+        showToast(extractErrorMessage(err));
+      }
+    },
+    [cancellationMutation, showToast, t],
+  );
+
   const upgradePlan = useCallback(
     async (planName: string): Promise<boolean> => {
       try {
@@ -124,11 +149,14 @@ export default function useCredits(): UseCreditsReturn {
     balance: creditsQuery.data?.credits ?? 0,
     plan: creditsQuery.data?.plan ?? 'Free',
     renewsAt: creditsQuery.data?.renewsAt ?? '',
+    cancelAtPeriodEnd: creditsQuery.data?.cancelAtPeriodEnd ?? false,
     planDetails: plansQuery.data ?? [],
     packages: packagesQuery.data ?? [],
     isLoading: creditsQuery.isLoading,
     isUpgrading: upgradeMutation.isPending,
     isToppingUp: topUpMutation.isPending,
+    isChangingCancellation: cancellationMutation.isPending,
+    setPlanCancellation,
     upgradePlan,
     topUp,
     fetchCredits,

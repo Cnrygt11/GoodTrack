@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, BASE_URL } from '../services/apiClient';
-import { EtsyConnectionInfo } from '../types/api';
+import { EtsyConnectionInfo, EtsyOrderSyncResult } from '../types/api';
 import { extractErrorMessage } from '../utils/errorUtils';
+import { summarizeOrderSync } from '../utils/etsySyncSummary';
+import { useConfirm } from '../context/ConfirmContext';
+import { useSettings } from '../context/SettingsContext';
 import { creditsKeys } from './useCredits';
 
 export type { EtsyConnectionInfo };
@@ -18,6 +21,8 @@ export const etsyKeys = {
  * bulunmadığından arayüzde webhook/imza-anahtarı yapılandırması sunulmaz.
  */
 export function useEtsyIntegration() {
+  const { t } = useSettings();
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
@@ -128,14 +133,17 @@ export function useEtsyIntegration() {
     }
   }, [fetchConnectionInfo]);
 
-  const syncOrders = useCallback(async () => {
+  const runOrderSync = useCallback(async (run: () => Promise<EtsyOrderSyncResult | null>) => {
     setSyncOrdersLoading(true);
     setActionSuccessMessage(null);
     setError(null);
 
     try {
-      const res = await api.syncEtsyOrders();
-      setActionSuccessMessage(res.message || 'Sipariş tarama tamamlandı.');
+      const res = await run();
+      if (!res) return;
+      const summary = summarizeOrderSync(res, t);
+      setActionSuccessMessage(summary.success);
+      setError(summary.warning);
       // Aktarılan her sipariş bir kredi düşürür.
       await queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
     } catch (err: unknown) {
@@ -143,7 +151,35 @@ export function useEtsyIntegration() {
     } finally {
       setSyncOrdersLoading(false);
     }
-  }, [queryClient]);
+  }, [queryClient, t]);
+
+  const syncOrders = useCallback(() => runOrderSync(api.syncEtsyOrders), [runOrderSync]);
+
+  /** Kredi tutarı gösterilip onay alınmadan hiçbir eski sipariş aktarılmaz. */
+  const importOlderOrders = useCallback(
+    () =>
+      runOrderSync(async () => {
+        const preview = await api.previewOlderEtsyOrders();
+        const unassigned = preview.unassigned
+          ? t('etsyOlderUnassigned').replace('{count}', String(preview.unassigned))
+          : '';
+        if (preview.importable === 0) {
+          setActionSuccessMessage(`${t('etsyOlderNone')} ${unassigned}`.trim());
+          return null;
+        }
+        const message = t('etsyOlderConfirm')
+          .replaceAll('{count}', String(preview.importable))
+          .replace('{credits}', String(preview.credits));
+        const approved = await confirm({
+          title: t('etsyOlderTitle'),
+          message: `${message} ${unassigned}`.trim(),
+          confirmText: t('etsyOlderImport'),
+          isDestructive: false,
+        });
+        return approved ? api.importOlderEtsyOrders() : null;
+      }),
+    [confirm, runOrderSync, t],
+  );
 
   return {
     loading,
@@ -160,5 +196,6 @@ export function useEtsyIntegration() {
     disconnectShop,
     syncListings,
     syncOrders,
+    importOlderOrders,
   };
 }

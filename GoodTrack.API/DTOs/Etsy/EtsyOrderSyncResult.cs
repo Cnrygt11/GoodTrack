@@ -14,9 +14,21 @@ public sealed class EtsyOrderSyncResult
     /// <summary>Kredi yetersizliğinden oluşturulamayan sipariş sayısı.</summary>
     public int SkippedInsufficientCredits { get; set; }
 
+    /// <summary>Katalogda bulunmadığı veya üreticisi seçilmediği için oluşturulamayan sipariş sayısı.</summary>
+    public int SkippedUnassigned { get; set; }
+
+    /// <summary>Etsy'deki iptali bu çalıştırmada işlenen sipariş sayısı.</summary>
+    public int Cancelled { get; set; }
+
+    /// <summary>Beklenmedik hata nedeniyle işlenemeyen sipariş sayısı.</summary>
+    public int Failed { get; set; }
+
     public void Add(EtsyOrderSyncResult other)
     {
         Created += other.Created;
         SkippedInsufficientCredits += other.SkippedInsufficientCredits;
+        SkippedUnassigned += other.SkippedUnassigned;
+        Cancelled += other.Cancelled;
+        Failed += other.Failed;
     }
 }

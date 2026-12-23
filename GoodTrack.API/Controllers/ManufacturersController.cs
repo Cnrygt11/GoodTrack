@@ -78,6 +78,18 @@ public class ManufacturersController : BaseApiController
         return Ok(new ApiResponse<List<UserDto>>(manufacturers));
     }
 
+    /// <summary>
+    /// Üretici iletişim bilgileri ücretli satıcı planının parçasıdır. Üretici hesapları da maskeli görür;
+    /// aksi halde ücretsiz satıcı, üretici hesabı açarak plan sınırını aşar ve rakipler birbirini görür.
+    /// </summary>
+    private async Task<bool> MustMaskContactsAsync(CancellationToken cancellationToken)
+    {
+        var role = GetCurrentUserRole();
+        if (Roles.Admin.Equals(role, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!Roles.Seller.Equals(role, StringComparison.OrdinalIgnoreCase)) return true;
+        return await IsCallerFreePlanSellerAsync(cancellationToken);
+    }
+
     [HttpGet("search")]
     public async Task<IActionResult> Search(
         [FromQuery] string? city,
@@ -90,15 +102,14 @@ public class ManufacturersController : BaseApiController
         [FromQuery] int limit = 10,
         CancellationToken cancellationToken = default)
     {
-        bool isFreePlan = await IsCallerFreePlanSellerAsync(cancellationToken);
+        bool maskContacts = await MustMaskContactsAsync(cancellationToken);
 
         limit = Math.Clamp(limit, 1, 50);
         // Sayfalama 1-tabanlıdır (arşivle tutarlı): ilk sayfa page=1.
         if (page < 1) page = 1;
         var results = await _profileService.SearchManufacturersAsync(city, keyword, name, sort, page, limit, mustHaveGallery, mustHaveAvatar);
 
-        // Apply enterprise obfuscation if user is on Free plan
-        if (isFreePlan && results.Items != null)
+        if (maskContacts && results.Items != null)
         {
             foreach (var item in results.Items)
             {

@@ -29,6 +29,12 @@ public sealed class EtsyConnectionConfiguration : IEntityTypeConfiguration<EtsyC
         builder.Property(e => e.WebhookSigningSecret).HasMaxLength(200);
         builder.Property(e => e.IsActive).IsRequired().HasDefaultValue(true);
 
+        if (!_isSqlite)
+        {
+            // Yayın sırasında eski sürüm bu alanı bilmeden kayıt ekleyebilir.
+            builder.Property(e => e.ConnectedAt).HasDefaultValueSql("now()");
+        }
+
         builder.HasOne<User>()
               .WithMany()
               .HasForeignKey(e => e.UserId)

@@ -122,10 +122,19 @@ public sealed class CreditRenewalService : BackgroundService
     /// <summary>
     /// Yenileme semantiği (test edilebilir): bakiyenin aylık kısmı planın aylık kredisine
     /// TAMAMLANIR (aylık krediler birikmez), satın alınan krediler üzerine eklenir; RenewsAt vade yakalanana
-    /// kadar birer ay ilerletilir.
+    /// kadar birer ay ilerletilir. İptal edilmiş plan önce Free'ye düşürülür.
     /// </summary>
     internal static void ApplyRenewal(Models.UserCredit record, DateTime nowUtc)
     {
+        if (record.CancelAtPeriodEnd)
+        {
+            // İptal edilen plan burada biter: kalan aylık kredisi silinir, satın alınanlar korunur.
+            record.Plan = SubscriptionPlan.Free;
+            record.Credits = record.PurchasedCredits;
+            record.CancelAtPeriodEnd = false;
+            record.PlanStartedAt = record.RenewsAt;
+        }
+
         var plan = SubscriptionPlanCatalog.ResolveOrFree(record.Plan);
         CreditsService.TopUpMonthlyCredits(record, plan);
 

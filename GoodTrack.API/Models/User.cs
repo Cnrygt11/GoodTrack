@@ -57,6 +57,19 @@ public class User
     public string RefreshToken { get; set; } = string.Empty;
 
     public DateTime? RefreshTokenExpiryTime { get; set; }
+    /// <summary>
+    /// Access token'a claim olarak yazılan oturum sürümü. Artırıldığında önceden verilmiş tüm
+    /// access token'lar geçersiz kalır (şifre değişimi/sıfırlama, rol değişimi).
+    /// </summary>
+    public int TokenVersion { get; set; }
+    /// <summary>Şifre sıfırlama token'ının SHA-256 özeti; token'ın kendisi saklanmaz.</summary>
+    public string? PasswordResetTokenHash { get; set; }
+    public DateTime? PasswordResetExpiresAt { get; set; }
+    /// <summary>
+    /// Yönetici tarafından silinme zamanı. Siparişi olan hesap fiziksel silinmez, anonimleştirilir;
+    /// böylece karşı tarafın sipariş geçmişi korunur.
+    /// </summary>
+    public DateTime? DeletedAt { get; set; }
 
     public uint RowVersion { get; set; }
 }

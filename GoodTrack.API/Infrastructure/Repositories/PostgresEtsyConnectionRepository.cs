@@ -42,6 +42,19 @@ public sealed class PostgresEtsyConnectionRepository : IEtsyConnectionRepository
             .FirstOrDefaultAsync(c => c.EtsyShopId == shopId && c.IsActive, cancellationToken);
     }
 
+    public Task<List<string>> GetUserIdsWithActiveConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        return _context.EtsyConnections
+            .AsNoTracking()
+            .Where(c => c.IsActive && _context.Users.Any(u => u.Id == c.UserId && u.IsActive && u.DeactivatedAt == null))
+            .Select(c => c.UserId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task ReloadAsync(EtsyConnection connection, CancellationToken cancellationToken = default)
+        => _context.Entry(connection).ReloadAsync(cancellationToken);
+
     public void Remove(EtsyConnection connection)
     {
         _context.EtsyConnections.Remove(connection);

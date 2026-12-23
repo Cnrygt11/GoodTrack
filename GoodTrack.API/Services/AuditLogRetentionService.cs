@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Infrastructure;
+using GoodTrack.API.Infrastructure.Auditing;
 
 namespace GoodTrack.API.Services;
 
@@ -83,6 +85,12 @@ public sealed class AuditLogRetentionService : BackgroundService
                     "Retention: {Count} eski audit log kaydı silindi (tutma {RetentionMonths} ay).",
                     affected, RetentionMonths);
             }
+
+            var redacted = await RedactSensitiveValuesAsync(db, ct);
+            if (redacted > 0)
+            {
+                _logger.LogInformation("Audit: {Count} kayıttan gizli veri temizlendi.", redacted);
+            }
         }, cancellationToken);
     }
 
@@ -94,5 +102,34 @@ public sealed class AuditLogRetentionService : BackgroundService
         return db.AuditLogs
             .Where(a => a.Timestamp < cutoffUtc)
             .ExecuteDeleteAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Maskeleme eklenmeden önceki sürümün açık yazdığı gizli değerleri kayıtlardan çıkarır. Migration bunu bir kez
+    /// yapar, ancak eski sürüm yayından kalkana kadar yazmayı sürdürür; bu tur o arada yazılanları temizler.
+    /// </summary>
+    internal static async Task<int> RedactSensitiveValuesAsync(AppDbContext db, CancellationToken cancellationToken = default)
+    {
+        if (!db.Database.IsNpgsql())
+        {
+            return 0; // jsonb işlemleri Postgres'e özgü.
+        }
+
+        var columns = AuditTrail.SensitiveAuditColumns.ToArray();
+        var masked = new[] { AuditTrail.RedactedAuditValue, AuditTrail.NullAuditValue };
+
+        var updated = await db.Database.ExecuteSqlInterpolatedAsync($@"
+UPDATE audit_logs SET
+    old_values = (old_values::jsonb - {columns})::text,
+    new_values = (new_values::jsonb - {columns})::text
+WHERE EXISTS (SELECT 1 FROM jsonb_each_text(old_values::jsonb) v WHERE v.key = ANY({columns}) AND v.value <> ALL({masked}))
+   OR EXISTS (SELECT 1 FROM jsonb_each_text(new_values::jsonb) v WHERE v.key = ANY({columns}) AND v.value <> ALL({masked}))", cancellationToken);
+
+        // Artık hiç kaydedilmeyen teknik tablolar (bkz. AuditTrail.IsExcluded).
+        var deleted = await db.AuditLogs
+            .Where(a => a.EntityName == "data_protection_keys" || a.EntityName == "DataProtectionKeys" || a.EntityName == "etsy_oauth_states")
+            .ExecuteDeleteAsync(cancellationToken);
+
+        return updated + deleted;
     }
 }

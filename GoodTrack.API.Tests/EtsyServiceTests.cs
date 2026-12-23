@@ -137,7 +137,7 @@ public class EtsyServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task RefreshAccessToken_ApiFails_DeactivatesConnectionAndRethrows()
+    public async Task RefreshAccessToken_AccessRevoked_DeactivatesConnectionAndRethrows()
     {
         var connection = Connection(DateTime.UtcNow.AddMinutes(-1));
         _connectionRepositoryMock
@@ -145,10 +145,10 @@ public class EtsyServiceTests : IDisposable
             .ReturnsAsync(connection);
         _apiClientMock
             .Setup(c => c.RefreshTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Etsy token refresh failed"));
+            .ThrowsAsync(new EtsyAccessRevokedException());
 
         var act = () => _service.RefreshAccessTokenAsync("u1", "shop-1");
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        await act.Should().ThrowAsync<EtsyAccessRevokedException>();
 
         connection.IsActive.Should().BeFalse();
         _connectionRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -683,6 +683,128 @@ public class EtsyServiceTests : IDisposable
         _context.CatalogProducts.Single(p => p.ProductCode == "SKU-A").Image.Should().Be("https://img/1.jpg");
     }
 
+    [Theory]
+    [InlineData("own", "other")]
+    [InlineData("other", "own")]
+    public async Task SyncCatalog_SkuBelongsToAnotherProduct_KeepsOldCodeAndStillSyncs(string first, string second)
+    {
+        foreach (var id in new[] { first, second })
+        {
+            if (id == "own") SeedCatalogProduct("own", "etsy-111", etsyListingId: "111");
+            else SeedCatalogProduct("other", "SKU-A", etsyListingId: "222");
+        }
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.ChangeTracker.Clear();
+        var own = _context.CatalogProducts.Single(p => p.Id == "own");
+        own.ProductCode.Should().Be("etsy-111");
+        own.Text.Should().Be("A");
+        _context.CatalogProducts.Single(p => p.Id == "other").Text.Should().NotBe("A");
+    }
+
+    [Fact]
+    public async Task SyncCatalog_TwoShopsWithSameSku_DoesNotFail()
+    {
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+        var first = Connection(DateTime.UtcNow.AddHours(1));
+        var second = Connection(DateTime.UtcNow.AddHours(1));
+        second.EtsyShopId = "shop-2";
+        _connectionRepositoryMock.Setup(r => r.GetActiveForUserAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyConnection> { first, second });
+        _connectionRepositoryMock.Setup(r => r.GetAsync("u1", "shop-2", It.IsAny<CancellationToken>())).ReturnsAsync(second);
+        _apiClientMock
+            .Setup(c => c.GetActiveListingsAsync("shop-2", It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EtsyListingsContainer { Results = new List<EtsyListingResult> { new() { ListingId = 111, Title = "A" } } });
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.CatalogProducts.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("SKU-BLUE", "red")]   // katalog yalnız ilk varyantın SKU'sunu tutar
+    [InlineData("SKU-RED", "red")]
+    [InlineData("SKU-GREEN", "green")] // varyant için elle açılmış ürün önce gelir
+    [InlineData("SKU-OTHER", "red")]  // SKU başka bir listing'in ürününe ait
+    public async Task ProcessEtsyOrderSync_VariantSku_FindsProductOfItsListing(string sku, string expectedProductId)
+    {
+        SeedCatalogProduct("other", "SKU-OTHER", etsyListingId: "222");
+        SeedCatalogProduct("red", "SKU-RED", etsyListingId: "111");
+        SeedCatalogProduct("green", "SKU-GREEN", etsyListingId: null);
+        foreach (var product in _context.CatalogProducts) product.ManufacturerId = "m1";
+        await _context.SaveChangesAsync();
+        SetupReceipt(new EtsyReceipt
+        {
+            ReceiptId = 9000,
+            Transactions = new List<EtsyTransaction> { new() { TransactionId = 501, ListingId = 111, Quantity = 1, Sku = sku } }
+        });
+
+        var result = await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        result.Created.Should().Be(1);
+        _productServiceMock.Verify(s => s.CreateOrderAsync(
+            "u1", It.IsAny<string>(),
+            It.Is<CreateProductDto>(d => d.CatalogProductId == expectedProductId && d.Code == sku),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private async Task DeleteEtsyProductAsync()
+    {
+        _context.Users.Add(new User { Id = "u1", Username = "u1", Email = "u1@example.com" });
+        await _context.SaveChangesAsync();
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+        await _service.SyncCatalogAsync("u1");
+        await new PostgresCatalogRepository(_context).DeleteAsync(_context.CatalogProducts.Single().Id);
+    }
+
+    [Fact]
+    public async Task SyncCatalog_DeletedProduct_DoesNotComeBack()
+    {
+        await DeleteEtsyProductAsync();
+
+        (await _service.SyncCatalogAsync("u1")).Should().BeFalse();
+
+        _context.CatalogProducts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SyncCatalog_OtherListingWithDeletedSku_DoesNotComeBack()
+    {
+        await DeleteEtsyProductAsync();
+        var hidden = _context.HiddenEtsyListings.Single();
+        _context.HiddenEtsyListings.Remove(hidden);
+        _context.HiddenEtsyListings.Add(new HiddenEtsyListing { SellerId = "u1", ListingId = 999, ProductCode = "SKU-A" });
+        await _context.SaveChangesAsync();
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.CatalogProducts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ManualSync_RestoresDeletedProduct_AndAutomaticSyncKeepsIt()
+    {
+        await DeleteEtsyProductAsync();
+
+        await _service.FetchAndImportEtsyListingsAsync("u1");
+        await _service.SyncCatalogAsync("u1");
+
+        _context.CatalogProducts.Should().ContainSingle();
+        _context.HiddenEtsyListings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DeleteProduct_NotFromEtsy_WritesNoHiddenRecord()
+    {
+        SeedCatalogProduct("own", "MY-SKU", etsyListingId: null);
+
+        await new PostgresCatalogRepository(_context).DeleteAsync("own");
+
+        _context.HiddenEtsyListings.Should().BeEmpty();
+    }
+
     private void SeedCatalogProduct(string id, string productCode, string? etsyListingId)
     {
         var product = new CatalogProduct
@@ -748,5 +870,143 @@ public class EtsyServiceTests : IDisposable
         var result = await _service.GetConnectionsAsync("u1");
 
         result.Should().BeSameAs(expected);
+    }
+
+    private EtsyConnection SetupActiveConnection(DateTime expiresAt)
+    {
+        var connection = Connection(expiresAt);
+        _connectionRepositoryMock
+            .Setup(r => r.GetActiveForUserAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyConnection> { connection });
+        _connectionRepositoryMock
+            .Setup(r => r.GetAsync("u1", "shop-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(connection);
+        return connection;
+    }
+
+    [Fact]
+    public async Task OrderSync_TakesOrdersAfterConnection_AndOlderOnesOnlyThroughSeparateImport()
+    {
+        var connection = SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        connection.ConnectedAt = DateTime.UtcNow.AddDays(-3);
+        var connectedAt = new DateTimeOffset(connection.ConnectedAt);
+        SeedCatalogProduct("cat-1", productCode: "SKU-A", etsyListingId: null);
+        _context.CatalogProducts.Single().ManufacturerId = "m1";
+        SeedOrder("known", etsyReceiptId: 1);
+        _context.Products.Single().EtsyTransactionId = 10;
+        _context.SaveChanges();
+        _apiClientMock
+            .Setup(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>());
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), connectedAt, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>());
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.Is<DateTimeOffset>(d => d < connectedAt), connectedAt, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>
+            {
+                new() { ReceiptId = 1, Transactions = new() { new EtsyTransaction { TransactionId = 10, Sku = "SKU-A" } } },
+                new() { ReceiptId = 2, Transactions = new() { new EtsyTransaction { TransactionId = 11, Sku = "SKU-A" }, new EtsyTransaction { TransactionId = 12, Sku = "YOK" } } }
+            });
+
+        (await _service.SyncRecentOrdersAsync("u1")).Created.Should().Be(0);
+        var preview = await _service.PreviewOlderOrdersAsync("u1");
+        _productServiceMock.Invocations.Should().BeEmpty("önizleme sipariş oluşturmaz");
+        var imported = await _service.ImportOlderOrdersAsync("u1");
+
+        preview.Importable.Should().Be(1);
+        preview.Unassigned.Should().Be(1);
+        imported.Created.Should().Be(preview.Importable);
+    }
+
+    [Fact]
+    public async Task OlderOrders_ConnectedLongAgo_DoesNotAskEtsy()
+    {
+        var connection = SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        connection.ConnectedAt = DateTime.UtcNow.AddDays(-90);
+
+        (await _service.PreviewOlderOrdersAsync("u1")).Importable.Should().Be(0);
+
+        _apiClientMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task SyncCatalog_ReportsChangeOnlyWhenSomethingChanged()
+    {
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+
+        (await _service.SyncCatalogAsync("u1")).Should().BeTrue();
+        _context.ChangeTracker.Clear();
+        (await _service.SyncCatalogAsync("u1")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SyncCatalog_InventoryUnavailable_KeepsProductCodeAndManufacturer()
+    {
+        SeedCatalogProduct("cat-1", productCode: "SKU-A", etsyListingId: "111");
+        _context.CatalogProducts.Single().ManufacturerId = "m1";
+        _context.SaveChanges();
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+        _apiClientMock
+            .Setup(c => c.GetListingsInventoryBatchAsync(It.IsAny<IEnumerable<long>>(), It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EtsyBatchInventoryContainer?)null);
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.ChangeTracker.Clear();
+        var product = _context.CatalogProducts.Single();
+        product.ProductCode.Should().Be("SKU-A");
+        product.ManufacturerId.Should().Be("m1");
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_TemporaryEtsyOutage_ReportsFailureAndKeepsConnection()
+    {
+        var connection = SetupActiveConnection(DateTime.UtcNow.AddMinutes(-1));
+        _apiClientMock
+            .Setup(c => c.RefreshTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new System.Net.Http.HttpRequestException("503"));
+
+        var act = () => _service.SyncRecentOrdersAsync("u1");
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).WithMessage(Messages.Etsy.OrdersUnavailable);
+        connection.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_NoActiveConnection_IsReported()
+    {
+        _connectionRepositoryMock
+            .Setup(r => r.GetActiveForUserAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyConnection>());
+
+        var act = () => _service.SyncRecentOrdersAsync("u1");
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).WithMessage(Messages.Etsy.NoActiveConnection);
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_CountsUnassignedOrdersAndAppliesCancellations()
+    {
+        SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        SeedOrder("o1", etsyReceiptId: 111);
+        _apiClientMock
+            .Setup(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt> { new() { ReceiptId = 111 } });
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>
+            {
+                new() { ReceiptId = 222, Transactions = new() { new EtsyTransaction { TransactionId = 5, ListingId = 9 } } }
+            });
+        _orderWorkflowMock
+            .Setup(w => w.ApplyExternalCancellationAsync("u1", "o1", It.IsAny<string>()))
+            .ReturnsAsync(ExternalCancellationOutcome.Cancelled);
+
+        var result = await _service.SyncRecentOrdersAsync("u1");
+
+        result.Cancelled.Should().Be(1);
+        result.SkippedUnassigned.Should().Be(1);
+        result.Created.Should().Be(0);
     }
 }

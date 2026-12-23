@@ -45,6 +45,11 @@ public class UserCredit
     public DateTime RenewsAt { get; set; }
 
     /// <summary>
+    /// Whether the seller cancelled the plan: it stays active until <see cref="RenewsAt"/>, then drops to Free.
+    /// </summary>
+    public bool CancelAtPeriodEnd { get; set; }
+
+    /// <summary>
     /// Concurrency token for optimistic locking (xmin system column in PostgreSQL).
     /// </summary>
     public uint RowVersion { get; set; }

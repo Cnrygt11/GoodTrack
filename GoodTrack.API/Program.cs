@@ -66,6 +66,8 @@ try
 
     var app = builder.Build();
 
+    await app.EnsureDatabaseIsUpToDateAsync();
+
     // ── HTTP request pipeline ───────────────────────────────────────────────
     // Render'ın reverse proxy'si arkasında X-Forwarded-For ancak proxy güvenilir listedeyken
     // işlenir; varsayılan liste yalnız loopback'i içerdiğinden ve Render proxy IP'leri sabit
@@ -109,9 +111,11 @@ try
 
     app.Run();
 }
-catch (Exception ex)
+catch (Exception ex) when (ex is not HostAbortedException) // EF Core araçları host'u bilerek durdurur.
 {
     Log.Fatal(ex, "GoodTrack.API host terminated unexpectedly!");
+    // Barındırma platformu başarısız başlatmayı görsün ve önceki sürümü yayında tutsun.
+    Environment.ExitCode = 1;
 }
 finally
 {

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Models;
 using GoodTrack.API.DTOs.Product;
+using GoodTrack.API.Services;
 
 namespace GoodTrack.API.Infrastructure.Repositories;
 
@@ -80,21 +81,28 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public Task<List<CatalogProduct>> GetAllBySellerAsync(string sellerId, CancellationToken cancellationToken = default)
+    public Task<List<CatalogProduct>> GetMatchKeysBySellerAsync(string sellerId, CancellationToken cancellationToken = default)
     {
         return _context.CatalogProducts
+            .AsNoTracking()
             .Where(c => c.SellerId == sellerId)
+            .Select(c => new CatalogProduct
+            {
+                Id = c.Id,
+                ProductCode = c.ProductCode,
+                Extras = c.Extras,
+                ManufacturerId = c.ManufacturerId,
+                ManufacturerName = c.ManufacturerName,
+                Length = c.Length
+            })
             .ToListAsync(cancellationToken);
     }
 
-    public Task<CatalogProduct?> FindBySkuOrEtsyListingAsync(string sellerId, string? sku, long listingId, CancellationToken cancellationToken = default)
+    public Task<List<CatalogProduct>> GetTrackedByIdsAsync(string sellerId, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
-        var etsyFallbackCode = $"etsy-{listingId}";
         return _context.CatalogProducts
-            .FirstOrDefaultAsync(p => p.SellerId == sellerId && (
-                (!string.IsNullOrEmpty(sku) && p.ProductCode == sku) ||
-                p.ProductCode == etsyFallbackCode
-            ), cancellationToken);
+            .Where(c => c.SellerId == sellerId && ids.Contains(c.Id))
+            .ToListAsync(cancellationToken);
     }
 
     public async Task AddAsync(CatalogProduct product, CancellationToken cancellationToken = default)
@@ -102,7 +110,7 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         await _context.CatalogProducts.AddAsync(product, cancellationToken);
     }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         return _context.SaveChangesAsync(cancellationToken);
     }
@@ -113,7 +121,35 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         if (product != null)
         {
             _context.CatalogProducts.Remove(product);
+            await HideFromEtsySyncAsync(product, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    public Task<List<HiddenEtsyListing>> GetHiddenEtsyListingsAsync(string sellerId, CancellationToken cancellationToken = default)
+    {
+        return _context.HiddenEtsyListings
+            .Where(h => h.SellerId == sellerId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public void Unhide(HiddenEtsyListing hiddenListing) => _context.HiddenEtsyListings.Remove(hiddenListing);
+
+    private async Task HideFromEtsySyncAsync(CatalogProduct product, CancellationToken cancellationToken)
+    {
+        if (CatalogMatchIndex.GetListingId(product) is not { } listingId)
+        {
+            return;
+        }
+
+        var hidden = await _context.HiddenEtsyListings.FindAsync(new object?[] { product.SellerId, listingId }, cancellationToken);
+        if (hidden == null)
+        {
+            hidden = new HiddenEtsyListing { SellerId = product.SellerId, ListingId = listingId };
+            _context.HiddenEtsyListings.Add(hidden);
+        }
+
+        hidden.ProductCode = product.ProductCode;
+        hidden.DeletedAt = DateTime.UtcNow;
     }
 }

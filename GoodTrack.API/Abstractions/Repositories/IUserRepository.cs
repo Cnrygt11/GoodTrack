@@ -27,5 +27,14 @@ public interface IUserRepository
     Task<(List<UserProfileDto> Items, int TotalCount)> SearchManufacturersAsync(string? city, string? keyword, string? name, string? sort, int page, int pageSize, bool mustHaveGallery = false, bool mustHaveAvatar = false, CancellationToken cancellationToken = default);
     Task SaveAsync(User user, CancellationToken cancellationToken = default);
     Task<List<UserAdminDto>> GetAdminUsersAsync(CancellationToken cancellationToken = default);
+    Task<User?> GetByPasswordResetTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default);
+
+    /// <summary>Access token'daki rol ve oturum sürümü hâlâ geçerli mi ve hesap aktif mi? (Görsel sütunları okunmaz.)</summary>
+    Task<bool> IsSessionValidAsync(string userId, string role, int tokenVersion, CancellationToken cancellationToken = default);
+
+    /// <summary>Kullanıcının taraf olduğu, karşı tarafı bekletecek (arşivlenmemiş) sipariş var mı?</summary>
+    Task<bool> HasOpenOrdersAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Siparişi yoksa kullanıcıyı fiziksel siler, varsa anonimleştirir; siparişler her durumda korunur.</summary>
     Task DeleteUserAsync(string id, CancellationToken cancellationToken = default);
 }

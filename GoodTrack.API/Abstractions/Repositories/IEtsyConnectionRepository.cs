@@ -18,6 +18,12 @@ public interface IEtsyConnectionRepository
     /// <summary>Shop id'ye sahip AKTİF bağlantıyı döner (webhook'un satıcıyı bulması için).</summary>
     Task<EtsyConnection?> GetActiveByShopIdAsync(string shopId, CancellationToken cancellationToken = default);
 
+    /// <summary>Aktif Etsy bağlantısı olan aktif kullanıcıların id'leri (otomatik eşitleme için).</summary>
+    Task<List<string>> GetUserIdsWithActiveConnectionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>İzlenen bağlantıyı veritabanındaki güncel değerlerle yeniler.</summary>
+    Task ReloadAsync(EtsyConnection connection, CancellationToken cancellationToken = default);
+
     /// <summary>Bağlantıyı silinmek üzere işaretler (SaveChangesAsync çağrılana kadar kalıcı olmaz).</summary>
     void Remove(EtsyConnection connection);
 

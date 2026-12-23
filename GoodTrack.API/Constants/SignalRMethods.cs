@@ -9,5 +9,6 @@ public static class SignalRMethods
 {
     public const string ReceiveOrderUpdate = "ReceiveOrderUpdate";
     public const string ReceiveConnectionUpdate = "ReceiveConnectionUpdate";
+    public const string ReceiveCatalogUpdate = "ReceiveCatalogUpdate";
     public const string ReceiveConnectionRequest = "ReceiveConnectionRequest";
 }

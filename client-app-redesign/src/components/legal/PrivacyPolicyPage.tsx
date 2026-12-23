@@ -47,7 +47,7 @@ function TurkishContent() {
       <h2>2. Verileri Nasıl Kullanıyoruz</h2>
       <ul>
         <li>
-          Etsy siparişlerinizi otomatik olarak panele aktarmak ve üretim sürecini takip etmek,
+          Etsy siparişlerinizi, siz eşitlediğinizde panele aktarmak ve üretim sürecini takip etmek,
         </li>
         <li>Sipariş iptallerini Etsy ile senkronize etmek,</li>
         <li>Ürün kataloğunuzu oluşturmak ve üretici atamalarını yönetmek.</li>
@@ -132,7 +132,7 @@ function EnglishContent() {
 
       <h2>2. How We Use the Data</h2>
       <ul>
-        <li>Automatically import your Etsy orders into the dashboard and track production,</li>
+        <li>Import your Etsy orders into the dashboard when you sync, and track production,</li>
         <li>Synchronize order cancellations with Etsy,</li>
         <li>Build your product catalog and manage manufacturer assignments.</li>
       </ul>

@@ -89,6 +89,8 @@ public sealed class EtsyRateLimitingHandler : DelegatingHandler
                 var attemptRequest = await CloneRequestAsync(request, cancellationToken);
                 var response = await base.SendAsync(attemptRequest, cancellationToken);
 
+                RecordDailyQuota(response);
+
                 if (!ShouldRetry(response.StatusCode) || attempt >= MaxRetries)
                 {
                     return response;
@@ -103,6 +105,35 @@ public sealed class EtsyRateLimitingHandler : DelegatingHandler
                 await Task.Delay(delay, cancellationToken);
             }
         }
+    }
+
+    private const string DailyLimitHeader = "x-limit-per-day";
+    private const string DailyRemainingHeader = "x-remaining-today";
+
+    /// <summary>Otomatik işler, günlük kotanın bu oranı kaldığında durur; kalanı kullanıcının düğmelerine ayrılır.</summary>
+    private const double ReservedQuotaRatio = 0.25;
+
+    /// <summary>Kota düşük görüldükten sonra Etsy'nin kayan penceresini yeniden yoklamak için beklenen süre.</summary>
+    private static readonly TimeSpan LowQuotaPause = TimeSpan.FromHours(1);
+
+    private static long _automaticCallsPausedUntilTicks;
+
+    /// <summary>Zamanlanmış işlerin Etsy'yi çağırabilecek kadar günlük kota kalıp kalmadığı.</summary>
+    public static bool HasQuotaForAutomaticCalls => DateTime.UtcNow.Ticks >= Interlocked.Read(ref _automaticCallsPausedUntilTicks);
+
+    private static void RecordDailyQuota(HttpResponseMessage response)
+    {
+        if (TryReadHeader(response, DailyLimitHeader, out var limit) && TryReadHeader(response, DailyRemainingHeader, out var remaining) && limit > 0)
+        {
+            var pausedUntil = remaining < limit * ReservedQuotaRatio ? DateTime.UtcNow + LowQuotaPause : DateTime.MinValue;
+            Interlocked.Exchange(ref _automaticCallsPausedUntilTicks, pausedUntil.Ticks);
+        }
+    }
+
+    private static bool TryReadHeader(HttpResponseMessage response, string name, out int value)
+    {
+        value = 0;
+        return response.Headers.TryGetValues(name, out var values) && int.TryParse(string.Concat(values), out value);
     }
 
     /// <summary>
