@@ -2,6 +2,7 @@ import React from 'react';
 import { Package, Trash2, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { api, CatalogProduct, ConnectionUser } from '../../services/apiClient';
 import Lightbox from '../ui/Lightbox';
+import { translateFieldName } from '../../services/translations';
 import { useSettings } from '../../context/SettingsContext';
 
 interface CatalogItemCardProps {
@@ -17,7 +18,7 @@ export default function CatalogItemCard({
   onDelete,
   onAssignMfr,
 }: CatalogItemCardProps) {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const [isLightboxOpen, setIsLightboxOpen] = React.useState(false);
   const [saveStatus, setSaveStatus] = React.useState<'idle' | 'saving' | 'saved'>('idle');
   // Liste yanıtı yalnız thumbnail taşır; tam görsel lightbox ilk açıldığında çekilip cache'lenir.
@@ -49,7 +50,7 @@ export default function CatalogItemCard({
           onClick={openLightbox}
           title={t('clickToInspectDetails')}
         >
-          <img src={cardImage} alt="ürün" />
+          <img src={cardImage} alt={t('productImage')} />
         </div>
       ) : (
         <div className="product-thumb product-thumb--placeholder">
@@ -64,7 +65,7 @@ export default function CatalogItemCard({
         {isUnassigned && (
           <div className="mfr-warning-badge">
             <AlertCircle size={14} />
-            {t('mfrNotAssigned') || 'Üretici atanmadı'}
+            {t('mfrNotAssigned')}
           </div>
         )}
 
@@ -72,9 +73,10 @@ export default function CatalogItemCard({
           {product.extras &&
             Object.values(product.extras).map((val, idx) => {
               if (!val.value) return null;
+              const name = translateFieldName(val.name, language);
               return (
-                <div className="product-field-chip" key={idx} title={`${val.name}: ${val.value}`}>
-                  <strong>{val.name}:</strong> {val.value}
+                <div className="product-field-chip" key={idx} title={`${name}: ${val.value}`}>
+                  <strong>{name}:</strong> {val.value}
                 </div>
               );
             })}
@@ -100,7 +102,7 @@ export default function CatalogItemCard({
           disabled={saveStatus === 'saving'}
           className="catalog-mfr-select"
         >
-          <option value="">{t('selectManufacturerPlaceholder') || 'Üretici Seçin...'}</option>
+          <option value="">{t('selectManufacturerPlaceholder')}</option>
           {connections.map((c) => (
             <option key={c.id} value={c.id}>
               {c.username}

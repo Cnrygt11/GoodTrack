@@ -14,7 +14,7 @@ import {
 import { MANUFACTURER_CATEGORIES } from '../../utils/constants';
 import Lightbox from '../ui/Lightbox';
 import CitySelect from '../ui/CitySelect';
-import { TranslationKey } from '../../services/translations';
+import { translateUserName, TranslationKey } from '../../services/translations';
 import { api } from '../../services/apiClient';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../constants/routes';
@@ -61,7 +61,7 @@ function ManufacturerGalleryStrip({
         <div className="mfr-gallery-strip">
           {images.map((img, idx) => (
             <div key={idx} className="mfr-gallery-thumb" onClick={() => onZoom(img)}>
-              <img src={img} alt="Product showcase" />
+              <img src={img} alt={t('productGalleryLabel')} />
             </div>
           ))}
         </div>
@@ -109,6 +109,7 @@ export default function SearchMfrPage() {
     isLocked,
     lockReason,
     t,
+    language,
   } = useSearchMfr();
 
   const hasActiveFilters =
@@ -279,7 +280,7 @@ export default function SearchMfrPage() {
                               />
                             ) : (
                               <span className="mfr-avatar-initials">
-                                {(mfr.firstName?.charAt(0) || '').toUpperCase()}
+                                {translateUserName(mfr.firstName ?? '', language).charAt(0).toUpperCase()}
                                 {(mfr.lastName?.charAt(0) || '').toUpperCase()}
                               </span>
                             )}
@@ -287,7 +288,7 @@ export default function SearchMfrPage() {
 
                           <div className="mfr-name-block">
                             <strong className="mfr-fullname">
-                              {mfr.firstName} {mfr.lastName}
+                              {translateUserName(mfr.firstName ?? '', language)} {mfr.lastName}
                             </strong>
                             <span className="mfr-handle">
                               {mfr.phoneNumber || t('noPhoneNumber')}

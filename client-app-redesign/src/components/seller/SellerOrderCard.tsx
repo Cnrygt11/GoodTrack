@@ -77,7 +77,7 @@ export default function SellerOrderCard({
           className={`seller-order-card-thumb ${thumb ? 'clickable' : ''}`}
           title={thumb ? t('clickToInspectDetails') : undefined}
         >
-          {thumb ? <img src={thumb} alt="ürün" /> : <Package size={28} />}
+          {thumb ? <img src={thumb} alt={t('productImage')} /> : <Package size={28} />}
         </div>
 
         {/* Info block */}

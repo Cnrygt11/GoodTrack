@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useLocalizedValidation } from '../hooks/useLocalizedValidation';
 import { translations, Language, TranslationKey } from '../services/translations';
 
 interface SettingsContextProps {
@@ -34,6 +35,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('language', language);
     document.documentElement.lang = language;
   }, [language]);
+
+  useLocalizedValidation(language);
 
   const toggleTheme = () => {
     setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));

@@ -152,11 +152,13 @@ export default function useCatalog() {
           mfrName,
           extras: formattedExtras,
         };
-        const data = editingProduct
-          ? await api.updateCatalogProduct(editingProduct.id, { ...payload, image: catalogImage })
-          : await api.addCatalogProduct({ ...payload, image: catalogImage || '' });
+        if (editingProduct) {
+          await api.updateCatalogProduct(editingProduct.id, { ...payload, image: catalogImage });
+        } else {
+          await api.addCatalogProduct({ ...payload, image: catalogImage || '' });
+        }
 
-        showToast(data.message || t(editingProduct ? 'catalogUpdateSuccess' : 'catalogAddSuccess'));
+        showToast(t(editingProduct ? 'catalogUpdateSuccess' : 'catalogAddSuccess'));
         await loadCatalog();
         handleClearForm();
       } catch (err: unknown) {
@@ -197,8 +199,8 @@ export default function useCatalog() {
       });
       if (!accepted) return;
       try {
-        const data = await api.deleteCatalogProduct(id);
-        showToast(data.message || t('catalogDeleteSuccess'));
+        await api.deleteCatalogProduct(id);
+        showToast(t('catalogDeleteSuccess'));
         await loadCatalog();
         // If we were editing this product, clear form
         if (editingProduct?.id === id) {
@@ -216,15 +218,15 @@ export default function useCatalog() {
   const handleSyncEtsyListings = useCallback(async () => {
     try {
       setSyncEtsyLoading(true);
-      const res = await api.syncEtsyListings();
-      showToast(res.message || 'Etsy ürünleri başarıyla çekildi.');
+      await api.syncEtsyListings();
+      showToast(t('etsyListingsImported'));
       await loadCatalog();
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err) || 'Etsy ürünleri çekilirken hata oluştu.');
+      showToast(extractErrorMessage(err));
     } finally {
       setSyncEtsyLoading(false);
     }
-  }, [loadCatalog, showToast]);
+  }, [loadCatalog, showToast, t]);
 
   const handleAssignManufacturer = useCallback(
     async (productId: string, selectedMfrId: string) => {

@@ -130,8 +130,8 @@ export default function useCredits(): UseCreditsReturn {
   const topUp = useCallback(
     async (packageId: string): Promise<boolean> => {
       try {
-        const res = await topUpMutation.mutateAsync(packageId);
-        showToast(res.message || t('topUpSuccess'));
+        await topUpMutation.mutateAsync(packageId);
+        showToast(t('topUpSuccess'));
         return true;
       } catch (err: unknown) {
         showToast(extractErrorMessage(err));

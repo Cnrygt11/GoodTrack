@@ -21,7 +21,7 @@ export const etsyKeys = {
  * bulunmadığından arayüzde webhook/imza-anahtarı yapılandırması sunulmaz.
  */
 export function useEtsyIntegration() {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function useEtsyIntegration() {
   // Sorgu hatası, aksiyon hatalarıyla aynı banner'da gösterilir.
   const displayError = error
     ?? (integrationQuery.isError
-      ? extractErrorMessage(integrationQuery.error)
+      ? extractErrorMessage(integrationQuery.error, language)
       : null);
 
   const fetchConnectionInfo = useCallback(
@@ -73,8 +73,8 @@ export function useEtsyIntegration() {
       const shopName = params.get('shop_name');
       setActionSuccessMessage(
         shopName
-          ? `${decodeURIComponent(shopName)} mağazası başarıyla bağlandı!`
-          : 'Etsy mağazası başarıyla bağlandı!',
+          ? t('etsyShopLinked').replace('{shop}', decodeURIComponent(shopName))
+          : t('etsyShopLinkedDefault'),
       );
       window.history.replaceState(
         {},
@@ -82,7 +82,7 @@ export function useEtsyIntegration() {
         window.location.pathname + '?tab=integrations',
       );
     }
-  }, []);
+  }, [t]);
 
   const connectEtsy = useCallback(async () => {
     setConnectLoading(true);
@@ -105,17 +105,22 @@ export function useEtsyIntegration() {
   }, []);
 
   const disconnectShop = useCallback(async (shopId: string) => {
-    if (window.confirm('Etsy mağaza bağlantısını kesmek istediğinize emin misiniz?')) {
-      try {
-        await api.disconnectEtsyShop(shopId);
-        await fetchConnectionInfo();
-        setActionSuccessMessage('Etsy mağaza bağlantısı başarıyla kesildi.');
-        setTimeout(() => setActionSuccessMessage(null), 3000);
-      } catch (err: unknown) {
-        setError(extractErrorMessage(err));
-      }
+    const accepted = await confirm({
+      title: t('removeConnectionTitle'),
+      message: t('etsyDisconnectConfirm'),
+      confirmText: t('disconnectConfirmBtn'),
+      isDestructive: true,
+    });
+    if (!accepted) return;
+    try {
+      await api.disconnectEtsyShop(shopId);
+      await fetchConnectionInfo();
+      setActionSuccessMessage(t('etsyDisconnected'));
+      setTimeout(() => setActionSuccessMessage(null), 3000);
+    } catch (err: unknown) {
+      setError(extractErrorMessage(err));
     }
-  }, [fetchConnectionInfo]);
+  }, [confirm, fetchConnectionInfo, t]);
 
   const syncListings = useCallback(async () => {
     setSyncListingsLoading(true);
@@ -123,15 +128,15 @@ export function useEtsyIntegration() {
     setError(null);
 
     try {
-      const res = await api.syncEtsyListings();
-      setActionSuccessMessage(res.message);
+      await api.syncEtsyListings();
+      setActionSuccessMessage(t('etsyListingsImported'));
       await fetchConnectionInfo();
     } catch (err: unknown) {
       setError(extractErrorMessage(err));
     } finally {
       setSyncListingsLoading(false);
     }
-  }, [fetchConnectionInfo]);
+  }, [fetchConnectionInfo, t]);
 
   const runOrderSync = useCallback(async (run: () => Promise<EtsyOrderSyncResult | null>) => {
     setSyncOrdersLoading(true);

@@ -36,7 +36,9 @@ export function EtsyActiveStoresList({
   const { t } = useSettings();
   return (
     <div className={styles.connectionList}>
-      <h4 className={styles.listHeader}>Bağlı Etsy Mağazalarınız ({connections.length})</h4>
+      <h4 className={styles.listHeader}>
+        {t('etsyConnectedShops').replace('{count}', String(connections.length))}
+      </h4>
 
       {connections.map((conn) => (
         <div key={conn.shopId} className={styles.storeCard}>
@@ -48,11 +50,11 @@ export function EtsyActiveStoresList({
               <div>
                 <h4 className={styles.storeTitle}>
                   <CheckCircle2 size={16} />
-                  {conn.shopName} Bağlandı
+                  {t('etsyShopConnected').replace('{shop}', conn.shopName)}
                 </h4>
                 <span className={styles.storeMeta}>
-                  Mağaza No: {conn.shopId} • Bağlantı yenilenme tarihi:{' '}
-                  {new Date(conn.tokenExpiresAt).toLocaleDateString('tr-TR')}
+                  {t('etsyShopId')}: {conn.shopId} • {t('etsyTokenRenewal')}:{' '}
+                  {new Date(conn.tokenExpiresAt).toLocaleDateString(t('dateLocale'))}
                 </span>
               </div>
             </div>
@@ -60,7 +62,7 @@ export function EtsyActiveStoresList({
               className={`btn-secondary ${styles.disconnectBtn}`}
               onClick={() => handleDisconnect(conn.shopId)}
             >
-              Bağlantıyı Kes
+              {t('disconnectBtn')}
             </button>
           </div>
 
@@ -68,10 +70,7 @@ export function EtsyActiveStoresList({
             <div className={styles.webhookSection}>
               <div className={styles.webhookInfoNote}>
                 <CheckCircle2 size={14} style={{ color: 'var(--success)', flexShrink: 0 }} />
-                <span>
-                  Sipariş bildirimleri otomatik olarak yapılandırıldı; ek bir işlem yapmanıza gerek
-                  yok.
-                </span>
+                <span>{t('etsyWebhookReady')}</span>
               </div>
             </div>
           )}
@@ -81,7 +80,7 @@ export function EtsyActiveStoresList({
       {canSync && (
         <div className={styles.syncGrid}>
           <div className={styles.syncCard}>
-            <h5 className={styles.syncTitle}>Kataloğu Eşitle</h5>
+            <h5 className={styles.syncTitle}>{t('etsySyncCatalogTitle')}</h5>
             <p className={styles.syncNote}>{t('etsyCatalogAuto')}</p>
             <button
               className={`btn-primary ${styles.etsyButton} ${styles.syncListingsBtn}`}
@@ -93,12 +92,12 @@ export function EtsyActiveStoresList({
               ) : (
                 <Sparkles size={14} />
               )}
-              Tümü Kataloğa Çek
+              {t('etsySyncCatalogBtn')}
             </button>
           </div>
 
           <div className={styles.syncCard}>
-            <h5 className={styles.syncTitle}>Siparişleri Tara</h5>
+            <h5 className={styles.syncTitle}>{t('etsySyncOrdersTitle')}</h5>
             <p className={styles.syncNote}>{t('etsyOrdersScope')}</p>
             <button
               className={`btn-secondary ${styles.syncOrdersBtn}`}
@@ -110,7 +109,7 @@ export function EtsyActiveStoresList({
               ) : (
                 <RefreshCw size={14} />
               )}
-              Şimdi Eşitle
+              {t('etsySyncOrdersBtn')}
             </button>
             <button
               type="button"

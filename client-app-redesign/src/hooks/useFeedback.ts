@@ -83,14 +83,14 @@ export default function useFeedback() {
         const formattedTitle = `${categoryPrefix} ${subject.trim()}`;
         const browserInfo = getBrowserInfo();
 
-        const response = await api.submitFeedback({
+        await api.submitFeedback({
           title: formattedTitle,
           message: message.trim(),
           browserInfo,
         });
 
         setSuccess(true);
-        showToast(response.message || t('feedbackSuccess'));
+        showToast(t('feedbackSuccess'));
       } catch (err: unknown) {
         const errMsg = extractErrorMessage(err);
         setError(errMsg);

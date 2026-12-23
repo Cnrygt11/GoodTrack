@@ -181,7 +181,7 @@ export default function AdminFeedbacksPage() {
 
                   <div className="admin-feedback-date">
                     <Clock size={14} />
-                    <span>{f.createdAt ? new Date(f.createdAt).toLocaleString() : '-'}</span>
+                    <span>{f.createdAt ? new Date(f.createdAt).toLocaleString(t('dateLocale')) : '-'}</span>
                   </div>
                 </div>
 

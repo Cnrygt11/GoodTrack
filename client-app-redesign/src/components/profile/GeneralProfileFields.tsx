@@ -61,7 +61,7 @@ export default function GeneralProfileFields({
       {/* Email & Phone */}
       <div className="form-row-responsive">
         <div className="form-group">
-          <label>E-posta</label>
+          <label>{t('emailLabel')}</label>
           <div className="form-group-with-icon">
             <Mail size={14} />
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

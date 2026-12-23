@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Archive, Package } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { translateUserName } from '../../services/translations';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { api, Product } from '../../services/apiClient';
@@ -18,7 +19,7 @@ const PAGE_SIZE = 20;
  */
 export default function ArchivePage() {
   const { user } = useAuth();
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -115,7 +116,7 @@ export default function ArchivePage() {
                       <span className="product-field-chip">x{p.quantity}</span>
                     )}
                     <span className="product-field-chip">
-                      <strong>{isMfr ? p.sellerName : p.mfrName}</strong>
+                      <strong>{translateUserName(isMfr ? p.sellerName : p.mfrName, language)}</strong>
                     </span>
                     {p.slimmedAt && (
                       <span className="product-field-chip" title={t('archiveDescription')}>

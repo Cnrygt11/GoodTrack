@@ -17,6 +17,7 @@ import { getStatusConfig, getMfrCardAccentColor } from '../../utils/statusConfig
 import { formatOrderDate, formatOrderTime } from '../../utils/dateFormat';
 import { useOrderLightbox } from '../../hooks/useOrderLightbox';
 import Lightbox from '../ui/Lightbox';
+import { translateFieldName, translateUserName } from '../../services/translations';
 import { useSettings } from '../../context/SettingsContext';
 import { ORDER_STATUS } from '../../utils/constants';
 import { deriveStatus } from '../../utils/orderStatus';
@@ -54,7 +55,7 @@ export default function MfrOrderCard({
   onOpenTimeline,
   onRespondCancel,
 }: MfrOrderCardProps) {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const { isLightboxOpen, setIsLightboxOpen, fullImage, thumb, openLightbox } = useOrderLightbox(p);
 
   const dateStr = formatOrderDate(p.createdAt, t('dateLocale'));
@@ -96,7 +97,7 @@ export default function MfrOrderCard({
           onClick={thumb ? openLightbox : undefined}
           title={thumb ? t('clickToInspectDetails') : undefined}
         >
-          {thumb ? <img src={thumb} alt="ürün" /> : <Package size={28} />}
+          {thumb ? <img src={thumb} alt={t('productImage')} /> : <Package size={28} />}
         </div>
 
         {/* Info column */}
@@ -150,14 +151,14 @@ export default function MfrOrderCard({
             {p.sellerName && (
               <span className="moc-chip--seller">
                 <User size={10} />
-                <strong>{t('sellerLabel')}:</strong> {p.sellerName}
+                <strong>{t('sellerLabel')}:</strong> {translateUserName(p.sellerName, language)}
               </span>
             )}
             {Object.entries(p.extras || {}).map(([key, item]) => {
               if (!item.value) return null;
               return (
                 <span key={key} className="order-chip">
-                  <strong>{item.name}:</strong> {item.value}
+                  <strong>{translateFieldName(item.name, language)}:</strong> {item.value}
                 </span>
               );
             })}

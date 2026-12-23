@@ -116,7 +116,7 @@ export const translations = {
     paymentProcessing: 'Ödeme İşleniyor...',
     paymentStatusConnecting: 'Ödeme geçidine bağlanılıyor...',
     paymentStatusVerifying: '3D Secure onayı doğrulanıyor...',
-    paymentStatusFinalizing: 'Abonelik planı aktif ediliyor...',
+    paymentStatusFinalizing: 'Satın alma tamamlanıyor...',
     paymentStatusSuccess: 'Ödeme Başarılı!',
     paymentErrorEmpty: 'Lütfen tüm alanları doldurunuz.',
     paymentErrorInvalidCard: 'Geçersiz kart numarası. (16 hane olmalıdır)',
@@ -299,7 +299,7 @@ export const translations = {
     deactivatePasswordLabel: 'Şifreniz',
     deactivatePasswordRequired: 'Lütfen şifrenizi girin.',
     deactivateConfirm: 'Deaktive Et',
-    deactivateSuccess: 'Hesabınız deaktive edildi.',
+    deactivateSuccess: 'Hesabınız deaktive edildi. Doğru şifreyle giriş yaparak yeniden aktifleştirebilirsiniz.',
     defectReportTitle: 'Hatalı Sipariş Raporu',
     defectNoteLabel: 'Hata Açıklaması',
     defectNotePlaceholder: 'Lütfen ürün hatasıyla ilgili detayları giriniz...',
@@ -699,6 +699,45 @@ export const translations = {
     roleMfrLabel: 'Üretici',
     roleAdminLabel: 'Yönetici',
     feedbackBrowserInfo: 'Tarayıcı & Sistem Detayları',
+    // Etsy integration, payment and form texts
+    etsyTitle: 'Etsy Entegrasyonu',
+    etsySubtitle: 'Etsy mağazanızdan siparişlerinizi ve ürünlerinizi eşitleyin.',
+    etsyLoading: 'Etsy entegrasyonu yükleniyor...',
+    etsyNoShops: 'Henüz bağlanmış bir Etsy mağazası bulunmuyor.',
+    etsyConnectTitle: 'Yeni Etsy Mağazası Bağla',
+    etsyConnectText:
+      'GoodTrack sunucuları aracılığıyla yeni bir Etsy mağazasını saniyeler içinde bağlayabilirsiniz. Aşağıdaki butona tıkladığınızda güvenli bir şekilde Etsy izin ekranına yönlendirileceksiniz.',
+    etsyConnectBtn: 'Yeni Mağaza Bağla (OAuth)',
+    etsyConnectedShops: 'Bağlı Etsy Mağazalarınız ({count})',
+    etsyShopConnected: '{shop} Bağlandı',
+    etsyShopId: 'Mağaza No',
+    etsyTokenRenewal: 'Bağlantı yenilenme tarihi',
+    etsyWebhookReady:
+      'Sipariş bildirimleri otomatik olarak yapılandırıldı; ek bir işlem yapmanıza gerek yok.',
+    etsySyncCatalogTitle: 'Kataloğu Eşitle',
+    etsySyncCatalogBtn: 'Tümü Kataloğa Çek',
+    etsySyncOrdersTitle: 'Siparişleri Tara',
+    etsySyncOrdersBtn: 'Şimdi Eşitle',
+    etsyImportListings: 'Etsy Ürünlerini Çek',
+    etsyImportingListings: 'Ürünler Çekiliyor...',
+    etsyListingsImported:
+      'Etsy mağazanızdaki ürünler kataloğa çekildi. Lütfen katalog sayfasından üretici atamalarını tamamlayın.',
+    etsyShopLinked: '{shop} mağazası başarıyla bağlandı!',
+    etsyShopLinkedDefault: 'Etsy mağazası başarıyla bağlandı!',
+    etsyDisconnectConfirm: 'Etsy mağaza bağlantısını kesmek istediğinize emin misiniz?',
+    etsyDisconnected: 'Etsy mağaza bağlantısı başarıyla kesildi.',
+    pricePerMonth: '/ay',
+    paymentSelection: 'Seçiminiz',
+    emailLabel: 'E-posta',
+    profileInfoTab: 'Profil Bilgileri',
+    detailedView: 'Büyük görsel',
+    cancelRequestSent: 'İptal talebi üreticiye iletildi.',
+    cancelRequestApproved: 'İptal talebi onaylandı, sipariş iptal edildi.',
+    cancelRequestRejected: 'İptal talebi reddedildi, üretime devam ediliyor.',
+    validationRequired: 'Lütfen bu alanı doldurun.',
+    validationSelect: 'Lütfen listeden bir seçim yapın.',
+    validationEmail: 'Geçerli bir e-posta adresi girin.',
+    validationInvalid: 'Lütfen geçerli bir değer girin.',
   },
   en: {
     // Auth Page
@@ -816,7 +855,7 @@ export const translations = {
     paymentProcessing: 'Processing Payment...',
     paymentStatusConnecting: 'Connecting to payment gateway...',
     paymentStatusVerifying: 'Verifying 3D Secure approval...',
-    paymentStatusFinalizing: 'Activating subscription plan...',
+    paymentStatusFinalizing: 'Completing your purchase...',
     paymentStatusSuccess: 'Payment Successful!',
     paymentErrorEmpty: 'Please fill in all fields.',
     paymentErrorInvalidCard: 'Invalid card number. (Must be 16 digits)',
@@ -997,7 +1036,7 @@ export const translations = {
     deactivatePasswordLabel: 'Your password',
     deactivatePasswordRequired: 'Please enter your password.',
     deactivateConfirm: 'Deactivate',
-    deactivateSuccess: 'Your account has been deactivated.',
+    deactivateSuccess: 'Your account has been deactivated. Sign in with your password to reactivate it.',
     defectReportTitle: 'Report Defective Order',
     defectNoteLabel: 'Defect Description',
     defectNotePlaceholder: 'Please enter details about the product defect...',
@@ -1396,6 +1435,45 @@ export const translations = {
     roleMfrLabel: 'Manufacturer',
     roleAdminLabel: 'Administrator',
     feedbackBrowserInfo: 'Browser & System Details',
+    // Etsy integration, payment and form texts
+    etsyTitle: 'Etsy Integration',
+    etsySubtitle: 'Sync orders and listings from your Etsy shop.',
+    etsyLoading: 'Loading Etsy integration...',
+    etsyNoShops: 'No Etsy shop connected yet.',
+    etsyConnectTitle: 'Connect a New Etsy Shop',
+    etsyConnectText:
+      'Connect a new Etsy shop in seconds through the GoodTrack servers. The button below takes you securely to the Etsy permission page.',
+    etsyConnectBtn: 'Connect New Shop (OAuth)',
+    etsyConnectedShops: 'Your Connected Etsy Shops ({count})',
+    etsyShopConnected: '{shop} Connected',
+    etsyShopId: 'Shop ID',
+    etsyTokenRenewal: 'Connection renewal date',
+    etsyWebhookReady:
+      'Order notifications are set up automatically; you do not need to do anything else.',
+    etsySyncCatalogTitle: 'Sync Catalog',
+    etsySyncCatalogBtn: 'Import All to Catalog',
+    etsySyncOrdersTitle: 'Check for Orders',
+    etsySyncOrdersBtn: 'Sync Now',
+    etsyImportListings: 'Import Etsy Listings',
+    etsyImportingListings: 'Importing Listings...',
+    etsyListingsImported:
+      'Your Etsy listings were imported into the catalog. Assign a manufacturer to each one on the catalog page.',
+    etsyShopLinked: '{shop} was connected successfully!',
+    etsyShopLinkedDefault: 'Etsy shop connected successfully!',
+    etsyDisconnectConfirm: 'Are you sure you want to disconnect this Etsy shop?',
+    etsyDisconnected: 'Etsy shop disconnected.',
+    pricePerMonth: '/mo',
+    paymentSelection: 'Your Selection',
+    emailLabel: 'Email',
+    profileInfoTab: 'Profile Details',
+    detailedView: 'Detailed view',
+    cancelRequestSent: 'Cancellation request sent to the manufacturer.',
+    cancelRequestApproved: 'Cancellation request approved, order cancelled.',
+    cancelRequestRejected: 'Cancellation request rejected, production continues.',
+    validationRequired: 'Please fill in this field.',
+    validationSelect: 'Please select an item from the list.',
+    validationEmail: 'Enter a valid email address.',
+    validationInvalid: 'Please enter a valid value.',
   },
 } as const;
 
@@ -1448,6 +1526,8 @@ export function translateLogMessage(msg: string, lang: Language): string {
     'Sorunlu sipariş üretici tarafından tekrar üretime alındı.':
       'Defective order moved back to production by manufacturer.',
     'Üretici siparişin üretimini tamamladı.': 'Manufacturer completed the production of the order.',
+    'Üretici siparişin üretimini tamamladı. Bekleyen iptal talebi kapatıldı.':
+      'Manufacturer completed the production of the order. The pending cancellation request was closed.',
     'Sipariş üretici tarafından teslim edildi. Satıcı kontrolü bekleniyor.':
       'Order delivered by manufacturer. Awaiting seller inspection.',
     'Düzeltilen/eksik sipariş üretici tarafından teslim edildi. Satıcı kontrolü bekleniyor.':
@@ -1462,7 +1542,51 @@ export function translateLogMessage(msg: string, lang: Language): string {
     'Sipariş iptal talebi üretici tarafından reddedildi. Üretime devam ediliyor.':
       'Cancellation request rejected by manufacturer. Production continues.',
     'Sipariş durumu otomatik olarak eşleştirildi.': 'Order status matched automatically.',
+    'Sipariş Etsy üzerinde iptal edildi.': 'Order was cancelled on Etsy.',
+    'Sipariş dış platformda iptal edildi.': 'Order was cancelled on the external platform.',
+    // Eski kayıtlarda kalan metinler
+    'Sipariş hata durumu kaldırıldı.': 'Defect status removed from the order.',
+    'Sipariş hatalı olarak işaretlendi.': 'Order marked as defective.',
+    'Sipariş onay durumu güncellendi.': 'Order approval status updated.',
   };
 
+  // Dış platform iptali: sunucu, iptal nedeninin arkasına sonucu ekler.
+  const cancellationOutcomes: Record<string, string> = {
+    ' Sipariş üretimde olduğu için üreticiye iptal talebi gönderildi.':
+      ' A cancellation request was sent to the manufacturer because the order is in production.',
+    ' Ancak sipariş üretim sürecinde ilerlediği için otomatik iptal edilemedi; lütfen manuel olarak değerlendiriniz.':
+      ' It could not be cancelled automatically because production has moved on; please review it manually.',
+  };
+  for (const [outcome, translated] of Object.entries(cancellationOutcomes)) {
+    if (msg.endsWith(outcome)) {
+      const reason = msg.slice(0, -outcome.length);
+      return (staticTranslations[reason] || reason) + translated;
+    }
+  }
+
   return staticTranslations[msg] || msg;
+}
+
+/** Etsy aktarımının siparişe eklediği sabit alan adları; satıcının kendi tanımladığı adlar çevrilmez. */
+export function translateFieldName(name: string, lang: Language): string {
+  const names: Record<string, string> = {
+    Kişiselleştirme: 'Personalization',
+    'Etsy Sipariş No': 'Etsy Order No',
+    'Müşteri Adı': 'Customer Name',
+    Adres: 'Address',
+  };
+  return lang === 'en' && Object.hasOwn(names, name) ? names[name] : name;
+}
+
+/** Sunucunun gerçek ad yerine yazdığı adlar (silinen hesap, sistem kaydı, adı boş kullanıcı). */
+export function translateUserName(name: string, lang: Language): string {
+  if (lang === 'tr' || !name) return name;
+  if (name.startsWith('silinen-')) return name.replace('silinen-', 'deleted-');
+  const names: Record<string, string> = {
+    Sistem: 'System',
+    'Etsy Satıcı': 'Etsy Seller',
+    Satıcı: 'Seller',
+    Üretici: 'Manufacturer',
+  };
+  return Object.hasOwn(names, name) ? names[name] : name;
 }

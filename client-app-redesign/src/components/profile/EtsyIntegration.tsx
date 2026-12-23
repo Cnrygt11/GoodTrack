@@ -39,7 +39,7 @@ export default function EtsyIntegration() {
     return (
       <div className={styles.loadingContainer}>
         <Loader2 className="animate-spin" size={24} style={{ color: '#F1641E' }} />
-        <span className={styles.loadingText}>Etsy entegrasyonu yükleniyor...</span>
+        <span className={styles.loadingText}>{t('etsyLoading')}</span>
       </div>
     );
   }
@@ -51,10 +51,8 @@ export default function EtsyIntegration() {
           <Store size={24} style={{ color: '#F1641E' }} />
         </div>
         <div>
-          <h3 className={styles.title}>Etsy Entegrasyonu</h3>
-          <span className={styles.subtitle}>
-            Etsy mağazanızdan siparişlerinizi ve ürünlerinizi eşitleyin.
-          </span>
+          <h3 className={styles.title}>{t('etsyTitle')}</h3>
+          <span className={styles.subtitle}>{t('etsySubtitle')}</span>
         </div>
       </div>
 
@@ -111,7 +109,7 @@ export default function EtsyIntegration() {
           handleImportOlderOrders={importOlderOrders}
         />
       ) : (
-        <div className={styles.emptyState}>Henüz bağlanmış bir Etsy mağazası bulunmuyor.</div>
+        <div className={styles.emptyState}>{t('etsyNoShops')}</div>
       )}
 
       {/* Marka ayrımı — GoodTrack, Etsy'nin resmi uygulaması değildir.

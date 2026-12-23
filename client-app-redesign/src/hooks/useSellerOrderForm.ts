@@ -348,9 +348,9 @@ export default function useSellerOrderForm(): UseSellerOrderFormReturn {
             mfrId,
             mfrName,
           };
-          const { message, ...updated } = await api.updateProduct(editingProduct.id, payload);
-          showToast(message || t('orderUpdatedSuccess'));
-          optimisticUpdateProduct(updated as Product);
+          const updated = await api.updateProduct(editingProduct.id, payload);
+          showToast(t('orderUpdatedSuccess'));
+          optimisticUpdateProduct(updated);
           await loadProducts();
         } else {
           const payload: CreateProductPayload = {
@@ -364,10 +364,10 @@ export default function useSellerOrderForm(): UseSellerOrderFormReturn {
             mfrId,
             mfrName,
           };
-          const { message, ...created } = await api.createProduct(payload);
-          showToast(message || t('orderSentSuccess'));
+          const created = await api.createProduct(payload);
+          showToast(t('orderSentSuccess'));
           optimisticRemoveProduct(tempId);
-          optimisticAddProduct(created as Product);
+          optimisticAddProduct(created);
           await loadProducts();
           await fetchCredits();
         }
@@ -445,8 +445,8 @@ export default function useSellerOrderForm(): UseSellerOrderFormReturn {
       try {
         isActionLoadingRef.current = true;
         setActionLoading(true);
-        const data = await api.createField({ name, type: newFieldType, options });
-        showToast(data.message || t('featureAddSuccess'));
+        await api.createField({ name, type: newFieldType, options });
+        showToast(t('featureAddSuccess'));
         await loadExtraFields();
         setIsFieldModalOpen(false);
         setNewFieldName('');
@@ -472,8 +472,8 @@ export default function useSellerOrderForm(): UseSellerOrderFormReturn {
       });
       if (!accepted) return;
       try {
-        const data = await api.deleteField(id);
-        showToast(data.message || t('featureDelSuccess'));
+        await api.deleteField(id);
+        showToast(t('featureDelSuccess'));
         await loadExtraFields();
         setExtraValues((prev) => {
           const next = { ...prev };

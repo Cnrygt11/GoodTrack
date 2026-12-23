@@ -1,6 +1,7 @@
 import { Product } from '../../services/apiClient';
 import { useSettings } from '../../context/SettingsContext';
 import { getStatusConfig } from '../../utils/statusConfig';
+import { translateFieldName, translateUserName } from '../../services/translations';
 import { ORDER_STATUS } from '../../utils/constants';
 import {
   Tag,
@@ -35,7 +36,7 @@ export default function OrderDetailsPreview({
   onViewTimeline,
   onViewBrokenNote,
 }: OrderDetailsPreviewProps) {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
 
   return (
     <div className="seller-order-card-info">
@@ -95,7 +96,7 @@ export default function OrderDetailsPreview({
         {p.mfrName && (
           <span className="order-chip order-chip--mfr">
             <Factory size={10} />
-            <strong>{t('mfrLabel')}:</strong> {p.mfrName}
+            <strong>{t('mfrLabel')}:</strong> {translateUserName(p.mfrName, language)}
           </span>
         )}
         {/* Müşteri bilgileri yalnızca satıcıya döner (backend üreticiye null gönderir). */}
@@ -115,7 +116,7 @@ export default function OrderDetailsPreview({
           if (!item.value) return null;
           return (
             <span key={key} className="order-chip">
-              <strong>{item.name}:</strong> {item.value}
+              <strong>{translateFieldName(item.name, language)}:</strong> {item.value}
             </span>
           );
         })}

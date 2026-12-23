@@ -36,6 +36,7 @@ export default function CreditsPage() {
   const [purchase, setPurchase] = useState<{
     label: string;
     price: number;
+    isSubscription: boolean;
     confirm: () => Promise<boolean>;
   } | null>(null);
 
@@ -49,7 +50,12 @@ export default function CreditsPage() {
     const detail = planDetails.find((p) => p.plan.toLowerCase() === planName.toLowerCase());
     const price = detail ? detail.price : 0;
 
-    setPurchase({ label: planName, price, confirm: () => upgradePlan(planName) });
+    setPurchase({
+      label: planName,
+      price,
+      isSubscription: true,
+      confirm: () => upgradePlan(planName),
+    });
     setIsPaymentOpen(true);
   };
 
@@ -58,6 +64,7 @@ export default function CreditsPage() {
     setPurchase({
       label: `${pkg.credits} ${t('navCredits')}`,
       price: pkg.price,
+      isSubscription: false,
       confirm: () => topUp(pkg.id),
     });
     setIsPaymentOpen(true);
@@ -149,7 +156,7 @@ export default function CreditsPage() {
                 <div className={styles['plan-price']}>
                   <span className={styles['price-currency']}>$</span>
                   <span className={styles['price-amount']}>{tier.price}</span>
-                  <span className={styles['price-period']}>/mo</span>
+                  <span className={styles['price-period']}>{t('pricePerMonth')}</span>
                 </div>
                 <div className={styles['plan-credits-allocation']}>
                   {tier.credits} {t('navCredits')}
@@ -261,6 +268,7 @@ export default function CreditsPage() {
           onClose={() => setIsPaymentOpen(false)}
           planName={purchase.label}
           planPrice={purchase.price}
+          isSubscription={purchase.isSubscription}
           onSuccess={handleConfirmPurchase}
         />
       )}

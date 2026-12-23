@@ -109,7 +109,7 @@ public class EtsyAuthController : BaseApiController
 
         if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
         {
-            return BadRequest("Eksik OAuth geri dönüş parametreleri.");
+            return BadRequest("Eksik OAuth geri dönüş parametreleri. / Missing OAuth callback parameters.");
         }
 
         // State'i tek kullanımlık olarak tüket. Kullanıcı, code_verifier, callback ve
@@ -118,7 +118,7 @@ public class EtsyAuthController : BaseApiController
         if (pending == null)
         {
             _logger.LogError("Invalid or expired Etsy OAuth state: {State}", state);
-            return BadRequest("Geçersiz veya süresi dolmuş istek (state eşleşmedi).");
+            return BadRequest("Geçersiz veya süresi dolmuş istek. Etsy bağlantısını yeniden başlatın. / Invalid or expired request. Please start the Etsy connection again.");
         }
 
         var (keystring, sharedSecret) = GetPlatformCredentials();

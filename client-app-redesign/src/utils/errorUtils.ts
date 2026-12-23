@@ -60,6 +60,7 @@ const english: Record<string, string> = {
   'Kredi planı yalnızca satıcılara atanabilir.': 'Only sellers can be assigned a credit plan.',
   'Geçersiz abonelik planı seçimi!': 'Select a valid subscription plan.',
   'Plan seçimi boş olamaz!': 'Choose a plan.',
+  'İptal edilebilecek ücretli bir planınız yok.': 'You have no paid plan to cancel.',
   'Alt plana geçiş yapılamaz.': 'You cannot switch to a lower plan.',
   'Geçersiz kredi paketi seçimi!': 'Select a valid credit package.',
   'Krediniz yetersiz! Lütfen sipariş oluşturabilmek için planınızı yükseltin.':
@@ -189,6 +190,7 @@ const english: Record<string, string> = {
     'This shop has no active Etsy connection.',
   'Kullanıcıya ait Etsy mağazası bulunamadı.': 'No Etsy shop was found for this account.',
   'Mağaza bilgisi eksik.': 'Shop details are missing.',
+  'Etsy mağaza detayları alınamadı.': 'Could not get your Etsy shop details.',
   'OAuth URL alınamadı.': 'Could not get the Etsy sign-in link.',
   'Geçersiz yönlendirme adresi.': 'Invalid redirect URL.',
   'Eksik parametre. CallbackUrl ve FrontendUrl zorunludur.':
