@@ -88,6 +88,43 @@ public class PasswordResetServiceTests
         _sent.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(Roles.Seller, true, true)]
+    [InlineData(Roles.Mfr, true, true)]
+    [InlineData(Roles.Admin, true, false)]
+    [InlineData(Roles.Seller, false, false)]
+    public async Task AdminLink_WorksWithoutEmailSettings_OnlyForActiveNonAdmins(string role, bool active, bool allowed)
+    {
+        var service = Create(configured: false);
+        _user.Role = role;
+        _user.IsActive = active;
+        _users.Setup(r => r.GetByUsernameAsync("ayse", It.IsAny<CancellationToken>())).ReturnsAsync(_user);
+
+        var create = () => service.CreateForUserAsync(" Ayse ");
+
+        if (!allowed)
+        {
+            await create.Should().ThrowAsync<BusinessRuleException>();
+            _user.PasswordResetTokenHash.Should().BeNull();
+            return;
+        }
+
+        var first = await create();
+        var second = await create();
+        var useFirst = () => service.ResetAsync(first.Token, NewPassword, NewPassword);
+        await useFirst.Should().ThrowAsync<BusinessRuleException>();
+        await service.ResetAsync(second.Token, NewPassword, NewPassword);
+        _user.TokenVersion.Should().Be(1);
+        _sent.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AdminLink_UnknownUser_IsReported()
+    {
+        var act = () => Create(configured: false).CreateForUserAsync("yok");
+        await act.Should().ThrowAsync<KeyNotFoundException>();
+    }
+
     [Fact]
     public async Task MissingEmailConfiguration_IsReported()
     {

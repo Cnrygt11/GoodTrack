@@ -24,6 +24,7 @@ public class AdminController : BaseApiController
     private readonly ICreditsService _creditsService;
     private readonly IAuthService _authService;
     private readonly IUserDeletionService _userDeletionService;
+    private readonly IPasswordResetService _passwordResetService;
     private readonly ILogger<AdminController> _logger;
 
     public AdminController(
@@ -32,6 +33,7 @@ public class AdminController : BaseApiController
         ICreditsService creditsService,
         IAuthService authService,
         IUserDeletionService userDeletionService,
+        IPasswordResetService passwordResetService,
         ILogger<AdminController> logger)
     {
         _userRepository = userRepository;
@@ -39,6 +41,7 @@ public class AdminController : BaseApiController
         _creditsService = creditsService;
         _authService = authService;
         _userDeletionService = userDeletionService;
+        _passwordResetService = passwordResetService;
         _logger = logger;
     }
 
@@ -88,6 +91,15 @@ public class AdminController : BaseApiController
         var username = await _authService.PromoteToAdminAsync(id);
         _logger.LogWarning("Admin {AdminId} promoted user {UserId} to admin.", GetCurrentUserId(), id);
         return Ok(ApiResponse.Ok($"'{username}' artık yönetici."));
+    }
+
+    [HttpPost("password-reset-links")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> CreatePasswordResetLink([FromBody] CreatePasswordResetLinkRequest request, CancellationToken cancellationToken)
+    {
+        var link = await _passwordResetService.CreateForUserAsync(request.Username, cancellationToken);
+        _logger.LogWarning("Admin {AdminId} created a password reset link for {Username}.", GetCurrentUserId(), link.Username);
+        return Ok(ApiResponse<PasswordResetLinkResponse>.Ok(link));
     }
 
     [HttpDelete("users/{id}")]

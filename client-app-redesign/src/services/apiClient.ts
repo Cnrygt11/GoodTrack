@@ -49,6 +49,7 @@ import type {
   CreditPackage,
   RegisterPayload,
   AdminUser,
+  PasswordResetLink,
   Feedback,
   CreateProductPayload,
   CreateCatalogProductPayload,
@@ -477,6 +478,13 @@ export const api = {
   promoteToAdmin(userId: string): Promise<{ message: string }> {
     return apiCall<{ message: string }>(`/admin/users/${encodeURIComponent(userId)}/promote`, {
       method: 'POST',
+    });
+  },
+
+  createPasswordResetLink(username: string): Promise<PasswordResetLink> {
+    return apiCall<PasswordResetLink>('/admin/password-reset-links', {
+      method: 'POST',
+      body: JSON.stringify({ username }),
     });
   },
 

@@ -25,6 +25,8 @@ public static class Messages
         public const string PasswordResetRequested = "Bu e-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.";
         public const string PasswordResetUnavailable = "Şifre sıfırlama şu anda kullanılamıyor. Lütfen destek ile iletişime geçin.";
         public const string PasswordResetInvalid = "Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen yeni bir bağlantı isteyin.";
+        public const string PasswordResetAdminNotAllowed = "Yönetici hesapları için sıfırlama bağlantısı oluşturulamaz.";
+        public const string PasswordResetInactiveUser = "Bu hesap aktif olmadığı için sıfırlama bağlantısı oluşturulamaz.";
         public const string UsernameRequired = "Kullanıcı adı boş olamaz.";
     }
 

@@ -39,6 +39,10 @@ const english: Record<string, string> = {
     'This reset link is invalid or has expired. Please request a new one.',
   'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.':
     'Your password has been updated. You can now sign in.',
+  'Yönetici hesapları için sıfırlama bağlantısı oluşturulamaz.':
+    'Reset links cannot be created for administrator accounts.',
+  'Bu hesap aktif olmadığı için sıfırlama bağlantısı oluşturulamaz.':
+    'This account is not active, so a reset link cannot be created.',
   'Üretime alınmış veya tamamlanmış sipariş düzenlenemez.':
     'Orders cannot be edited once production has started.',
   'Bu kullanıcının tamamlanmamış siparişleri var. Önce bu siparişler kargolanmalı veya iptal edilmeli.':

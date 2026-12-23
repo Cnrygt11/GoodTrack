@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Configuration;
 using GoodTrack.API.Constants;
+using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.Models;
 
 namespace GoodTrack.API.Services;
@@ -59,15 +61,49 @@ public sealed class PasswordResetService : IPasswordResetService
             return;
         }
 
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(TokenByteLength));
-        user.PasswordResetTokenHash = AuthService.HashToken(token);
-        user.PasswordResetExpiresAt = DateTime.UtcNow.Add(AuthTokenDefaults.PasswordResetLifetime);
-        await _userRepository.SaveAsync(user, cancellationToken);
+        var (token, _) = await IssueTokenAsync(user, cancellationToken);
 
         // Token adresin '#' bölümünde taşınır: sunucu günlüklerine ve Referer başlığına düşmez.
         // Gönderim kuyruktan yapılır; yanıt süresi adresin kayıtlı olup olmadığını ele vermez.
         var link = $"{publicUrl}/reset-password#token={token}";
         _emailQueue.Enqueue(new EmailMessage(user.Email, "GoodTrack şifre sıfırlama / password reset", BuildBody(link)));
+    }
+
+    public async Task<PasswordResetLinkResponse> CreateForUserAsync(string username, CancellationToken cancellationToken = default)
+    {
+        var usernameClean = username?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(usernameClean))
+        {
+            throw new ArgumentException(Messages.Auth.UsernameRequired);
+        }
+
+        var user = await _userRepository.GetByUsernameAsync(usernameClean, cancellationToken)
+            ?? throw new KeyNotFoundException(Messages.Auth.UserNotFound);
+
+        // Bir yönetici bağlantıyla başka bir yöneticinin hesabını ele geçiremesin.
+        if (user.Role == Roles.Admin)
+        {
+            throw new BusinessRuleException(Messages.Auth.PasswordResetAdminNotAllowed);
+        }
+
+        if (!user.IsActive)
+        {
+            throw new BusinessRuleException(Messages.Auth.PasswordResetInactiveUser);
+        }
+
+        var (token, expiresAt) = await IssueTokenAsync(user, cancellationToken);
+        return new PasswordResetLinkResponse(user.Username, token, expiresAt);
+    }
+
+    /// <summary>Veritabanında yalnız token'ın özeti tutulur; açık değer bir daha okunamaz.</summary>
+    private async Task<(string Token, DateTime ExpiresAt)> IssueTokenAsync(User user, CancellationToken cancellationToken)
+    {
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(TokenByteLength));
+        var expiresAt = DateTime.UtcNow.Add(AuthTokenDefaults.PasswordResetLifetime);
+        user.PasswordResetTokenHash = AuthService.HashToken(token);
+        user.PasswordResetExpiresAt = expiresAt;
+        await _userRepository.SaveAsync(user, cancellationToken);
+        return (token, expiresAt);
     }
 
     public async Task ResetAsync(string token, string newPassword, string confirmNewPassword, CancellationToken cancellationToken = default)
@@ -96,7 +132,7 @@ public sealed class PasswordResetService : IPasswordResetService
         user.RefreshToken = string.Empty;
         user.RefreshTokenExpiryTime = null;
         await _userRepository.SaveAsync(user, cancellationToken);
-        _logger.LogInformation("User {UserId} reset their password via email.", user.Id);
+        _logger.LogInformation("User {UserId} reset their password with a reset link.", user.Id);
     }
 
     private static string BuildBody(string link) => $"""

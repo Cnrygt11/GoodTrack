@@ -262,3 +262,9 @@ export interface EtsyOrderSyncResult {
   skippedUnassigned: number;
   failed: number;
 }
+
+export interface PasswordResetLink {
+  username: string;
+  token: string;
+  expiresAt: string;
+}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { CreditGrantDialog } from './CreditGrantDialog';
+import { PasswordResetLinkCard } from './PasswordResetLinkCard';
 import { Plus, Trash2, Users, UserCheck, ShieldCheck, Loader2, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
@@ -102,6 +103,8 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       )}
+
+      <PasswordResetLinkCard />
 
       {/* Users Table Card */}
       <div className="admin-table-container">
