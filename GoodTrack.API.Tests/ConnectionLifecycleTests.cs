@@ -6,7 +6,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
@@ -52,8 +51,7 @@ public class ConnectionLifecycleTests : IDisposable
         new PostgresConnectionRequestRepository(_context),
         connections ?? new PostgresUserConnectionRepository(_context),
         new PostgresCatalogRepository(_context),
-        Mock.Of<INotificationService>(),
-        NullLogger<ConnectionService>.Instance);
+        Mock.Of<INotificationService>());
 
     private async Task ConnectAsync(string manufacturerId)
     {

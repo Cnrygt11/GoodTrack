@@ -114,7 +114,7 @@ public class EtsyDisconnectTests : IDisposable
         var settings = new Dictionary<string, string?>();
         if (platformSecret != null) settings["Etsy:WebhookSigningSecret"] = platformSecret;
         var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new EtsySyncController(BuildEtsyService(), Mock.Of<IProductService>(), config, Mock.Of<ILogger<EtsySyncController>>());
+        return new EtsySyncController(BuildEtsyService(), config, Mock.Of<ILogger<EtsySyncController>>());
     }
 
     [Fact]

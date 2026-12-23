@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
@@ -23,7 +22,6 @@ public class ConnectionServiceTests
     private readonly Mock<IConnectionRequestRepository> _connectionRequestRepositoryMock;
     private readonly Mock<IUserConnectionRepository> _userConnectionRepositoryMock;
     private readonly Mock<INotificationService> _notificationServiceMock;
-    private readonly Mock<ILogger<ConnectionService>> _loggerMock;
     private readonly ConnectionService _connectionService;
 
     public ConnectionServiceTests()
@@ -32,15 +30,13 @@ public class ConnectionServiceTests
         _connectionRequestRepositoryMock = new Mock<IConnectionRequestRepository>();
         _userConnectionRepositoryMock = new Mock<IUserConnectionRepository>();
         _notificationServiceMock = new Mock<INotificationService>();
-        _loggerMock = new Mock<ILogger<ConnectionService>>();
 
         _connectionService = new ConnectionService(
             _userRepositoryMock.Object,
             _connectionRequestRepositoryMock.Object,
             _userConnectionRepositoryMock.Object,
             Mock.Of<ICatalogRepository>(),
-            _notificationServiceMock.Object,
-            _loggerMock.Object);
+            _notificationServiceMock.Object);
     }
 
     [Fact]

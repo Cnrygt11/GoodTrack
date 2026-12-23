@@ -64,8 +64,7 @@ public class ProductServiceTests : IDisposable
             _imageStorageServiceMock.Object,
             Mock.Of<IImageCleanupService>(),
             _creditsService,
-            _context,
-            Mock.Of<Microsoft.Extensions.Logging.ILogger<ProductService>>());
+            _context);
     }
 
     public void Dispose()
@@ -410,8 +409,7 @@ public class ProductServiceTests : IDisposable
             Mock.Of<INotificationService>(),
             Mock.Of<IImageStorageService>(),
             Mock.Of<IImageCleanupService>(),
-            new CreditsService(new PostgresCreditsRepository(context)),
-            Mock.Of<Microsoft.Extensions.Logging.ILogger<OrderWorkflowService>>());
+            new CreditsService(new PostgresCreditsRepository(context)));
     }
 
     [Theory]

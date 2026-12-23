@@ -108,6 +108,17 @@ public class AuthServiceTests
         )), Times.Once);
     }
 
+    [Theory]
+    [InlineData("ayse@atolye.istanbul", true)]
+    [InlineData("ayse@atolye.com.tr", true)]
+    [InlineData("ayse@atolye", false)]
+    [InlineData("ayse@atolye.c", false)]
+    [InlineData("ayse@atolye..com", false)]
+    public void EmailPattern_AcceptsEveryRealTopLevelDomain(string email, bool isValid)
+    {
+        ValidationPatterns.Email().IsMatch(email).Should().Be(isValid);
+    }
+
     [Fact]
     public async Task RegisterAsync_AdminRole_ShouldBeRejectedEvenWhenLegacySecretIsConfigured()
     {

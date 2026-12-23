@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Models;
@@ -20,22 +19,19 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
     private readonly IImageStorageService _imageStorageService;
     private readonly IImageCleanupService _imageCleanupService;
     private readonly ICreditsService _creditsService;
-    private readonly ILogger<OrderWorkflowService> _logger;
 
     public OrderWorkflowService(
         IProductRepository productRepository,
         INotificationService notificationService,
         IImageStorageService imageStorageService,
         IImageCleanupService imageCleanupService,
-        ICreditsService creditsService,
-        ILogger<OrderWorkflowService> logger)
+        ICreditsService creditsService)
     {
         _productRepository = productRepository;
         _notificationService = notificationService;
         _imageStorageService = imageStorageService;
         _imageCleanupService = imageCleanupService;
         _creditsService = creditsService;
-        _logger = logger;
     }
 
     /// <summary>

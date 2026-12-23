@@ -6,7 +6,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.SignalR;
 using Moq;
 using Xunit;
-using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Constants;
@@ -34,8 +33,7 @@ public class OrderWorkflowServiceTests
             Mock.Of<INotificationService>(),
             _imageStorageServiceMock.Object,
             Mock.Of<IImageCleanupService>(),
-            _creditsServiceMock.Object,
-            Mock.Of<ILogger<OrderWorkflowService>>());
+            _creditsServiceMock.Object);
     }
 
     [Fact]

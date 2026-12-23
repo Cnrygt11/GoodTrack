@@ -86,7 +86,7 @@ public class CreditConcurrencyTests : IDisposable
             new PostgresProductRepository(_context), new PostgresCatalogRepository(_context),
             new PostgresUserRepository(_context), new PostgresUserConnectionRepository(_context),
             Mock.Of<INotificationService>(), storage.Object, Mock.Of<IImageCleanupService>(),
-            credits, _context, NullLogger<ProductService>.Instance);
+            credits, _context);
 
         var act = () => products.CreateOrderAsync("u1", "seller", new CreateProductDto { Code = "X", ManufacturerId = "m1" });
         await act.Should().ThrowAsync<InvalidOperationException>();

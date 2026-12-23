@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.DTOs.Auth;
@@ -19,22 +18,19 @@ public sealed class ConnectionService : IConnectionService
     private readonly IUserConnectionRepository _userConnectionRepository;
     private readonly ICatalogRepository _catalogRepository;
     private readonly INotificationService _notificationService;
-    private readonly ILogger<ConnectionService> _logger;
 
     public ConnectionService(
         IUserRepository userRepository,
         IConnectionRequestRepository connectionRequestRepository,
         IUserConnectionRepository userConnectionRepository,
         ICatalogRepository catalogRepository,
-        INotificationService notificationService,
-        ILogger<ConnectionService> logger)
+        INotificationService notificationService)
     {
         _userRepository = userRepository;
         _connectionRequestRepository = connectionRequestRepository;
         _userConnectionRepository = userConnectionRepository;
         _catalogRepository = catalogRepository;
         _notificationService = notificationService;
-        _logger = logger;
     }
 
     public async Task<List<UserDto>> GetConnectionsAsync(string userId)

@@ -57,12 +57,6 @@ public sealed class EtsyListingResult
     public List<EtsyListingImageResult>? Images { get; set; }
 }
 
-public sealed class EtsyListingImagesContainer
-{
-    [JsonPropertyName("results")]
-    public List<EtsyListingImageResult>? Results { get; set; }
-}
-
 public sealed class EtsyListingImageResult
 {
     [JsonPropertyName("url_570xN")]
@@ -145,12 +139,6 @@ public sealed class EtsyTransactionVariation
 
     [JsonPropertyName("formatted_value")]
     public string FormattedValue { get; set; } = string.Empty;
-}
-
-public sealed class EtsyInventoryContainer
-{
-    [JsonPropertyName("products")]
-    public List<EtsyInventoryProduct>? Products { get; set; }
 }
 
 public sealed class EtsyInventoryProduct

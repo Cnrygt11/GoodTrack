@@ -199,11 +199,6 @@ public sealed class EtsyService : IEtsyService
         return _connectionRepository.GetAllForUserAsync(userId, cancellationToken);
     }
 
-    public Task<EtsyConnection?> GetConnectionAsync(string userId, string shopId, CancellationToken cancellationToken = default)
-    {
-        return _connectionRepository.GetAsync(userId, shopId, cancellationToken);
-    }
-
     public async Task<bool> UpdateWebhookSecretAsync(string userId, string shopId, string? webhookSigningSecret, CancellationToken cancellationToken = default)
     {
         var connection = await _connectionRepository.GetAsync(userId, shopId, cancellationToken);

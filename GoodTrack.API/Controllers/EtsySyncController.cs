@@ -26,18 +26,15 @@ namespace GoodTrack.API.Controllers;
 public class EtsySyncController : BaseApiController
 {
     private readonly IEtsyService _etsyService;
-    private readonly IProductService _productService;
     private readonly IConfiguration _configuration;
     private readonly ILogger<EtsySyncController> _logger;
 
     public EtsySyncController(
         IEtsyService etsyService,
-        IProductService productService,
         IConfiguration configuration,
         ILogger<EtsySyncController> logger)
     {
         _etsyService = etsyService;
-        _productService = productService;
         _configuration = configuration;
         _logger = logger;
     }

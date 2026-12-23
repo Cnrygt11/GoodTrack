@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using System;
-using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.DTOs.Common;
@@ -19,16 +18,13 @@ public class ProfileController : BaseApiController
 {
     private readonly IProfileService _profileService;
     private readonly IConnectionService _connectionService;
-    private readonly ILogger<ProfileController> _logger;
 
     public ProfileController(
         IProfileService profileService,
-        IConnectionService connectionService,
-        ILogger<ProfileController> logger)
+        IConnectionService connectionService)
     {
         _profileService = profileService;
         _connectionService = connectionService;
-        _logger = logger;
     }
 
     /// <summary>

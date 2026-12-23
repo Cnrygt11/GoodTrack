@@ -36,9 +36,6 @@ public interface IEtsyApiClient
     /// </summary>
     Task<EtsyBatchInventoryContainer?> GetListingsInventoryBatchAsync(IEnumerable<long> listingIds, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
-    /// <summary>Verilen (Etsy CDN) görsel URL'sini indirip data:image base64 döndürür.</summary>
-    Task<string> DownloadImageAsBase64Async(string imageUrl, CancellationToken cancellationToken = default);
-
     Task<EtsyReceipt?> GetReceiptAsync(string shopId, string receiptId, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
     /// <summary>Ödenmiş, iptal edilmemiş ve henüz kargolanmamış tüm receipt'ler (sayfalama içeride yapılır).</summary>

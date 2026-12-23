@@ -12,8 +12,8 @@ public static partial class ValidationPatterns
     [GeneratedRegex("^[a-z0-9_]{3,15}$")]
     public static partial Regex Username();
 
-    /// <summary>E-posta: nokta içeren alan adı, 2-6 karakter TLD; ardışık/başta/sonda nokta yok.</summary>
-    [GeneratedRegex(@"^[a-zA-Z0-9]+(?:[._%+-][a-zA-Z0-9]+)*@[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,6}$")]
+    /// <summary>E-posta: nokta içeren alan adı, en az 2 harfli uzantı (.istanbul gibi uzunlar dahil); ardışık/başta/sonda nokta yok.</summary>
+    [GeneratedRegex(@"^[a-zA-Z0-9]+(?:[._%+-][a-zA-Z0-9]+)*@[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$")]
     public static partial Regex Email();
 
     /// <summary>Telefon: 10-20 karakter; rakam, boşluk, +, -, () serbest.</summary>

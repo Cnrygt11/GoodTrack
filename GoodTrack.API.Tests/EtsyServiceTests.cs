@@ -670,9 +670,6 @@ public class EtsyServiceTests : IDisposable
             Times.Once);
 
         // SKU'lar batch envanterinden geldi; görseller base64 indirilmek yerine CDN URL olarak saklandı
-        _apiClientMock.Verify(
-            c => c.DownloadImageAsBase64Async(It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never);
 
         var products = _context.CatalogProducts.Where(p => p.SellerId == "u1").ToList();
         products.Select(p => p.ProductCode).Should().BeEquivalentTo(new[] { "SKU-A", "SKU-B" });
@@ -714,9 +711,6 @@ public class EtsyServiceTests : IDisposable
                     new() { ListingId = 111, Products = new() { new EtsyInventoryProduct { Sku = sku } } }
                 }
             });
-        _apiClientMock
-            .Setup(c => c.DownloadImageAsBase64Async(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("data:image/jpeg;base64,NEW");
     }
 
     private void SeedCatalogWithImage(string image)
@@ -745,9 +739,6 @@ public class EtsyServiceTests : IDisposable
 
         await _service.FetchAndImportEtsyListingsAsync("u1");
 
-        _apiClientMock.Verify(
-            c => c.DownloadImageAsBase64Async(It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never);
         _context.CatalogProducts.Single(p => p.ProductCode == "SKU-A").Image.Should().Be("https://img/1.jpg");
     }
 
@@ -760,9 +751,6 @@ public class EtsyServiceTests : IDisposable
 
         await _service.FetchAndImportEtsyListingsAsync("u1");
 
-        _apiClientMock.Verify(
-            c => c.DownloadImageAsBase64Async(It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never);
         _context.CatalogProducts.Single(p => p.ProductCode == "SKU-A").Image.Should().Be("https://img/1.jpg");
     }
 

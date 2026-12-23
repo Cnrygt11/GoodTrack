@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Models;
@@ -29,7 +28,6 @@ public sealed class ProductService : IProductService
     private readonly IImageCleanupService _imageCleanupService;
     private readonly ICreditsService _creditsService;
     private readonly AppDbContext _context;
-    private readonly ILogger<ProductService> _logger;
 
     public ProductService(
         IProductRepository productRepository,
@@ -40,8 +38,7 @@ public sealed class ProductService : IProductService
         IImageStorageService imageStorageService,
         IImageCleanupService imageCleanupService,
         ICreditsService creditsService,
-        AppDbContext context,
-        ILogger<ProductService> logger)
+        AppDbContext context)
     {
         _productRepository = productRepository;
         _catalogRepository = catalogRepository;
@@ -52,7 +49,6 @@ public sealed class ProductService : IProductService
         _imageCleanupService = imageCleanupService;
         _creditsService = creditsService;
         _context = context;
-        _logger = logger;
     }
 
     private async Task<UserDto> ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
