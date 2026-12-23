@@ -1,5 +1,5 @@
-import { DisplayControls, Wordmark } from '../common/Brand';
 import useAuthPage from '../../hooks/useAuthPage';
+import AuthShell from './AuthShell';
 import LoginForm from './LoginForm';
 import RegisterForm from './RegisterForm';
 import VerificationPending from './VerificationPending';
@@ -57,67 +57,55 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
   };
 
   return (
-    <div className="auth-page">
-      <header className="auth-topbar">
-        <Wordmark />
-        <DisplayControls />
-      </header>
-
-      <main className="auth-content">
-        <img className="parcel" src="/checklist.png" alt="" width="1254" height="1254" />
-        <div className="auth-panel">
-          {verificationPending ? (
-            <VerificationPending
-              t={t}
-              verificationUsername={verificationUsername}
-              setVerificationPending={setVerificationPending}
-            />
-          ) : activeTab === 'login' ? (
-            <LoginForm
-              t={t}
-              loginUsername={loginUsername}
-              setLoginUsername={setLoginUsername}
-              loginPassword={loginPassword}
-              setLoginPassword={setLoginPassword}
-              onSubmit={handleLoginSubmit}
-              submitting={submitting}
-              getFieldClassName={getFieldClassName}
-              formErrors={formErrors}
-              showErrors={showErrors}
-            />
-          ) : (
-            <RegisterForm
-              t={t}
-              firstName={firstName}
-              setFirstName={setFirstName}
-              lastName={lastName}
-              setLastName={setLastName}
-              regUsername={regUsername}
-              setRegUsername={setRegUsername}
-              regEmail={regEmail}
-              setRegEmail={setRegEmail}
-              countryCode={countryCode}
-              setCountryCode={setCountryCode}
-              phoneBody={phoneBody}
-              setPhoneBody={setPhoneBody}
-              regPassword={regPassword}
-              setRegPassword={setRegPassword}
-              regConfirm={regConfirm}
-              setRegConfirm={setRegConfirm}
-              regRole={regRole}
-              setRegRole={setRegRole}
-              onSubmit={handleRegisterSubmit}
-              submitting={submitting}
-              getFieldClassName={getFieldClassName}
-              getSelectClassName={getSelectClassName}
-              formErrors={formErrors}
-              showErrors={showErrors}
-            />
-          )}
-        </div>
-      </main>
-
-      <footer className="auth-page-footer">© {new Date().getFullYear()} GoodTrack</footer>
-    </div>
+    <AuthShell>
+      {verificationPending ? (
+        <VerificationPending
+          t={t}
+          verificationUsername={verificationUsername}
+          setVerificationPending={setVerificationPending}
+        />
+      ) : activeTab === 'login' ? (
+        <LoginForm
+          t={t}
+          loginUsername={loginUsername}
+          setLoginUsername={setLoginUsername}
+          loginPassword={loginPassword}
+          setLoginPassword={setLoginPassword}
+          onSubmit={handleLoginSubmit}
+          submitting={submitting}
+          getFieldClassName={getFieldClassName}
+          formErrors={formErrors}
+          showErrors={showErrors}
+        />
+      ) : (
+        <RegisterForm
+          t={t}
+          firstName={firstName}
+          setFirstName={setFirstName}
+          lastName={lastName}
+          setLastName={setLastName}
+          regUsername={regUsername}
+          setRegUsername={setRegUsername}
+          regEmail={regEmail}
+          setRegEmail={setRegEmail}
+          countryCode={countryCode}
+          setCountryCode={setCountryCode}
+          phoneBody={phoneBody}
+          setPhoneBody={setPhoneBody}
+          regPassword={regPassword}
+          setRegPassword={setRegPassword}
+          regConfirm={regConfirm}
+          setRegConfirm={setRegConfirm}
+          regRole={regRole}
+          setRegRole={setRegRole}
+          onSubmit={handleRegisterSubmit}
+          submitting={submitting}
+          getFieldClassName={getFieldClassName}
+          getSelectClassName={getSelectClassName}
+          formErrors={formErrors}
+          showErrors={showErrors}
+        />
+      )}
+    </AuthShell>
   );
 }

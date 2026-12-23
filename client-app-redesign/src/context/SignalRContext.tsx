@@ -5,8 +5,7 @@ import { useAuth } from './AuthContext';
 import { connectionKeys } from '../hooks/useConnectionsData';
 import { productKeys } from '../hooks/useProductsData';
 import { creditsKeys } from '../hooks/useCredits';
-import { api, getHubUrl, ApiError, Product } from '../services/apiClient';
-import { AUTH_STORAGE_KEYS } from '../constants/authKeys';
+import { api, getHubUrl, getValidToken, ApiError, Product } from '../services/apiClient';
 
 const SignalRContext = createContext<HubConnection | null>(null);
 
@@ -28,7 +27,7 @@ export function SignalRProvider({ children }: { children: React.ReactNode }) {
 
     const newConnection = new HubConnectionBuilder()
       .withUrl(hubUrl, {
-        accessTokenFactory: () => localStorage.getItem(AUTH_STORAGE_KEYS.token) || '',
+        accessTokenFactory: async () => (await getValidToken()) ?? '',
       })
       .configureLogging({
         log(logLevel, message) {

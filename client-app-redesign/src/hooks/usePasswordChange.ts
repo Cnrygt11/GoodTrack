@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { useToast } from '../context/ToastContext';
 import { useSettings } from '../context/SettingsContext';
 import { api } from '../services/apiClient';
+import { storeSession } from '../services/session';
 import { extractErrorMessage } from '../utils/errorUtils';
 
 export default function usePasswordChange() {
@@ -61,7 +62,8 @@ export default function usePasswordChange() {
 
     try {
       setActionLoading(true);
-      await api.changePassword(oldPassword, newPassword, confirmNewPassword);
+      // Sunucu diğer oturumları kapatır ve bu cihaz için yeni token döner.
+      storeSession(await api.changePassword(oldPassword, newPassword, confirmNewPassword));
       showToast(t('passwordChangeSuccess'));
       // Reset flow
       setOldPassword('');

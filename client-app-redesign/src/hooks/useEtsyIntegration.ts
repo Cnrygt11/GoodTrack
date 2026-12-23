@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, BASE_URL } from '../services/apiClient';
 import { EtsyConnectionInfo } from '../types/api';
 import { extractErrorMessage } from '../utils/errorUtils';
+import { summarizeOrderSync } from '../utils/etsySyncSummary';
+import { useSettings } from '../context/SettingsContext';
 import { creditsKeys } from './useCredits';
 
 export type { EtsyConnectionInfo };
@@ -18,6 +20,7 @@ export const etsyKeys = {
  * bulunmadığından arayüzde webhook/imza-anahtarı yapılandırması sunulmaz.
  */
 export function useEtsyIntegration() {
+  const { t } = useSettings();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
@@ -135,7 +138,9 @@ export function useEtsyIntegration() {
 
     try {
       const res = await api.syncEtsyOrders();
-      setActionSuccessMessage(res.message || 'Sipariş tarama tamamlandı.');
+      const summary = summarizeOrderSync(res, t);
+      setActionSuccessMessage(summary.success);
+      setError(summary.warning);
       // Aktarılan her sipariş bir kredi düşürür.
       await queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
     } catch (err: unknown) {
@@ -143,7 +148,7 @@ export function useEtsyIntegration() {
     } finally {
       setSyncOrdersLoading(false);
     }
-  }, [queryClient]);
+  }, [queryClient, t]);
 
   return {
     loading,

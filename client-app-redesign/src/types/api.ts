@@ -253,3 +253,12 @@ export interface EtsyConnectionInfo {
   tokenExpiresAt: string;
   hasWebhookSecret: boolean;
 }
+
+/** Etsy sipariş eşitlemesinin sayaçları. */
+export interface EtsyOrderSyncResult {
+  created: number;
+  cancelled: number;
+  skippedInsufficientCredits: number;
+  skippedUnassigned: number;
+  failed: number;
+}

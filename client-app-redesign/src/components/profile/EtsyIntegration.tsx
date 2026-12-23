@@ -52,7 +52,7 @@ export default function EtsyIntegration() {
         <div>
           <h3 className={styles.title}>Etsy Entegrasyonu</h3>
           <span className={styles.subtitle}>
-            Etsy mağazanızdan siparişlerinizi ve ürünlerinizi otomatik eşitleyin.
+            Etsy mağazanızdan siparişlerinizi ve ürünlerinizi eşitleyin.
           </span>
         </div>
       </div>

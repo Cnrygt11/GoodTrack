@@ -1,4 +1,7 @@
 export const ROUTES = {
+  login: '/login',
+  forgotPassword: '/forgot-password',
+  resetPassword: '/reset-password',
   mfrOrders: '/mfr/orders',
   mfrProfile: '/mfr/profile',
   mfrConnections: '/mfr/connections',

@@ -27,7 +27,7 @@ function TurkishContent() {
       <p>
         GoodTrack, satıcıların siparişlerini üreticilerle koordine etmesini ve üretim sürecini takip
         etmesini sağlayan bir platformdur. İsteğe bağlı olarak Etsy hesabınızı bağlayarak
-        siparişlerinizi otomatik içe aktarabilirsiniz.
+        siparişlerinizi içe aktarabilirsiniz.
       </p>
 
       <h2>2. Etsy ile İlişkimiz</h2>
@@ -115,8 +115,7 @@ function EnglishContent() {
       <h2>1. The Service</h2>
       <p>
         GoodTrack is a platform that lets sellers coordinate orders with manufacturers and track
-        production. Optionally, you can connect your Etsy account to import your orders
-        automatically.
+        production. Optionally, you can connect your Etsy account to import your orders.
       </p>
 
       <h2>2. Our Relationship with Etsy</h2>

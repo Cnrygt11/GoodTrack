@@ -1,4 +1,10 @@
-import { AUTH_EVENTS } from '../constants/authKeys';
+import {
+  getStoredToken,
+  isTokenExpiring,
+  notifySessionExpired,
+  refreshSession,
+} from './session';
+import { AUTH_STORAGE_KEYS } from '../constants/authKeys';
 
 let rawBaseUrl = '/api';
 
@@ -50,6 +56,7 @@ import type {
   CreateFieldPayload,
   FeedbackInput,
   EtsyConnectionInfo,
+  EtsyOrderSyncResult,
 } from '../types/api';
 
 export class ApiError extends Error {
@@ -67,8 +74,11 @@ interface ApiResponseEnvelope<T> {
   message?: string;
 }
 
-export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('token');
+function sendRequest(
+  endpoint: string,
+  options: RequestInit,
+  token: string | null,
+): Promise<Response> {
   const headers = new Headers(options.headers);
 
   if (token) {
@@ -79,13 +89,49 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  return fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+}
 
-  if (response.status === 401 && token && endpoint !== '/auth/login') {
-    window.dispatchEvent(new Event(AUTH_EVENTS.unauthorized));
+/** Yenileme ucu: 400/401 oturumun bittiğini gösterir; diğer hatalar geçicidir ve oturumu kapatmaz. */
+async function requestRefresh(token: string, refreshToken: string): Promise<User | null> {
+  const response = await sendRequest(
+    '/auth/refresh',
+    { method: 'POST', body: JSON.stringify({ token, refreshToken }) },
+    null,
+  );
+  if (response.status === 400 || response.status === 401) return null;
+  if (!response.ok) throw new ApiError('', response.status);
+  const envelope = (await response.json()) as ApiResponseEnvelope<User>;
+  return envelope.data ?? null;
+}
+
+/** Geçerli access token'ı döner, gerekiyorsa önce yeniler (canlı bağlantı da bunu kullanır). */
+export async function getValidToken(): Promise<string | null> {
+  const token = getStoredToken();
+  return token && isTokenExpiring(token) ? refreshSession(token, requestRefresh) : token;
+}
+
+/** Oturum gerektirmeyen uçlar: token gönderilmez, 401 yanıtı oturum sonu sayılmaz. */
+const ANONYMOUS_ENDPOINTS = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
+
+export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = ANONYMOUS_ENDPOINTS.has(endpoint) ? null : getStoredToken();
+  let response = await sendRequest(endpoint, options, token);
+
+  if (response.status === 401 && token) {
+    // 401 isteğin işlenmediği anlamına gelir; yenilenen token ile bir kez güvenle tekrarlanır.
+    const renewed = await refreshSession(token, requestRefresh);
+    if (renewed) response = await sendRequest(endpoint, options, renewed);
+  }
+
+  if (response.status === 401 && token) {
+    // Çıkış yapılmış veya başka hesaba geçilmişse eski isteğin yanıtı yeni oturumu kapatmaz.
+    if (getStoredToken()) notifySessionExpired();
     throw new ApiError('', response.status);
   }
 
@@ -145,10 +191,33 @@ export const api = {
     });
   },
 
-  refreshToken(token: string, refreshToken: string): Promise<User> {
-    return apiCall<User>('/auth/refresh', {
+  /** Sunucudaki oturumu kapatır. Yanıtı beklenmez; yerel oturum her durumda kapanır. */
+  async logout(): Promise<void> {
+    const token = getStoredToken();
+    if (!token) return;
+    const refreshToken = localStorage.getItem(AUTH_STORAGE_KEYS.refreshToken);
+    await sendRequest(
+      '/auth/logout',
+      { method: 'POST', body: JSON.stringify({ refreshToken }), keepalive: true },
+      token,
+    );
+  },
+
+  forgotPassword(email: string): Promise<{ message: string }> {
+    return apiCall<{ message: string }>('/auth/forgot-password', {
       method: 'POST',
-      body: JSON.stringify({ token, refreshToken }),
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  resetPassword(
+    token: string,
+    newPassword: string,
+    confirmNewPassword: string,
+  ): Promise<{ message: string }> {
+    return apiCall<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, newPassword, confirmNewPassword }),
     });
   },
 
@@ -338,8 +407,8 @@ export const api = {
     oldPassword: string,
     newPassword: string,
     confirmNewPassword: string,
-  ): Promise<{ message: string }> {
-    return apiCall<{ message: string }>('/auth/change-password', {
+  ): Promise<User> {
+    return apiCall<User>('/auth/change-password', {
       method: 'POST',
       body: JSON.stringify({ oldPassword, newPassword, confirmNewPassword }),
     });
@@ -487,8 +556,8 @@ export const api = {
     });
   },
 
-  syncEtsyOrders(): Promise<{ message: string }> {
-    return apiCall<{ message: string }>('/etsysync/sync-orders', {
+  syncEtsyOrders(): Promise<EtsyOrderSyncResult> {
+    return apiCall<EtsyOrderSyncResult>('/etsysync/sync-orders', {
       method: 'POST',
     });
   },

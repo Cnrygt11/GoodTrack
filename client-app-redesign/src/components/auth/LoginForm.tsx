@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { ROUTES } from '../../constants/routes';
 import { TranslationKey } from '../../services/translations';
 
 interface LoginFormProps {
@@ -80,6 +81,10 @@ export default function LoginForm({
           <span className="auth-field-error">{formErrors.loginPassword}</span>
         )}
       </div>
+
+      <Link to={ROUTES.forgotPassword} className="auth-forgot-link">
+        {t('forgotPasswordLink')}
+      </Link>
 
       <button type="submit" className="auth-submit seller" disabled={submitting}>
         {submitting ? <Loader2 className="animate-spin" size={18} /> : t('login')}
