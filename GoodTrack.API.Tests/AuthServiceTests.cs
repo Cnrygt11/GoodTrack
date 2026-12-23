@@ -291,6 +291,9 @@ public class AuthServiceTests
             RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(1)
         };
         _userRepositoryMock.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _configurationMock.Setup(c => c["Jwt:Key"]).Returns("test_jwt_key_with_at_least_32_characters");
+        _configurationMock.Setup(c => c["Jwt:Issuer"]).Returns("issuer");
+        _configurationMock.Setup(c => c["Jwt:Audience"]).Returns("audience");
         return user;
     }
 
@@ -311,9 +314,6 @@ public class AuthServiceTests
     {
         var user = SetupUser("current");
         var oldRefreshHash = user.RefreshToken;
-        _configurationMock.Setup(c => c["Jwt:Key"]).Returns("test_jwt_key_with_at_least_32_characters");
-        _configurationMock.Setup(c => c["Jwt:Issuer"]).Returns("issuer");
-        _configurationMock.Setup(c => c["Jwt:Audience"]).Returns("audience");
         _passwordHasherMock.Setup(h => h.VerifyHashedPassword(user, "hash", "OldPass123!")).Returns(PasswordVerificationResult.Success);
         _passwordHasherMock.Setup(h => h.HashPassword(user, "NewPass123!")).Returns("new-hash");
 
@@ -330,9 +330,6 @@ public class AuthServiceTests
     {
         var user = SetupUser("unused");
         user.RefreshToken = string.Empty;
-        _configurationMock.Setup(c => c["Jwt:Key"]).Returns("test_jwt_key_with_at_least_32_characters");
-        _configurationMock.Setup(c => c["Jwt:Issuer"]).Returns("issuer");
-        _configurationMock.Setup(c => c["Jwt:Audience"]).Returns("audience");
         _userRepositoryMock.Setup(r => r.GetByUsernameAsync("ayse", It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _passwordHasherMock.Setup(h => h.VerifyHashedPassword(user, It.IsAny<string>(), "password")).Returns(PasswordVerificationResult.Success);
         return user;
@@ -358,15 +355,82 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task Refresh_UsedTokenAgain_IsRejected()
+    public async Task Refresh_AfterTheNewTokenIsUsed_OldTokenIsRejected()
+    {
+        SetupSignIn();
+        var first = await SignInAsync();
+        var second = await RefreshAsync(first);
+        await RefreshAsync(second);
+
+        var act = () => RefreshAsync(first);
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Refresh_PageClosedBeforeTheAnswerArrived_SessionContinues()
     {
         SetupSignIn();
         var session = await SignInAsync();
-        await RefreshAsync(session);
+        await RefreshAsync(session); // yanıt tarayıcıya ulaşmadı
+
+        var renewed = await RefreshAsync(session);
+
+        await ((Func<Task>)(() => RefreshAsync(renewed))).Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task Refresh_SentTwiceAtOnce_BothAnswersCarryTheSameToken()
+    {
+        SetupSignIn();
+        var session = await SignInAsync();
+
+        var first = await RefreshAsync(session);
+        var second = await RefreshAsync(session);
+
+        // Hangi yanıt sayfaya ulaşırsa ulaşsın oturum sürer.
+        second.RefreshToken.Should().Be(first.RefreshToken).And.NotBe(session.RefreshToken);
+    }
+
+    [Fact]
+    public async Task Refresh_AnswerLostManyTimes_DoesNotSignOutOtherDevices()
+    {
+        SetupSignIn();
+        var computer = await SignInAsync();
+        var phone = await SignInAsync();
+
+        for (var i = 0; i < 20; i++) await RefreshAsync(phone);
+
+        await ((Func<Task>)(() => RefreshAsync(computer))).Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task Refresh_AnotherRequestSavedTheUserMeanwhile_IsRetried()
+    {
+        SetupSignIn();
+        var session = await SignInAsync();
+        _userRepositoryMock.SetupSequence(r => r.SaveAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException())
+            .Returns(Task.CompletedTask);
 
         var act = () => RefreshAsync(session);
 
-        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+        await act.Should().NotThrowAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Logout_AfterRenewal_NeitherTokenWorks(bool withNewToken)
+    {
+        SetupSignIn();
+        var session = await SignInAsync();
+        var renewed = await RefreshAsync(session);
+
+        await _authService.LogoutAsync("u1", (withNewToken ? renewed : session).RefreshToken);
+
+        await ((Func<Task>)(() => RefreshAsync(session))).Should().ThrowAsync<UnauthorizedAccessException>();
+        await ((Func<Task>)(() => RefreshAsync(renewed))).Should().ThrowAsync<UnauthorizedAccessException>();
     }
 
     [Fact]
