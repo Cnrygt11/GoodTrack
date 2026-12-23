@@ -20,7 +20,7 @@ export default function AddFieldModal({
   const { t } = useSettings();
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
+    <Modal isOpen={isOpen} onClose={onClose} isForm>
       <div className="modal-header">
         <h3>{t('newFeatureTitle')}</h3>
         <button type="button" onClick={onClose} className="modal-close-btn" title={t('closeBtn')}>

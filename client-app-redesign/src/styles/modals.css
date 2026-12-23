@@ -425,12 +425,6 @@
   font-size: 13px;
 }
 
-.confirm-modal-btn--primary {
-  color: #fff;
-  border: none;
-  box-shadow: none;
-}
-
 /* ===== LIGHTBOX ===== */
 .lightbox-backdrop {
   position: fixed;

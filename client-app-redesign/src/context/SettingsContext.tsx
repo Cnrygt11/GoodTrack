@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useLocalizedValidation } from '../hooks/useLocalizedValidation';
 import { translations, Language, TranslationKey } from '../services/translations';
 
@@ -17,7 +17,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     return (localStorage.getItem('theme') as 'dark' | 'light') || 'light';
   });
 
-  const [language, setLanguageState] = useState<Language>(() => {
+  const [language, setLanguage] = useState<Language>(() => {
     return (localStorage.getItem('language') as Language) || 'tr';
   });
 
@@ -38,24 +38,22 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   useLocalizedValidation(language);
 
-  const toggleTheme = () => {
-    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
-  const setLanguage = (lang: Language) => {
-    setLanguageState(lang);
-  };
-
-  const t = (key: TranslationKey): string => {
-    const section = translations[language];
-    return section[key] || translations['tr'][key] || String(key);
-  };
-
-  return (
-    <SettingsContext.Provider value={{ theme, language, toggleTheme, setLanguage, t }}>
-      {children}
-    </SettingsContext.Provider>
+  const t = useCallback(
+    (key: TranslationKey): string => translations[language][key] || translations.tr[key] || key,
+    [language],
   );
+
+  // Değer yalnız tema veya dil değişince yenilenir; aksi halde her çizimde tüm sayfalar yeniden çizilir.
+  const value = useMemo(
+    () => ({ theme, language, toggleTheme, setLanguage, t }),
+    [theme, language, toggleTheme, t],
+  );
+
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 
 export function useSettings() {

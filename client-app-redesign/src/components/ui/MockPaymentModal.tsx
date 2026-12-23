@@ -1,26 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { extractErrorMessage } from '../../utils/errorUtils';
 import { useSettings } from '../../context/SettingsContext';
 import { CreditCard, Calendar, Lock, User, Loader2, AlertCircle, ShieldCheck, Sparkles, X } from 'lucide-react';
 import Modal from './Modal';
 
 interface MockPaymentModalProps {
-  isOpen: boolean;
   onClose: () => void;
   planName: string;
   planPrice: number;
   /** false: tek seferlik kredi paketi; aylık ücret ve plan metni gösterilmez. */
   isSubscription: boolean;
-  onSuccess: () => Promise<void>;
+  /** Satın almayı sunucuda yapar; başarılı olduysa true döner. */
+  onConfirm: () => Promise<boolean>;
 }
 
+/** Beta ödeme ekranı: gerçek para çekilmez. Kapanınca kaldırılır, kart bilgisi tutulmaz. */
 export default function MockPaymentModal({
-  isOpen,
   onClose,
   planName,
   planPrice,
   isSubscription,
-  onSuccess
+  onConfirm,
 }: MockPaymentModalProps) {
   const { t } = useSettings();
   
@@ -46,8 +45,6 @@ export default function MockPaymentModal({
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
-
-  if (!isOpen) return null;
 
   // Format Card Number (adds spaces every 4 digits)
   const handleCardNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -151,25 +148,12 @@ export default function MockPaymentModal({
           setProcessStep(3);
           
           timerRef.current = setTimeout(async () => {
-            try {
-              // Call API
-              await onSuccess();
+            if (await onConfirm()) {
               setPaymentFinished(true);
-              
-              timerRef.current = setTimeout(() => {
-                onClose();
-                // Reset state
-                setIsProcessing(false);
-                setPaymentFinished(false);
-                setCardHolder('');
-                setCardNumber('');
-                setExpiry('');
-                setCvc('');
-              }, 1500);
-
-            } catch (err: unknown) {
+              timerRef.current = setTimeout(onClose, 1500);
+            } else {
               setIsProcessing(false);
-              setError(extractErrorMessage(err));
+              setError(t('purchaseFailed'));
             }
           }, 1000);
         }, 1200);
@@ -189,7 +173,7 @@ export default function MockPaymentModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={() => !isProcessing && onClose()}>
+    <Modal isOpen onClose={() => !isProcessing && onClose()} isForm>
       <div className="payment-simulation-modal">
         {/* Close Button */}
         {!isProcessing && (

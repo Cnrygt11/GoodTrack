@@ -1,31 +1,19 @@
-import { MessageSquarePlus, X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
-import useFeedback, { FeedbackCategory } from '../../hooks/useFeedback';
+import { CheckCircle2, Loader2, MessageSquarePlus, X } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
+import useDismiss from '../../hooks/useDismiss';
+import useFeedback, { FeedbackCategory, SUBJECT_LIMIT } from '../../hooks/useFeedback';
 
 export default function FeedbackModal() {
   const { t } = useSettings();
-  const {
-    isOpen,
-    category,
-    subject,
-    message,
-    loading,
-    success,
-    error,
-    setCategory,
-    setSubject,
-    setMessage,
-    openModal,
-    closeModal,
-    submitFeedback
-  } = useFeedback();
+  const feedback = useFeedback();
+  useDismiss(feedback.isOpen, feedback.close);
 
-  if (!isOpen) {
+  if (!feedback.isOpen) {
     return (
       <button
         type="button"
         className="feedback-fab"
-        onClick={openModal}
+        onClick={feedback.open}
         title={t('feedbackBtnTooltip')}
         aria-label={t('feedbackBtnTooltip')}
       >
@@ -36,45 +24,43 @@ export default function FeedbackModal() {
   }
 
   return (
-    <div className="feedback-backdrop" onClick={closeModal}>
-      <div className="feedback-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="feedback-backdrop" onClick={feedback.close}>
+      <div
+        className="feedback-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="feedback-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="feedback-modal-header">
-          <h3>{t('feedbackTitle')}</h3>
-          <button 
-            type="button" 
-            className="feedback-close" 
-            onClick={closeModal} 
-            disabled={loading}
+          <h3 id="feedback-title">{t('feedbackTitle')}</h3>
+          <button
+            type="button"
+            className="feedback-close"
+            onClick={feedback.close}
             aria-label={t('feedbackCloseBtn')}
           >
             <X size={18} />
           </button>
         </div>
 
-        {success ? (
-          <div className="feedback-success-state">
+        {feedback.isSent ? (
+          <div className="feedback-success-state" role="status">
             <CheckCircle2 size={48} className="feedback-success-icon" />
             <p>{t('feedbackSuccess')}</p>
-            <button type="button" className="btn-primary" onClick={closeModal}>
+            <button type="button" className="btn-primary" onClick={feedback.close}>
               {t('feedbackCloseBtn')}
             </button>
           </div>
         ) : (
-          <form onSubmit={submitFeedback} className="feedback-form">
-            {error && (
-              <div className="feedback-error-alert">
-                <AlertCircle size={16} />
-                <span>{error}</span>
-              </div>
-            )}
-
+          <form onSubmit={feedback.submit} className="feedback-form">
             <div className="form-group">
               <label htmlFor="feedback-category">{t('feedbackType')}</label>
               <select
                 id="feedback-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as FeedbackCategory)}
-                disabled={loading}
+                value={feedback.category}
+                onChange={(e) => feedback.setCategory(e.target.value as FeedbackCategory)}
+                disabled={feedback.isSending}
                 className="form-control"
               >
                 <option value="bug">{t('feedbackTypeBug')}</option>
@@ -88,13 +74,13 @@ export default function FeedbackModal() {
               <input
                 id="feedback-subject"
                 type="text"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
+                value={feedback.subject}
+                onChange={(e) => feedback.setSubject(e.target.value)}
                 placeholder={t('feedbackPlaceholderSubject')}
-                disabled={loading}
+                disabled={feedback.isSending}
                 className="form-control"
                 required
-                maxLength={100}
+                maxLength={SUBJECT_LIMIT}
               />
             </div>
 
@@ -102,10 +88,10 @@ export default function FeedbackModal() {
               <label htmlFor="feedback-message">{t('feedbackMessage')}</label>
               <textarea
                 id="feedback-message"
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
+                value={feedback.message}
+                onChange={(e) => feedback.setMessage(e.target.value)}
                 placeholder={t('feedbackPlaceholderMessage')}
-                disabled={loading}
+                disabled={feedback.isSending}
                 className="form-control"
                 rows={4}
                 required
@@ -114,27 +100,18 @@ export default function FeedbackModal() {
             </div>
 
             <div className="feedback-modal-footer">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={closeModal}
-                disabled={loading}
-              >
+              <button type="button" className="btn-secondary" onClick={feedback.close}>
                 {t('feedbackCloseBtn')}
               </button>
               <button
                 type="submit"
                 className="btn-primary btn-submit"
-                disabled={loading || !subject.trim() || !message.trim()}
+                disabled={
+                  feedback.isSending || !feedback.subject.trim() || !feedback.message.trim()
+                }
               >
-                {loading ? (
-                  <>
-                    <Loader2 size={16} className="spinner" />
-                    <span>{t('feedbackSending')}</span>
-                  </>
-                ) : (
-                  <span>{t('feedbackSendBtn')}</span>
-                )}
+                {feedback.isSending && <Loader2 size={16} className="animate-spin" />}
+                {t(feedback.isSending ? 'feedbackSending' : 'feedbackSendBtn')}
               </button>
             </div>
           </form>

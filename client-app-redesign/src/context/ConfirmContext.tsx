@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
+import useDismiss from '../hooks/useDismiss';
 import { useSettings } from './SettingsContext';
 
 interface ConfirmOptions {
@@ -6,75 +7,65 @@ interface ConfirmOptions {
   message: string;
   confirmText?: string;
   cancelText?: string;
+  /** Geri alınamayan işlem kırmızı düğmeyle sorulur; belirtilmezse öyle sayılır. */
   isDestructive?: boolean;
 }
 
-interface ConfirmContextType {
-  confirm: (options: ConfirmOptions) => Promise<boolean>;
-}
+type Confirm = (options: ConfirmOptions) => Promise<boolean>;
 
-const ConfirmContext = createContext<ConfirmContextType | null>(null);
+const ConfirmContext = createContext<Confirm | null>(null);
 
-export function ConfirmProvider({ children }: { children: React.ReactNode }) {
+export function ConfirmProvider({ children }: { children: ReactNode }) {
   const { t } = useSettings();
-  const [isOpen, setIsOpen] = useState(false);
-  const [options, setOptions] = useState<ConfirmOptions>({
-    title: '',
-    message: '',
-    isDestructive: true,
-  });
-  const resolveRef = useRef<((value: boolean) => void) | null>(null);
+  const [options, setOptions] = useState<ConfirmOptions | null>(null);
+  const resolveAnswer = useRef<((accepted: boolean) => void) | null>(null);
 
-  const confirm = useCallback((opts: ConfirmOptions) => {
-    setOptions({
-      isDestructive: true, // Default to true if not specified
-      ...opts,
-    });
-    setIsOpen(true);
-    return new Promise<boolean>((resolve) => {
-      resolveRef.current = resolve;
+  const confirm = useCallback<Confirm>((next) => {
+    setOptions(next);
+    return new Promise((resolve) => {
+      resolveAnswer.current = resolve;
     });
   }, []);
 
-  const handleConfirm = () => {
-    setIsOpen(false);
-    if (resolveRef.current) {
-      resolveRef.current(true);
-      resolveRef.current = null;
-    }
+  const answer = (accepted: boolean) => {
+    setOptions(null);
+    resolveAnswer.current?.(accepted);
+    resolveAnswer.current = null;
   };
 
-  const handleCancel = () => {
-    setIsOpen(false);
-    if (resolveRef.current) {
-      resolveRef.current(false);
-      resolveRef.current = null;
-    }
-  };
+  useDismiss(options !== null, () => answer(false));
 
   return (
-    <ConfirmContext.Provider value={{ confirm }}>
+    <ConfirmContext.Provider value={confirm}>
       {children}
-      {isOpen && (
+      {options && (
         <div className="modal-overlay modal-overlay--top">
-          <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 className="confirm-modal-title">{options.title}</h3>
-            <p className="confirm-modal-message">{options.message}</p>
+          <div
+            className="modal confirm-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            aria-describedby="confirm-message"
+          >
+            <h3 id="confirm-title" className="confirm-modal-title">
+              {options.title}
+            </h3>
+            <p id="confirm-message" className="confirm-modal-message">
+              {options.message}
+            </p>
             <div className="modal-actions">
               <button
                 type="button"
                 className="btn-secondary confirm-modal-btn"
-                onClick={handleCancel}
+                onClick={() => answer(false)}
+                autoFocus
               >
                 {options.cancelText || t('cancelDefaultBtn')}
               </button>
               <button
                 type="button"
-                className="btn-primary confirm-modal-btn confirm-modal-btn--primary"
-                onClick={handleConfirm}
-                style={{
-                  background: options.isDestructive ? 'var(--danger)' : 'var(--accent-seller)',
-                }}
+                className={`confirm-modal-btn ${options.isDestructive === false ? 'btn-primary' : 'btn-danger'}`}
+                onClick={() => answer(true)}
               >
                 {options.confirmText || t('confirmDefaultBtn')}
               </button>
@@ -87,7 +78,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useConfirm() {
-  const context = useContext(ConfirmContext);
-  if (!context) throw new Error('useConfirm must be used within ConfirmProvider');
-  return context.confirm;
+  const confirm = useContext(ConfirmContext);
+  if (!confirm) throw new Error('useConfirm must be used within ConfirmProvider');
+  return confirm;
 }

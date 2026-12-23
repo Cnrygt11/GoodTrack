@@ -2,55 +2,40 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { api, CatalogProduct, ExtraFieldDef } from '../services/apiClient';
+import { ROLES } from '../utils/constants';
+import { toDataState } from '../utils/dataState';
 
-/**
- * React Query anahtarları — katalog ve özel alan verisini invalidate etmek için paylaşılır.
- * (Bu domain'lerde optimistic merge yoktu; düz sunucu-durumu, RQ'ya birebir taşınır.)
- */
 export const catalogKeys = {
   catalog: ['catalog'] as const,
   extraFields: ['extraFields'] as const,
 };
 
-export function useCatalogProducts(): {
-  catalogProducts: CatalogProduct[];
-  loadCatalog: () => Promise<void>;
-  isLoading: boolean;
-} {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
+const NO_PRODUCTS: CatalogProduct[] = [];
+const NO_FIELDS: ExtraFieldDef[] = [];
 
+/** Satıcının kataloğu; `enabled: false` ile yalnız gerektiğinde istenir. */
+export function useCatalogProducts({ enabled = true }: { enabled?: boolean } = {}) {
+  const { user } = useAuth();
   const query = useQuery({
     queryKey: catalogKeys.catalog,
     queryFn: () => api.getCatalog(),
-    enabled: user?.role === 'seller',
+    enabled: enabled && user?.role === ROLES.SELLER,
   });
-
-  const loadCatalog = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: catalogKeys.catalog }),
-    [queryClient]
-  );
-
-  return { catalogProducts: query.data ?? [], loadCatalog, isLoading: query.isLoading };
+  return { catalogProducts: query.data ?? NO_PRODUCTS, state: toDataState(query) };
 }
 
-export function useExtraFieldDefs(): {
-  extraFieldDefs: ExtraFieldDef[];
-  loadExtraFields: () => Promise<void>;
-} {
+/** Satıcının kendi tanımladığı sipariş alanları. */
+export function useExtraFieldDefs() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-
   const query = useQuery({
     queryKey: catalogKeys.extraFields,
     queryFn: () => api.getFields(),
-    enabled: user?.role === 'seller',
+    enabled: user?.role === ROLES.SELLER,
   });
-
   const loadExtraFields = useCallback(
     () => queryClient.invalidateQueries({ queryKey: catalogKeys.extraFields }),
-    [queryClient]
+    [queryClient],
   );
-
-  return { extraFieldDefs: query.data ?? [], loadExtraFields };
+  return { extraFieldDefs: query.data ?? NO_FIELDS, loadExtraFields };
 }

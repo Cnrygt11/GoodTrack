@@ -26,7 +26,7 @@ export default function BrokenReportModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
+    <Modal isOpen={isOpen} onClose={onClose} isForm>
       <div className="modal-header">
         <h3 className="modal-header-danger">
           <AlertTriangle size={20} />

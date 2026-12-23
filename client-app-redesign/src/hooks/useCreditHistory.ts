@@ -1,23 +1,21 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../services/apiClient';
+import { toDataState } from '../utils/dataState';
 import { creditsKeys } from './useCredits';
 
-/** Kullanım geçmişinin bir sayfası. Başka cihazdaki işlemler de görünsün diye her açılışta tazelenir. */
-export function useCreditUsageHistory(page: number) {
-  return useQuery({
-    queryKey: [...creditsKeys.history, 'usage', page],
-    queryFn: () => api.getCreditUsageHistory(page),
+/** Geçmişin bir sayfası. Başka cihazdaki işlemler de görünsün diye her açılışta tazelenir. */
+function useHistoryPage<T>(kind: string, page: number, load: (page: number) => Promise<T>) {
+  const query = useQuery({
+    queryKey: [...creditsKeys.history, kind, page],
+    queryFn: () => load(page),
     placeholderData: keepPreviousData,
     refetchOnMount: 'always',
   });
+  return { data: query.data, state: toDataState(query) };
 }
 
-/** Ödeme geçmişinin bir sayfası. */
-export function useCreditPaymentHistory(page: number) {
-  return useQuery({
-    queryKey: [...creditsKeys.history, 'payments', page],
-    queryFn: () => api.getCreditPaymentHistory(page),
-    placeholderData: keepPreviousData,
-    refetchOnMount: 'always',
-  });
-}
+export const useCreditUsageHistory = (page: number) =>
+  useHistoryPage('usage', page, api.getCreditUsageHistory);
+
+export const useCreditPaymentHistory = (page: number) =>
+  useHistoryPage('payments', page, api.getCreditPaymentHistory);

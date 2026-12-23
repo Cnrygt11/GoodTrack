@@ -263,7 +263,7 @@ export interface CreateProductPayload {
 
 export interface CreateCatalogProductPayload {
   productCode: string;
-  image: string;
+  image: string | null;
   thumbnailImage?: string | null;
   mfrId: string;
   mfrName: string;

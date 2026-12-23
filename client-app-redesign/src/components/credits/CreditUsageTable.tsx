@@ -4,8 +4,8 @@ import { useSettings } from '../../context/SettingsContext';
 import { TranslationKey } from '../../services/translations';
 import { CreditTransactionType, CreditUsage } from '../../types/api';
 import { formatOrderDate, formatOrderTime } from '../../utils/dateFormat';
+import DataStatus from '../common/DataStatus';
 import Pagination from '../ui/Pagination';
-import HistoryState from './HistoryState';
 import styles from './CreditHistory.module.css';
 
 const TYPE_LABELS: Record<CreditTransactionType, TranslationKey> = {
@@ -26,13 +26,17 @@ function amountClass(amount: number) {
 }
 
 export default function CreditUsageTable() {
-  const { language, t } = useSettings();
+  const { t } = useSettings();
   const [page, setPage] = useState(1);
-  const { data, error, isPending, refetch } = useCreditUsageHistory(page);
-  const locale = language === 'tr' ? 'tr-TR' : 'en-US';
+  const { data, state } = useCreditUsageHistory(page);
+  const locale = t('dateLocale');
 
   if (!data?.items.length) {
-    return <HistoryState isPending={isPending} error={error} onRetry={refetch} />;
+    return (
+      <DataStatus state={state}>
+        <p className={styles.empty}>{t('historyEmpty')}</p>
+      </DataStatus>
+    );
   }
 
   const detail = (row: CreditUsage) => {

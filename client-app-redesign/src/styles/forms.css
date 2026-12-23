@@ -244,6 +244,18 @@ h2 span.mfr-accent {
   background: var(--danger-glow);
 }
 
+/* Dar ekranda ad, tür ve silme düğmesi ilk satırda; giriş alanı altta tam genişlikte. */
+@media (max-width: 600px) {
+  .extra-field-row {
+    flex-wrap: wrap;
+  }
+
+  .extra-field-row .field-input {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 /* Add feature button */
 .add-field-btn {
   display: flex;

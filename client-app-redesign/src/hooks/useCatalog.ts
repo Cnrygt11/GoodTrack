@@ -1,278 +1,124 @@
-import { useState, useRef, useCallback } from 'react';
-import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
-import { useConnectionsQuery } from './useConnectionsData';
-import { useToast } from '../context/ToastContext';
-import { useSettings } from '../context/SettingsContext';
+import { FormEvent, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../context/ConfirmContext';
-import { api, CatalogProduct, ExtraFieldValue } from '../services/apiClient';
-import { compressImage, makeThumbnail } from '../utils/imageHelper';
-import { extractErrorMessage } from '../utils/errorUtils';
+import { useSettings } from '../context/SettingsContext';
+import { useToast } from '../context/ToastContext';
+import { api, CatalogProduct } from '../services/apiClient';
+import { combineDataStates } from '../utils/dataState';
+import { toExtraFields } from '../utils/extraFields';
+import { catalogKeys, useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
+import { useConnectionsQuery } from './useConnectionsData';
+import useRequest from './useRequest';
 
+const CREATE_KEY = 'create';
+const IMPORT_KEY = 'import';
+
+interface CatalogFormValues {
+  productCode: string;
+  mfrId: string;
+  extras: Record<string, string>;
+}
+
+const EMPTY_FORM: CatalogFormValues = { productCode: '', mfrId: '', extras: {} };
+
+/** Ürün kataloğu: ürün ekleme ve silme, üretici atama, Etsy ürünlerini çekme. */
 export default function useCatalog() {
-  const { connections } = useConnectionsQuery();
-  const { catalogProducts, loadCatalog } = useCatalogProducts();
+  const queryClient = useQueryClient();
+  const { connections, state: connectionsState } = useConnectionsQuery();
+  const { catalogProducts, state: catalogState } = useCatalogProducts();
   const { extraFieldDefs } = useExtraFieldDefs();
   const { showToast } = useToast();
-  const { language, t } = useSettings();
+  const { t } = useSettings();
   const confirm = useConfirm();
+  const { request, busyKeys } = useRequest();
+  const [values, setValues] = useState(EMPTY_FORM);
 
-  // Editing state
-  const [editingProduct, setEditingProduct] = useState<CatalogProduct | null>(null);
+  /** İşlemi yapar ve kataloğu tazeler; ürün, liste yenilenene kadar beklemede kalır. */
+  const change = (key: string, job: () => Promise<unknown>) =>
+    request(key, async () => {
+      await job();
+      await queryClient.invalidateQueries({ queryKey: catalogKeys.catalog });
+    });
 
-  // Catalog Form inputs
-  const [productCode, setProductCode] = useState('');
-  const [mfrId, setMfrId] = useState('');
-  const [catalogImage, setCatalogImage] = useState<string | null>(null); // base64 string
-  const [catalogThumbnail, setCatalogThumbnail] = useState<string | null>(null);
-  const [imageFileName, setImageFileName] = useState('');
-  const [extraValues, setExtraValues] = useState<Record<string, string>>({});
-  const [actionLoading, setActionLoading] = useState(false);
-  const isActionLoading = useRef(false);
+  const nameOf = (mfrId: string) => connections.find((c) => c.id === mfrId)?.username;
 
-  const handleExtraValueChange = useCallback((fieldId: string, val: string) => {
-    setExtraValues((prev) => ({ ...prev, [fieldId]: val }));
-  }, []);
-
-  const handleImageChange = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-
-      setImageFileName(file.name);
-      try {
-        const [compressed, thumbnail] = await Promise.all([
-          compressImage(file),
-          makeThumbnail(file),
-        ]);
-        setCatalogImage(compressed);
-        setCatalogThumbnail(thumbnail);
-      } catch (err: unknown) {
-        console.error(err);
-        showToast(t('imageCompressionError'), true);
-      }
-    },
-    [showToast, t],
-  );
-
-  const handleClearForm = useCallback(() => {
-    setProductCode('');
-    setMfrId('');
-    setCatalogImage(null);
-    setCatalogThumbnail(null);
-    setImageFileName('');
-    setExtraValues({});
-    setEditingProduct(null);
-    // Clear the file input element
-    const fileInput = document.getElementById('cat-image') as HTMLInputElement | null;
-    if (fileInput) fileInput.value = '';
-  }, []);
-
-  const handleStartEdit = useCallback(
-    (product: CatalogProduct) => {
-      setEditingProduct(product);
-      setProductCode(product.productCode);
-      setMfrId(product.mfrId);
-      // Liste yanıtı tam görseli taşımaz; form önizlemesi thumbnail ile başlar, tam görsel
-      // arka planda detay ucundan çekilir. Fetch başarısız olursa null kalır ve kaydetme
-      // "görsel değişmedi" (null) gönderir — mevcut görsel sunucuda korunur.
-      const hasImage = Boolean(product.thumbnailImage ?? product.image);
-      setCatalogImage(product.image);
-      setCatalogThumbnail(product.thumbnailImage ?? null);
-      setImageFileName(hasImage ? t('currentImageLabel') : '');
-
-      if (hasImage && !product.image) {
-        api
-          .getCatalogById(product.id)
-          .then((full) => {
-            // Kullanıcı bu arada başka ürünü düzenlemeye geçtiyse veya yeni görsel seçtiyse dokunma.
-            setEditingProduct((current) => {
-              if (current?.id === product.id) {
-                setCatalogImage((img) => img ?? full.image);
-              }
-              return current;
-            });
-          })
-          .catch(() => {
-            // Tam görsel alınamadı: önizleme thumbnail'de kalır, kayıt görseli değiştirmez.
-          });
-      }
-
-      // Set dynamic extras values
-      const initialExtras: Record<string, string> = {};
-      extraFieldDefs.forEach((def) => {
-        initialExtras[def.id] = product.extras?.[def.id]?.value || '';
-      });
-      setExtraValues(initialExtras);
-
-      // Smooth scroll to form
-      const formCard = document.querySelector('.form-card');
-      if (formCard) {
-        formCard.scrollIntoView({ behavior: 'smooth' });
-      }
-    },
-    [extraFieldDefs, t],
-  );
-
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (isActionLoading.current) return;
-      const code = productCode.trim();
-      if (!code) {
-        showToast(t('productCodeRequired'), true);
-        return;
-      }
-
-      if (!mfrId) {
-        showToast(t('catalogSelectMfrRequired'), true);
-        return;
-      }
-
-      const selectedMfr = connections.find((c) => c.id === mfrId);
-      const mfrName = selectedMfr ? selectedMfr.username : t('mfr');
-
-      // Format extra fields
-      const formattedExtras: Record<string, ExtraFieldValue> = {};
-      extraFieldDefs.forEach((def) => {
-        formattedExtras[def.id] = {
-          name: def.name,
-          type: def.type,
-          value: extraValues[def.id] || '',
-        };
-      });
-
-      try {
-        isActionLoading.current = true;
-        setActionLoading(true);
-        // Düzenlemede image null ise sunucu "görsel değişmedi" sayar ve mevcut görseli korur.
-        const payload = {
-          productCode: code,
-          thumbnailImage: catalogThumbnail,
-          mfrId,
-          mfrName,
-          extras: formattedExtras,
-        };
-        if (editingProduct) {
-          await api.updateCatalogProduct(editingProduct.id, { ...payload, image: catalogImage });
-        } else {
-          await api.addCatalogProduct({ ...payload, image: catalogImage || '' });
-        }
-
-        showToast(t(editingProduct ? 'catalogUpdateSuccess' : 'catalogAddSuccess'));
-        await loadCatalog();
-        handleClearForm();
-      } catch (err: unknown) {
-        showToast(extractErrorMessage(err), true);
-      } finally {
-        isActionLoading.current = false;
-        setActionLoading(false);
-      }
-    },
-    [
-      productCode,
-      mfrId,
-      catalogImage,
-      catalogThumbnail,
-      extraValues,
-      extraFieldDefs,
-      editingProduct,
-      connections,
-      loadCatalog,
-      handleClearForm,
-      showToast,
-      t,
-    ],
-  );
-
-  const handleDelete = useCallback(
-    async (id: string) => {
-      const isEtsyProduct = Boolean(
-        catalogProducts.find((p) => p.id === id)?.extras?.etsy_listing_id,
-      );
-      const accepted = await confirm({
-        title: t('catalogDeleteTitle'),
-        message: isEtsyProduct
-          ? `${t('catalogDeleteMsgFull')} ${t('catalogDeleteEtsyNote')}`
-          : t('catalogDeleteMsgFull'),
-        confirmText: t('catalogDeleteConfirmBtn'),
-        isDestructive: true,
-      });
-      if (!accepted) return;
-      try {
-        await api.deleteCatalogProduct(id);
-        showToast(t('catalogDeleteSuccess'));
-        await loadCatalog();
-        // If we were editing this product, clear form
-        if (editingProduct?.id === id) {
-          handleClearForm();
-        }
-      } catch (err: unknown) {
-        showToast(extractErrorMessage(err), true);
-      }
-    },
-    [t, showToast, loadCatalog, catalogProducts, confirm, editingProduct, handleClearForm],
-  );
-
-  const [syncEtsyLoading, setSyncEtsyLoading] = useState(false);
-
-  const handleSyncEtsyListings = useCallback(async () => {
-    try {
-      setSyncEtsyLoading(true);
-      await api.syncEtsyListings();
-      showToast(t('etsyListingsImported'));
-      await loadCatalog();
-    } catch (err: unknown) {
-      showToast(extractErrorMessage(err), true);
-    } finally {
-      setSyncEtsyLoading(false);
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const productCode = values.productCode.trim();
+    const mfrName = nameOf(values.mfrId);
+    if (!productCode || !mfrName) {
+      showToast(t(productCode ? 'catalogSelectMfrRequired' : 'productCodeRequired'), true);
+      return;
     }
-  }, [loadCatalog, showToast, t]);
-
-  const handleAssignManufacturer = useCallback(
-    async (productId: string, selectedMfrId: string) => {
-      const product = catalogProducts.find((p) => p.id === productId);
-      if (!product) return;
-
-      const selectedMfr = connections.find((c) => c.id === selectedMfrId);
-      const mfrName = selectedMfr ? selectedMfr.username : '';
-
-      // Üretici atama görsele dokunmaz: image null = "görsel değişmedi" (sunucuda korunur).
-      await api.updateCatalogProduct(productId, {
-        productCode: product.productCode,
+    const isAdded = await change(CREATE_KEY, () =>
+      api.addCatalogProduct({
+        productCode,
+        mfrId: values.mfrId,
+        mfrName,
         image: null,
-        mfrId: selectedMfrId,
-        mfrName: mfrName,
-        extras: product.extras || {},
-      });
+        extras: toExtraFields(extraFieldDefs, values.extras),
+      }),
+    );
+    if (!isAdded) return;
+    setValues(EMPTY_FORM);
+    showToast(t('catalogAddSuccess'));
+  };
 
-      await loadCatalog();
-    },
-    [catalogProducts, connections, loadCatalog],
-  );
+  const importFromEtsy = async () => {
+    if (await change(IMPORT_KEY, () => api.syncEtsyListings()))
+      showToast(t('etsyListingsImported'));
+  };
+
+  const removeProduct = async (product: CatalogProduct) => {
+    const note = product.extras?.etsy_listing_id ? ` ${t('catalogDeleteEtsyNote')}` : '';
+    const accepted = await confirm({
+      title: t('catalogDeleteTitle'),
+      message: t('catalogDeleteMsgFull') + note,
+      confirmText: t('catalogDeleteConfirmBtn'),
+      isDestructive: true,
+    });
+    if (!accepted) return;
+    if (await change(product.id, () => api.deleteCatalogProduct(product.id))) {
+      showToast(t('catalogDeleteSuccess'));
+    }
+  };
+
+  /** Atamanın kaydedilip kaydedilmediğini döner. */
+  const assignManufacturer = (product: CatalogProduct, mfrId: string) => {
+    const { productCode, text, length, extras } = product;
+    return change(product.id, () =>
+      // Kayıt bütün olarak yazılır: gönderilmeyen alan silinir. Yalnız görselde null "değişmedi" demektir.
+      api.updateCatalogProduct(product.id, {
+        productCode,
+        text,
+        length,
+        extras,
+        image: null,
+        mfrId,
+        mfrName: nameOf(mfrId) ?? '',
+      }),
+    );
+  };
 
   return {
+    state: combineDataStates(connectionsState, catalogState),
     connections,
     catalogProducts,
-    extraFieldDefs,
-    language,
-    t,
-    editingProduct,
-    productCode,
-    setProductCode,
-    mfrId,
-    setMfrId,
-    catalogImage,
-    imageFileName,
-    extraValues,
-    handleExtraValueChange,
-    actionLoading,
-    handleImageChange,
-    handleClearForm,
-    handleStartEdit,
-    handleSubmit,
-    handleDelete,
-    syncEtsyLoading,
-    handleSyncEtsyListings,
-    handleAssignManufacturer,
+    busyKeys,
+    isImporting: busyKeys.has(IMPORT_KEY),
+    importFromEtsy,
+    removeProduct,
+    assignManufacturer,
+    form: {
+      values,
+      update: (patch: Partial<CatalogFormValues>) => setValues((prev) => ({ ...prev, ...patch })),
+      setExtra: (fieldId: string, value: string) =>
+        setValues((prev) => ({ ...prev, extras: { ...prev.extras, [fieldId]: value } })),
+      clear: () => setValues(EMPTY_FORM),
+      isSaving: busyKeys.has(CREATE_KEY),
+      handleSubmit,
+    },
   };
 }
+
+export type CatalogFormState = ReturnType<typeof useCatalog>['form'];

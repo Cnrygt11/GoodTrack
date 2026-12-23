@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { creditsKeys } from '../hooks/useCredits';
-import { waitingOrdersKey } from '../hooks/useCreditAlert';
 import { orderDetailKey } from '../hooks/useOrderDetail';
 import { productKeys, removeProduct, upsertProduct } from '../hooks/useProductsData';
+import { waitingOrdersKey } from '../hooks/useSellerAlert';
 import { api, ApiError } from '../services/apiClient';
 
 const FIRST_DELAY_MS = 300;

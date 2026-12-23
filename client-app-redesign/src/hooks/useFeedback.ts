@@ -1,122 +1,85 @@
-import { useState, useCallback, useRef } from 'react';
-import { api } from '../services/apiClient';
-import { useToast } from '../context/ToastContext';
+import { FormEvent, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
-import { extractErrorMessage } from '../utils/errorUtils';
+import { useToast } from '../context/ToastContext';
+import { api } from '../services/apiClient';
+import useRequest from './useRequest';
 
 export type FeedbackCategory = 'bug' | 'suggestion' | 'other';
 
+/** Kategori ayrı bir alan olarak saklanmaz; yönetici ekranı onu başlıktaki bu etiketten okur. */
+const TITLE_TAGS: Record<FeedbackCategory, string> = {
+  bug: '[BUG]',
+  suggestion: '[SUGGESTION]',
+  other: '[OTHER]',
+};
+
+const SEND_KEY = 'send';
+const TITLE_LIMIT = 100;
+const BROWSER_INFO_LIMIT = 500;
+
+/** Etiketle birlikte sunucunun başlık sınırını aşmayan en uzun konu. */
+export const SUBJECT_LIMIT =
+  TITLE_LIMIT - Math.max(...Object.values(TITLE_TAGS).map((tag) => tag.length)) - 1;
+
+const describeBrowser = () =>
+  [
+    `Page: ${window.location.pathname}`,
+    `Screen: ${window.screen.width}x${window.screen.height}`,
+    `Viewport: ${window.innerWidth}x${window.innerHeight}`,
+    `Language: ${navigator.language}`,
+    `UserAgent: ${navigator.userAgent}`,
+  ]
+    .join('\n')
+    .slice(0, BROWSER_INFO_LIMIT);
+
+/** Geri bildirim penceresi. Pencere kapanınca yazılanlar korunur, yalnız gönderilince silinir. */
 export default function useFeedback() {
   const { showToast } = useToast();
   const { t } = useSettings();
-
+  const { request, busyKeys } = useRequest();
   const [isOpen, setIsOpen] = useState(false);
+  const [isSent, setIsSent] = useState(false);
   const [category, setCategory] = useState<FeedbackCategory>('bug');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
 
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const open = () => {
+    setIsSent(false);
+    setIsOpen(true);
+  };
 
-  const isSubmittingRef = useRef(false);
-
-  const resetForm = useCallback(() => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!subject.trim() || !message.trim()) {
+      showToast(t('fillAllFieldsError'), true);
+      return;
+    }
+    const wasSent = await request(SEND_KEY, () =>
+      api.submitFeedback({
+        title: `${TITLE_TAGS[category]} ${subject.trim()}`,
+        message: message.trim(),
+        browserInfo: describeBrowser(),
+      }),
+    );
+    if (!wasSent) return;
+    setIsSent(true);
     setCategory('bug');
     setSubject('');
     setMessage('');
-    setSuccess(false);
-    setError(null);
-    setLoading(false);
-    isSubmittingRef.current = false;
-  }, []);
-
-  const openModal = useCallback(() => {
-    resetForm();
-    setIsOpen(true);
-  }, [resetForm]);
-
-  const closeModal = useCallback(() => {
-    setIsOpen(false);
-  }, []);
-
-  const getBrowserInfo = (): string => {
-    if (typeof window === 'undefined') return '';
-    return [
-      `URL: ${window.location.href}`,
-      `UserAgent: ${navigator.userAgent}`,
-      `Screen: ${window.screen.width}x${window.screen.height}`,
-      `Viewport: ${window.innerWidth}x${window.innerHeight}`,
-      `Language: ${navigator.language}`,
-      `Time: ${new Date().toISOString()}`,
-    ].join('\n');
   };
-
-  const submitFeedback = useCallback(
-    async (e?: React.FormEvent) => {
-      if (e) {
-        e.preventDefault();
-      }
-
-      if (isSubmittingRef.current || loading) {
-        return;
-      }
-
-      if (!subject.trim() || !message.trim()) {
-        setError(t('fillAllFieldsError'));
-        return;
-      }
-
-      try {
-        isSubmittingRef.current = true;
-        setLoading(true);
-        setError(null);
-
-        // Prepend category prefix in Turkish / English depending on the category state
-        let categoryPrefix = '[BUG]';
-        if (category === 'suggestion') {
-          categoryPrefix = '[SUGGESTION]';
-        } else if (category === 'other') {
-          categoryPrefix = '[OTHER]';
-        }
-
-        const formattedTitle = `${categoryPrefix} ${subject.trim()}`;
-        const browserInfo = getBrowserInfo();
-
-        await api.submitFeedback({
-          title: formattedTitle,
-          message: message.trim(),
-          browserInfo,
-        });
-
-        setSuccess(true);
-        showToast(t('feedbackSuccess'));
-      } catch (err: unknown) {
-        const errMsg = extractErrorMessage(err);
-        setError(errMsg);
-        showToast(errMsg, true);
-      } finally {
-        isSubmittingRef.current = false;
-        setLoading(false);
-      }
-    },
-    [category, subject, message, showToast, t, loading],
-  );
 
   return {
     isOpen,
+    isSent,
+    isSending: busyKeys.has(SEND_KEY),
     category,
-    subject,
-    message,
-    loading,
-    success,
-    error,
     setCategory,
+    subject,
     setSubject,
+    message,
     setMessage,
-    openModal,
-    closeModal,
-    submitFeedback,
-    resetForm,
+    open,
+    close: () => setIsOpen(false),
+    submit,
   };
 }

@@ -204,10 +204,14 @@ const english: Record<string, string> = {
   'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edin.':
     'Could not connect. Check your internet connection.',
   'Kayıt bulunamadı.': 'Record not found.',
+  'İstenen adres bulunamadı.': 'The requested address was not found.',
   'İstek zaman aşımına uğradı.': 'The request timed out.',
   'Şifre boş olamaz!': 'Enter your password.',
   'Yeni şifre boş olamaz!': 'Enter a new password.',
 };
+
+/** Metin sunucunun bilinen bir mesajı mı? Adres çubuğundan gelen metin ancak öyleyse gösterilir. */
+export const isServerMessage = (message: string) => Object.hasOwn(english, message);
 
 const fieldNames: Record<string, string> = {
   'Açıklama metni': 'Description',

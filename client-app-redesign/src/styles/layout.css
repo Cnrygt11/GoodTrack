@@ -467,6 +467,10 @@
     height: 64px !important;
   }
 
+  .catalog-card-actions {
+    flex-basis: 100%;
+  }
+
   .product-status-dates {
     align-items: flex-start !important;
     text-align: left !important;
@@ -554,12 +558,5 @@
 @media (max-width: 600px) {
   .form-grid {
     grid-template-columns: 1fr;
-  }
-  .extra-field-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .extra-field-row .field-input {
-    width: 100%;
   }
 }

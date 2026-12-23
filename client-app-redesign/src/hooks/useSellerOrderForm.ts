@@ -1,27 +1,21 @@
-import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ROUTES } from '../constants/routes';
 import { useConfirm } from '../context/ConfirmContext';
 import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
-import {
-  api,
-  ApiError,
-  CatalogProduct,
-  ExtraFieldDef,
-  ExtraFieldValue,
-  Product,
-} from '../services/apiClient';
+import { api, ApiError, CatalogProduct, Product } from '../services/apiClient';
 import { ORDER_STATUS } from '../utils/constants';
-import { extractErrorMessage } from '../utils/errorUtils';
+import { toExtraFields, toValues } from '../utils/extraFields';
 import { compressImage, makeThumbnail } from '../utils/imageHelper';
 import { queueOrderRefresh } from '../utils/orderRefresh';
 import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
 import { useConnectionsQuery } from './useConnectionsData';
 import { upsertProduct } from './useProductsData';
+import useRequest from './useRequest';
 
-type ExtraFields = Record<string, ExtraFieldValue>;
+const SAVE_KEY = 'save';
 
 interface FormValues {
   code: string;
@@ -48,23 +42,6 @@ const EMPTY_FORM: FormValues = {
 
 const previewOf = (order: Product) => order.image ?? order.thumbnailImage ?? null;
 
-const toValues = (fields: ExtraFields | undefined) =>
-  Object.fromEntries(Object.entries(fields ?? {}).map(([id, field]) => [id, field.value]));
-
-/** Tanımı olmayan alanlar (Etsy varyasyonu, kişiselleştirme, silinmiş alan) siparişteki adıyla korunur. */
-function toExtraFields(
-  defs: ExtraFieldDef[],
-  values: Record<string, string>,
-  current: ExtraFields = {},
-): ExtraFields {
-  const kept = Object.entries(current).map(([id, field]) => [
-    id,
-    { ...field, value: values[id] ?? field.value },
-  ]);
-  const defined = defs.map(({ id, name, type }) => [id, { name, type, value: values[id] ?? '' }]);
-  return Object.fromEntries([...kept, ...defined]);
-}
-
 /** Sipariş oluşturma ve düzenleme formu; kod katalogdaki bir ürünle eşleşince alanları doldurur. */
 export default function useSellerOrderForm(
   setTab: (tab: 'create' | 'awaiting' | 'broken') => void,
@@ -77,12 +54,11 @@ export default function useSellerOrderForm(
   const { t } = useSettings();
   const confirm = useConfirm();
   const navigate = useNavigate();
+  const { request, busyKeys } = useRequest();
 
   const [values, setValues] = useState<FormValues>(EMPTY_FORM);
   const [editingOrder, setEditingOrder] = useState<Product | null>(null);
   const [filledFrom, setFilledFrom] = useState<CatalogProduct | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const isRunning = useRef(false);
 
   const update = (patch: Partial<FormValues>) => setValues((prev) => ({ ...prev, ...patch }));
 
@@ -177,12 +153,7 @@ export default function useSellerOrderForm(
     }
   };
 
-  const notifySaveError = async (err: unknown) => {
-    if (!(err instanceof ApiError && err.status === 402)) {
-      showToast(extractErrorMessage(err), true);
-      return;
-    }
-    showToast(t('creditWarnToast'), true);
+  const offerCredits = async () => {
     const goToCredits = await confirm({
       title: t('creditsLowWarning'),
       message: t('insufficientCredits'),
@@ -192,42 +163,45 @@ export default function useSellerOrderForm(
     if (goToCredits) navigate(ROUTES.sellerCredits);
   };
 
+  const save = async (code: string) => {
+    const payload = {
+      code,
+      image: await resolveImage(),
+      thumbnailImage: values.thumbnail,
+      catalogProductId: values.catalogProductId,
+      text: values.text,
+      extras: toExtraFields(extraFieldDefs, values.extras, editingOrder?.extras),
+      mfrId: values.mfrId,
+      mfrName: connections.find((c) => c.id === values.mfrId)?.username ?? t('mfr'),
+    };
+    const saved = editingOrder
+      ? await api.updateProduct(editingOrder.id, { ...editingOrder, ...payload })
+      : await api.createProduct({ ...payload, completed: false });
+    upsertProduct(queryClient, saved);
+    queueOrderRefresh(queryClient, saved.id);
+    showToast(t(editingOrder ? 'orderUpdatedSuccess' : 'orderSentSuccess'));
+    clear();
+    setTab('awaiting');
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isRunning.current) return;
     const code = values.code.trim();
     if (!code || !values.mfrId) {
       showToast(t(code ? 'selectMfrRequired' : 'productCodeRequired'), true);
       return;
     }
 
-    isRunning.current = true;
-    setIsSaving(true);
-    try {
-      const payload = {
-        code,
-        image: await resolveImage(),
-        thumbnailImage: values.thumbnail,
-        catalogProductId: values.catalogProductId,
-        text: values.text,
-        extras: toExtraFields(extraFieldDefs, values.extras, editingOrder?.extras),
-        mfrId: values.mfrId,
-        mfrName: connections.find((c) => c.id === values.mfrId)?.username ?? t('mfr'),
-      };
-      const saved = editingOrder
-        ? await api.updateProduct(editingOrder.id, { ...editingOrder, ...payload })
-        : await api.createProduct({ ...payload, completed: false });
-      upsertProduct(queryClient, saved);
-      queueOrderRefresh(queryClient, saved.id);
-      showToast(t(editingOrder ? 'orderUpdatedSuccess' : 'orderSentSuccess'));
-      clear();
-      setTab('awaiting');
-    } catch (err: unknown) {
-      await notifySaveError(err);
-    } finally {
-      isRunning.current = false;
-      setIsSaving(false);
-    }
+    let isOutOfCredits = false;
+    await request(SAVE_KEY, async () => {
+      try {
+        await save(code);
+      } catch (err: unknown) {
+        if (!(err instanceof ApiError && err.status === 402)) throw err;
+        isOutOfCredits = true;
+      }
+    });
+    if (isOutOfCredits) await offerCredits();
   };
 
   return {
@@ -241,7 +215,7 @@ export default function useSellerOrderForm(
       ([id]) => !extraFieldDefs.some((def) => def.id === id),
     ),
     isAutofilled: match !== null,
-    isSaving,
+    isSaving: busyKeys.has(SAVE_KEY),
     clear,
     startEdit,
     cancelEdit,

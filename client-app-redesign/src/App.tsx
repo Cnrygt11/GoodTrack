@@ -4,16 +4,18 @@ import { SettingsProvider } from './context/SettingsContext';
 import { ConfirmProvider } from './context/ConfirmContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { SignalRProvider } from './context/SignalRContext';
 import Layout from './components/Layout';
 import AppRoutes from './routes/AppRoutes';
 import Toast from './components/ui/Toast';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import ServerWakeNotice from './components/common/ServerWakeNotice';
+import useLiveUpdates from './hooks/useLiveUpdates';
 
 function AppContent() {
   const { user } = useAuth();
   const location = useLocation();
   const navigation = useNavigationType();
+  useLiveUpdates(user?.userId);
 
   useLayoutEffect(() => {
     if (!user && navigation === 'PUSH' && !location.hash) {
@@ -31,6 +33,7 @@ function AppContent() {
         <AppRoutes />
       )}
       <Toast />
+      <ServerWakeNotice />
     </>
   );
 }
@@ -43,9 +46,7 @@ export default function App() {
           <ConfirmProvider>
             <ToastProvider>
               <AuthProvider>
-                <SignalRProvider>
-                  <AppContent />
-                </SignalRProvider>
+                <AppContent />
               </AuthProvider>
             </ToastProvider>
           </ConfirmProvider>
