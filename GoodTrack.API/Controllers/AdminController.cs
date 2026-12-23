@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.Tasks;
-using System.Linq;
+using System.Threading;
+using GoodTrack.API.Abstractions.Services;
+using GoodTrack.API.DTOs.Credits;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
@@ -19,50 +21,59 @@ public class AdminController : BaseApiController
 {
     private readonly IUserRepository _userRepository;
     private readonly IFeedbackRepository _feedbackRepository;
+    private readonly ICreditsService _creditsService;
     private readonly ILogger<AdminController> _logger;
 
     public AdminController(
         IUserRepository userRepository,
         IFeedbackRepository feedbackRepository,
+        ICreditsService creditsService,
         ILogger<AdminController> logger)
     {
         _userRepository = userRepository;
         _feedbackRepository = feedbackRepository;
+        _creditsService = creditsService;
         _logger = logger;
     }
 
     [HttpGet("users")]
-    public async Task<IActionResult> GetUsers()
+    public async Task<IActionResult> GetUsers(CancellationToken cancellationToken)
     {
         var currentAdminId = GetCurrentUserId();
         _logger.LogInformation("Admin {AdminId} requested users list.", currentAdminId);
 
-        var users = await _userRepository.GetAllUsersAsync();
-        var response = users.Select(u => new UserAdminDto
-        {
-            Id = u.Id,
-            Username = u.Username,
-            Role = u.Role,
-            FirstName = u.FirstName,
-            LastName = u.LastName,
-            Email = u.Email,
-            PhoneNumber = u.PhoneNumber,
-            ProfilePicture = u.ProfilePicture,
-            Address = u.Address,
-            City = u.City,
-            Bio = u.Bio,
-            // Galeri (base64 dizisi) admin listesinde kullanılmıyor; ağır veriyi istemciye göndermemek
-            // için boş bırakılır. (Not: admin nadir ve düşük frekanslı bir uç nokta olduğundan DB
-            // okumasının projeksiyonu bu turda kapsam dışı; asıl yük olan istemci payload'u kesildi.)
-            ProductImages = new List<string>(),
-            Keywords = u.Keywords,
-            IsVisibleToSellers = u.IsVisibleToSellers,
-            CreatedAt = u.CreatedAt,
-            AssociatedUserIds = new List<string>(),
-            IsActive = u.IsActive
-        }).ToList();
+        var users = await _userRepository.GetAdminUsersAsync(cancellationToken);
+        return Ok(ApiResponse<List<UserAdminDto>>.Ok(users));
+    }
 
-        return Ok(new ApiResponse<List<UserAdminDto>>(response));
+    [HttpPut("users/{id}/plan")]
+    public async Task<IActionResult> AssignPlan(string id, [FromBody] UpgradePlanRequest request, CancellationToken cancellationToken)
+    {
+        var user = await _userRepository.GetByIdAsync(id, cancellationToken);
+        if (user == null)
+        {
+            return NotFound(ApiResponse.Fail(Messages.Auth.UserNotFound));
+        }
+
+        await _creditsService.AssignPlanAsync(user, request.Plan, cancellationToken);
+        _logger.LogInformation("Admin {AdminId} assigned plan {Plan} to user {UserId}.", GetCurrentUserId(), request.Plan, id);
+        return NoContent();
+    }
+
+    [HttpPost("users/{id}/credits")]
+    public async Task<IActionResult> GrantCredits(string id, [FromBody] GrantCreditsRequest request, CancellationToken cancellationToken)
+    {
+        var user = await _userRepository.GetByIdAsync(id, cancellationToken);
+        if (user == null)
+        {
+            return NotFound(ApiResponse.Fail(Messages.Auth.UserNotFound));
+        }
+
+        var balance = await _creditsService.GrantCreditsAsync(user, request.Amount, cancellationToken);
+        _logger.LogInformation(
+            "Admin {AdminId} granted {Amount} credits to user {UserId}. New balance: {Balance}.",
+            GetCurrentUserId(), request.Amount, id, balance);
+        return Ok(ApiResponse<int>.Ok(balance));
     }
 
     [HttpDelete("users/{id}")]

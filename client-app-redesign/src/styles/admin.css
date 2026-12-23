@@ -125,12 +125,13 @@
 
 .admin-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }
 
 .admin-table th {
-  padding: 16px 24px;
+  padding: 14px 10px;
   font-size: 0.8rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -141,11 +142,25 @@
 }
 
 .admin-table td {
-  padding: 16px 24px;
+  padding: 14px 10px;
   font-size: 0.9rem;
   border-bottom: 1px solid var(--border);
   color: var(--text);
   vertical-align: middle;
+}
+
+.admin-table :is(td, th) {
+  overflow-wrap: anywhere;
+}
+
+.admin-table th:first-child { width: 17%; }
+.admin-table th:nth-child(3) { width: 15%; }
+.admin-table th:nth-child(4) { width: 27%; }
+.admin-table th:nth-child(5) { width: 13%; }
+
+.admin-table :is(td, th):last-child {
+  width: 100px;
+  text-align: center;
 }
 
 .admin-table tr:last-child td {

@@ -173,6 +173,8 @@ export interface RegisterPayload {
 }
 
 export interface AdminUser {
+  plan: string | null;
+  credits: number | null;
   id: string;
   username: string;
   role: 'seller' | 'mfr' | 'admin';

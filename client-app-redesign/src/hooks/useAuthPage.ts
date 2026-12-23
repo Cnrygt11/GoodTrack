@@ -100,7 +100,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
       showToast(t('verificationSuccess'));
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (verificationError) {
-      showToast(verificationError);
+      showToast(extractErrorMessage(verificationError), true);
       window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, [showToast, t]);
@@ -137,7 +137,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
           setVerificationUsername(loginUsername.trim());
           setVerificationPending(true);
         }
-        showToast(errorMessage);
+        showToast(errorMessage, true);
       } finally {
         isSubmitting.current = false;
         setSubmitting(false);
@@ -246,7 +246,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
         setFormErrors({});
         setShowErrors(false);
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       } finally {
         isSubmitting.current = false;
         setSubmitting(false);

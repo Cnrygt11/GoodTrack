@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { extractErrorMessage } from '../../utils/errorUtils';
 import { useSettings } from '../../context/SettingsContext';
 import { CreditCard, Calendar, Lock, User, Loader2, AlertCircle, ShieldCheck, Sparkles, X } from 'lucide-react';
 import Modal from './Modal';
@@ -165,7 +166,7 @@ export default function MockPaymentModal({
 
             } catch (err: unknown) {
               setIsProcessing(false);
-              setError(err instanceof Error ? err.message : 'Ödeme işlemi başarısız oldu.');
+              setError(extractErrorMessage(err));
             }
           }, 1000);
         }, 1200);

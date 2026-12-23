@@ -1,4 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import { currentLanguage } from '../../utils/errorUtils';
+import { translations } from '../../services/translations';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 interface Props {
@@ -31,15 +33,15 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      const labels = translations[currentLanguage()];
       return (
         <div className="error-boundary">
           <div className="error-boundary-icon">
             <AlertTriangle size={48} style={{ color: 'var(--danger)' }} />
           </div>
-          <h2 className="error-boundary-title">Bir Şeyler Yanlış Gitti</h2>
+          <h2 className="error-boundary-title">{labels.boundaryTitle}</h2>
           <p className="error-boundary-text">
-            Arayüz render edilirken beklenmeyen bir hata oluştu. Lütfen sayfayı yenileyin veya ana
-            sayfaya dönün.
+            {labels.boundaryMessage}
           </p>
           <div className="error-boundary-actions">
             <button
@@ -47,10 +49,10 @@ export class ErrorBoundary extends Component<Props, State> {
               onClick={() => window.location.reload()}
             >
               <RefreshCw size={14} />
-              Yeniden Dene
+              {labels.retryAction}
             </button>
             <button className="btn-primary error-boundary-home" onClick={this.handleReset}>
-              Ana Sayfaya Dön
+              {labels.boundaryHome}
             </button>
           </div>
         </div>

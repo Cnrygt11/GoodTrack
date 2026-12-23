@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useCallback, useEffect } from 'react';
 import { User } from '../services/apiClient';
 import { useToast } from './ToastContext';
+import { extractErrorMessage } from '../utils/errorUtils';
 import { AUTH_STORAGE_KEYS, AUTH_EVENTS } from '../constants/authKeys';
 
 interface AuthContextType {
@@ -47,7 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const handleUnauthorized = () => {
       logout();
-      showToast('Oturumunuz sonlandırıldı. Lütfen tekrar giriş yapın.');
+      showToast(extractErrorMessage('Oturum süresi doldu. Lütfen tekrar giriş yapın.'), true);
     };
     window.addEventListener(AUTH_EVENTS.unauthorized, handleUnauthorized);
     return () => window.removeEventListener(AUTH_EVENTS.unauthorized, handleUnauthorized);

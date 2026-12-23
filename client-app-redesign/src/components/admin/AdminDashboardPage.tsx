@@ -1,12 +1,30 @@
 import { useMemo } from 'react';
-import { Trash2, Users, UserCheck, ShieldCheck, Loader2, RefreshCw } from 'lucide-react';
+import { CreditGrantDialog } from './CreditGrantDialog';
+import { Plus, Trash2, Users, UserCheck, ShieldCheck, Loader2, RefreshCw } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useAdminUsers } from '../../hooks/useAdminUsers';
 import styles from './AdminDashboardPage.module.css';
 
 export default function AdminDashboardPage() {
-  const { t } = useSettings();
-  const { users, loading, error, actionLoading, fetchUsers, deleteUser } = useAdminUsers();
+  const { t, language } = useSettings();
+  const { user } = useAuth();
+  const {
+    users,
+    plans,
+    loading,
+    error,
+    busy,
+    recipient,
+    selectRecipient,
+    grantCredits,
+    grantError,
+    deleting,
+    assigning,
+    fetchUsers,
+    deleteUser,
+    assignPlan,
+  } = useAdminUsers();
 
   // Statistics calculations
   const stats = useMemo(() => {
@@ -70,7 +88,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {error && (
-        <div className={styles.alertBox}>
+        <div role="alert" className={styles.alertBox}>
           <span>{error}</span>
           <button
             type="button"
@@ -78,7 +96,7 @@ export default function AdminDashboardPage() {
             onClick={() => fetchUsers()}
           >
             <RefreshCw size={12} />
-            <span>Yeniden Dene</span>
+            <span>{t('retryAction')}</span>
           </button>
         </div>
       )}
@@ -91,8 +109,8 @@ export default function AdminDashboardPage() {
             type="button"
             className="btn-secondary btn-icon"
             onClick={() => fetchUsers()}
-            title="Refresh"
-            disabled={loading}
+            title={t('adminRefresh')}
+            disabled={busy}
           >
             <RefreshCw size={14} className={loading ? 'spinner' : ''} />
           </button>
@@ -100,16 +118,17 @@ export default function AdminDashboardPage() {
 
         <div className="admin-table-wrapper">
           {users.length === 0 ? (
-            <div className={styles.emptyState}>{t('noUsersFound')}</div>
+            error ? null : (
+              <div className={styles.emptyState}>{t('noUsersFound')}</div>
+            )
           ) : (
             <table className="admin-table">
               <thead>
                 <tr>
                   <th>{t('columnUsername')}</th>
-                  <th>{t('columnFullName')}</th>
-                  <th>{t('columnEmail')}</th>
-                  <th>{t('columnPhone')}</th>
+                  <th>{t('adminContact')}</th>
                   <th>{t('columnRole')}</th>
+                  <th>{t('adminPlan')}</th>
                   <th>{t('columnCreatedAt')}</th>
                   <th>{t('columnActions')}</th>
                 </tr>
@@ -117,12 +136,16 @@ export default function AdminDashboardPage() {
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
-                    <td className={styles.boldText}>{u.username}</td>
                     <td>
-                      {u.firstName} {u.lastName}
+                      <strong>{u.username}</strong>
+                      <span className={styles.secondary}>
+                        {u.firstName} {u.lastName}
+                      </span>
                     </td>
-                    <td>{u.email}</td>
-                    <td>{u.phoneNumber || '-'}</td>
+                    <td>
+                      {u.email}
+                      <span className={styles.secondary}>{u.phoneNumber}</span>
+                    </td>
                     <td>
                       <span className={`admin-role-badge ${u.role}`}>
                         {u.role === 'admin'
@@ -132,21 +155,70 @@ export default function AdminDashboardPage() {
                             : t('roleSellerLabel')}
                       </span>
                     </td>
-                    <td>{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '-'}</td>
+                    <td className={u.role === 'seller' ? undefined : styles.noPlan}>
+                      {u.role === 'seller' && u.plan ? (
+                        <>
+                          <select
+                            className={styles.plan}
+                            aria-label={`${u.username} · ${t('adminPlan')}`}
+                            value={u.plan}
+                            disabled={busy || !plans.length}
+                            onChange={(e) => {
+                              const target = plans.find((p) => p.plan === e.target.value);
+                              if (target) assignPlan(u, target);
+                            }}
+                          >
+                            {!plans.length && <option>{u.plan}</option>}
+                            {plans.map((p) => (
+                              <option key={p.plan} value={p.plan}>
+                                {p.plan} · {t('adminMonthly').replace('{count}', String(p.credits))}
+                              </option>
+                            ))}
+                          </select>
+                          <div className={styles.balanceRow}>
+                            <span className={styles.secondary}>
+                              {assigning === u.id ? (
+                                <Loader2 className="spinner" size={14} />
+                              ) : (
+                                t('adminBalance').replace('{count}', String(u.credits))
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              className={styles.addCredits}
+                              disabled={busy}
+                              aria-label={`${t('grantCredits')} · ${u.username}`}
+                              onClick={() => selectRecipient(u)}
+                            >
+                              <Plus size={14} /> {t('grantCredits')}
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn-danger btn-icon"
-                        onClick={() => deleteUser(u.id, u.username)}
-                        disabled={actionLoading !== null}
-                        title={t('btnDeleteUser')}
-                      >
-                        {actionLoading === u.id ? (
-                          <Loader2 size={14} className="spinner" />
-                        ) : (
-                          <Trash2 size={14} />
-                        )}
-                      </button>
+                      <span className={styles.mobileLabel}>{t('columnCreatedAt')} </span>
+                      {u.createdAt ? new Date(u.createdAt).toLocaleDateString(language) : '—'}
+                    </td>
+                    <td>
+                      {user?.userId !== u.id && (
+                        <button
+                          type="button"
+                          className={styles.remove}
+                          onClick={() => deleteUser(u)}
+                          disabled={busy}
+                          title={t('btnDeleteUser')}
+                          aria-label={`${t('btnDeleteUser')} · ${u.username}`}
+                        >
+                          {deleting === u.id ? (
+                            <Loader2 size={18} className="spinner" />
+                          ) : (
+                            <Trash2 size={18} />
+                          )}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -155,6 +227,15 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </div>
+      {recipient && (
+        <CreditGrantDialog
+          user={recipient}
+          busy={busy}
+          error={grantError}
+          onSubmit={grantCredits}
+          onCancel={() => selectRecipient(null)}
+        />
+      )}
     </div>
   );
 }

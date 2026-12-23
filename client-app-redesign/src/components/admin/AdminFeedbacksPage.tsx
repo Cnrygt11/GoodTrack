@@ -16,11 +16,11 @@ import { useSettings } from '../../context/SettingsContext';
 import { extractErrorMessage } from '../../utils/errorUtils';
 
 export default function AdminFeedbacksPage() {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
 
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [filter, setFilter] = useState<'all' | 'bug' | 'suggestion' | 'other'>('all');
   const [expandedFeedbacks, setExpandedFeedbacks] = useState<Record<string, boolean>>({});
 
@@ -31,7 +31,7 @@ export default function AdminFeedbacksPage() {
       const data = await api.getAdminFeedbacks();
       setFeedbacks(data);
     } catch (err: unknown) {
-      setError(extractErrorMessage(err));
+      setError(err instanceof Error ? err : new Error(String(err)));
     } finally {
       setLoading(false);
     }
@@ -103,7 +103,7 @@ export default function AdminFeedbacksPage() {
             className={`btn-secondary admin-feedbacks-filter admin-feedbacks-filter--all ${filter === 'all' ? 'active' : ''}`}
             onClick={() => setFilter('all')}
           >
-            Tümü
+            {t('adminAll')}
           </button>
           <button
             type="button"
@@ -130,7 +130,7 @@ export default function AdminFeedbacksPage() {
             type="button"
             className="btn-secondary btn-icon"
             onClick={fetchFeedbacks}
-            title="Refresh"
+            title={t('adminRefresh')}
             disabled={loading}
           >
             <RefreshCw size={14} className={loading ? 'spinner' : ''} />
@@ -140,14 +140,14 @@ export default function AdminFeedbacksPage() {
 
       {error && (
         <div className="feedback-error-alert admin-feedbacks-error">
-          <span>{error}</span>
+          <span>{extractErrorMessage(error, language)}</span>
           <button
             type="button"
             className="btn-secondary admin-feedbacks-retry"
             onClick={fetchFeedbacks}
           >
             <RefreshCw size={12} />
-            <span>Yeniden Dene</span>
+            <span>{t('retryAction')}</span>
           </button>
         </div>
       )}
@@ -191,10 +191,10 @@ export default function AdminFeedbacksPage() {
                     {icon}
                     <span>
                       {f.title.startsWith('[BUG]')
-                        ? 'Hata'
+                        ? t('feedbackTypeBug')
                         : f.title.startsWith('[SUGGESTION]')
-                          ? 'Öneri'
-                          : 'Diğer'}
+                          ? t('feedbackTypeSuggestion')
+                          : t('feedbackTypeOther')}
                     </span>
                   </span>
                   <span className="admin-feedback-title">{cleanSubject}</span>

@@ -179,11 +179,34 @@ public sealed class PostgresUserRepository : IUserRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<List<User>> GetAllUsersAsync(CancellationToken cancellationToken = default)
+    public Task<List<UserAdminDto>> GetAdminUsersAsync(CancellationToken cancellationToken = default)
     {
-        return await _context.Users
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
+        // A seller may not have opened the credits page yet. Do not create records on read.
+        var free = SubscriptionPlanCatalog.ResolveOrFree(SubscriptionPlan.Free);
+        var users = from u in _context.Users.AsNoTracking()
+                    join c in _context.UserCredits on u.Id equals c.UserId into balances
+                    from credit in balances.DefaultIfEmpty()
+                    select new UserAdminDto
+                    {
+                        Id = u.Id,
+                        Username = u.Username,
+                        Role = u.Role,
+                        FirstName = u.FirstName,
+                        LastName = u.LastName,
+                        Email = u.Email,
+                        PhoneNumber = u.PhoneNumber,
+                        ProfilePicture = u.ProfilePicture,
+                        Address = u.Address,
+                        City = u.City,
+                        Bio = u.Bio,
+                        Keywords = u.Keywords,
+                        IsVisibleToSellers = u.IsVisibleToSellers,
+                        CreatedAt = u.CreatedAt,
+                        IsActive = u.IsActive,
+                        Plan = u.Role == Roles.Seller ? (credit == null ? free.Plan : credit.Plan) : null,
+                        Credits = u.Role == Roles.Seller ? (credit == null ? free.MonthlyCredits : credit.Credits) : null
+                    };
+        return users.ToListAsync(cancellationToken);
     }
 
     public async Task DeleteUserAsync(string id, CancellationToken cancellationToken = default)

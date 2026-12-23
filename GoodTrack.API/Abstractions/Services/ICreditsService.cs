@@ -11,6 +11,12 @@ namespace GoodTrack.API.Abstractions.Services;
 /// </summary>
 public interface ICreditsService
 {
+    /// <summary>Grants a seller additional credits and returns the resulting balance.</summary>
+    Task<int> GrantCreditsAsync(User user, int amount, CancellationToken cancellationToken = default);
+
+    /// <summary>Admin assignment permits downgrades while preserving unused credits.</summary>
+    Task AssignPlanAsync(User user, string plan, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Retrieves or initializes a user's credit profile.
     /// </summary>

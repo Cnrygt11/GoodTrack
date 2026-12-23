@@ -8,7 +8,10 @@
 }
 
 .dashboard {
-  padding: 24px;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+  padding: clamp(8px, 2vw, 24px);
   max-width: 1200px;
   margin: 0 auto;
 }
@@ -25,6 +28,10 @@
 }
 
 .alertBox {
+  padding: 12px;
+  color: var(--danger);
+  gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 20px;
   display: flex;
   align-items: center;
@@ -45,6 +52,185 @@
   color: var(--muted);
 }
 
-.boldText {
+.secondary {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.plan {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 0.83rem;
+}
+
+.balanceRow,
+.grantDialog output {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.balanceRow .secondary {
+  margin: 0;
+}
+
+.addCredits {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 8px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--text);
+  border-radius: 8px;
+  border: 1px solid var(--border-hover);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.addCredits:hover:not(:disabled) {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.grantDialog {
+  margin: auto;
+  width: min(400px, 92vw);
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.grantDialog::backdrop {
+  background: rgb(0 0 0 / 52%);
+}
+
+.grantDialog p {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.grantDialog label {
+  display: block;
+  margin: 22px 0 6px;
   font-weight: 600;
+}
+
+.grantDialog input {
+  width: 100%;
+  padding: 12px;
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  font-size: 1.1rem;
+}
+
+.grantDialog output {
+  margin-top: 14px;
+}
+
+.grantDialog button {
+  padding-inline: 8px;
+  min-width: 0;
+}
+
+.grantDialog [role='alert'] {
+  color: var(--danger);
+}
+
+.remove {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  color: var(--danger);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.remove:hover:not(:disabled) {
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.remove:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.mobileLabel {
+  display: none;
+}
+
+@container (max-width: 940px) {
+  .dashboard table,
+  .dashboard tbody {
+    display: block;
+  }
+
+  .dashboard thead {
+    display: none;
+  }
+
+  .dashboard tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dashboard tr td {
+    padding: 0;
+    border: none;
+  }
+
+  .dashboard td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard td:nth-child(3) {
+    grid-area: 1 / 2;
+    text-align: right;
+  }
+
+  .dashboard .noPlan {
+    display: none;
+  }
+
+  .dashboard td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard td:nth-child(5) {
+    align-self: center;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .dashboard tr td:last-child {
+    width: auto;
+    justify-self: end;
+  }
+
+  .mobileLabel {
+    display: inline;
+  }
 }

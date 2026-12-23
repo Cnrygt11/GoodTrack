@@ -26,6 +26,6 @@ public interface IUserRepository
     /// </summary>
     Task<(List<UserProfileDto> Items, int TotalCount)> SearchManufacturersAsync(string? city, string? keyword, string? name, string? sort, int page, int pageSize, bool mustHaveGallery = false, bool mustHaveAvatar = false, CancellationToken cancellationToken = default);
     Task SaveAsync(User user, CancellationToken cancellationToken = default);
-    Task<List<User>> GetAllUsersAsync(CancellationToken cancellationToken = default);
+    Task<List<UserAdminDto>> GetAdminUsersAsync(CancellationToken cancellationToken = default);
     Task DeleteUserAsync(string id, CancellationToken cancellationToken = default);
 }

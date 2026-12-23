@@ -1,3 +1,5 @@
+import { AUTH_EVENTS } from '../constants/authKeys';
+
 let rawBaseUrl = '/api';
 
 if (typeof window !== 'undefined') {
@@ -82,10 +84,9 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
     headers,
   });
 
-  if (response.status === 401) {
-    localStorage.removeItem('token');
-    window.location.href = '/login';
-    throw new Error('Oturum süresi doldu. Lütfen tekrar giriş yapın.');
+  if (response.status === 401 && token && endpoint !== '/auth/login') {
+    window.dispatchEvent(new Event(AUTH_EVENTS.unauthorized));
+    throw new ApiError('', response.status);
   }
 
   if (response.status === 204) {
@@ -94,6 +95,7 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
 
   const text = await response.text();
   if (!text) {
+    if (!response.ok) throw new ApiError('', response.status);
     return {} as T;
   }
 
@@ -101,7 +103,11 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new ApiError('Sunucudan geçersiz veri biçimi alındı.', response.status);
+    throw new ApiError(response.ok ? 'Sunucudan geçersiz veri biçimi alındı.' : '', response.status);
+  }
+
+  if (!response.ok) {
+    throw new ApiError(typeof parsed?.message === 'string' ? parsed.message : '', response.status);
   }
 
   if (parsed && typeof parsed === 'object' && 'success' in parsed) {
@@ -114,6 +120,7 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
       // sunucu mesajına tekdüze erişir (data'nın kendi message alanı varsa dokunulmaz).
       if (
         envelope.message &&
+        envelope.data !== null &&
         typeof envelope.data === 'object' &&
         !Array.isArray(envelope.data) &&
         !('message' in (envelope.data as object))
@@ -401,6 +408,20 @@ export const api = {
   deleteUser(userId: string): Promise<{ message: string }> {
     return apiCall<{ message: string }>(`/admin/users/${userId}`, {
       method: 'DELETE',
+    });
+  },
+
+  grantCredits(userId: string, amount: number): Promise<number> {
+    return apiCall<number>(`/admin/users/${encodeURIComponent(userId)}/credits`, {
+      method: 'POST',
+      body: JSON.stringify({ amount }),
+    });
+  },
+
+  assignPlan(userId: string, plan: string): Promise<void> {
+    return apiCall<void>(`/admin/users/${encodeURIComponent(userId)}/plan`, {
+      method: 'PUT',
+      body: JSON.stringify({ plan }),
     });
   },
 

@@ -43,7 +43,7 @@ export function useEtsyIntegration() {
   // Sorgu hatası, aksiyon hatalarıyla aynı banner'da gösterilir.
   const displayError = error
     ?? (integrationQuery.isError
-      ? 'Bağlantı bilgileri yüklenirken hata oluştu: ' + extractErrorMessage(integrationQuery.error)
+      ? extractErrorMessage(integrationQuery.error)
       : null);
 
   const fetchConnectionInfo = useCallback(
@@ -57,7 +57,7 @@ export function useEtsyIntegration() {
     const hasError = params.get('etsy_connected') === 'false';
     const errorMsg = params.get('error');
     if (hasError && errorMsg) {
-      setError(decodeURIComponent(errorMsg));
+      setError(extractErrorMessage(errorMsg));
       window.history.replaceState(
         {},
         document.title,
@@ -93,7 +93,7 @@ export function useEtsyIntegration() {
         throw new Error('OAuth URL alınamadı.');
       }
     } catch (err: unknown) {
-      setError(extractErrorMessage(err) || 'OAuth yönlendirmesi başarısız oldu.');
+      setError(extractErrorMessage(err));
       setConnectLoading(false);
     }
   }, []);
@@ -106,7 +106,7 @@ export function useEtsyIntegration() {
         setActionSuccessMessage('Etsy mağaza bağlantısı başarıyla kesildi.');
         setTimeout(() => setActionSuccessMessage(null), 3000);
       } catch (err: unknown) {
-        setError('Bağlantı kesilirken hata oluştu: ' + extractErrorMessage(err));
+        setError(extractErrorMessage(err));
       }
     }
   }, [fetchConnectionInfo]);
@@ -121,7 +121,7 @@ export function useEtsyIntegration() {
       setActionSuccessMessage(res.message);
       await fetchConnectionInfo();
     } catch (err: unknown) {
-      setError('Ürün eşitleme başarısız: ' + extractErrorMessage(err));
+      setError(extractErrorMessage(err));
     } finally {
       setSyncListingsLoading(false);
     }
@@ -136,7 +136,7 @@ export function useEtsyIntegration() {
       const res = await api.syncEtsyOrders();
       setActionSuccessMessage(res.message || 'Sipariş tarama tamamlandı.');
     } catch (err: unknown) {
-      setError('Sipariş eşitleme başarısız: ' + extractErrorMessage(err));
+      setError(extractErrorMessage(err));
     } finally {
       setSyncOrdersLoading(false);
     }

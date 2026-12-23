@@ -36,18 +36,22 @@ public sealed class CreditsService : ICreditsService
             return record;
         }
 
-        // Lazy initialize with Free plan details (kredi sayısı plan kataloğundan gelir)
-        record = new UserCredit
+        record = CreateFreeCredits(userId);
+        await _creditsRepository.SaveAsync(record, cancellationToken);
+        return record;
+    }
+
+    private static UserCredit CreateFreeCredits(string userId)
+    {
+        var now = DateTime.UtcNow;
+        return new UserCredit
         {
             UserId = userId,
             Plan = SubscriptionPlan.Free,
             Credits = SubscriptionPlanCatalog.ResolveOrFree(SubscriptionPlan.Free).MonthlyCredits,
-            PlanStartedAt = DateTime.UtcNow,
-            RenewsAt = DateTime.UtcNow.AddMonths(1)
+            PlanStartedAt = now,
+            RenewsAt = now.AddMonths(1)
         };
-
-        await _creditsRepository.SaveAsync(record, cancellationToken);
-        return record;
     }
 
     /// <inheritdoc />
@@ -111,31 +115,82 @@ public sealed class CreditsService : ICreditsService
             throw new BusinessRuleException("Alt plana geçiş yapılamaz.");
         }
 
+        await ApplyPlanAsync(record, targetPlan, cancellationToken);
+        return record;
+    }
+
+    /// <inheritdoc />
+    public async Task AssignPlanAsync(User user, string plan, CancellationToken cancellationToken = default)
+    {
+        if (user.Role != Roles.Seller)
+        {
+            throw new BusinessRuleException("Kredi planı yalnızca satıcılara atanabilir.");
+        }
+
+        var target = SubscriptionPlanCatalog.FindPlan(plan)
+            ?? throw new ArgumentException("Geçersiz abonelik planı seçimi!");
+        var record = await _creditsRepository.GetByUserIdAsync(user.Id, cancellationToken)
+            ?? new UserCredit { UserId = user.Id, Plan = SubscriptionPlan.Free };
+
+        if (!record.Plan.Equals(target.Plan, StringComparison.OrdinalIgnoreCase))
+        {
+            await ApplyPlanAsync(record, target, cancellationToken);
+        }
+    }
+
+    private Task ApplyPlanAsync(UserCredit record, PlanDefinition targetPlan, CancellationToken cancellationToken)
+    {
         // Yükseltmede bakiye asla azalmaz: satın alınmış paket kredileri korunur,
         // yeni planın aylık kredisi tabandır (yenileme semantiğiyle aynı — bkz. CreditRenewalService).
         record.Plan = targetPlan.Plan;
         record.Credits = Math.Max(record.Credits, targetPlan.MonthlyCredits);
         record.PlanStartedAt = DateTime.UtcNow;
-        record.RenewsAt = DateTime.UtcNow.AddMonths(1);
-
-        await _creditsRepository.SaveAsync(record, cancellationToken);
-        return record;
+        record.RenewsAt = record.PlanStartedAt.AddMonths(1);
+        return _creditsRepository.SaveAsync(record, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<UserCredit> TopUpAsync(string userId, string packageId, CancellationToken cancellationToken = default)
+    public async Task<int> GrantCreditsAsync(User user, int amount, CancellationToken cancellationToken = default)
+    {
+        if (user.Role != Roles.Seller)
+        {
+            throw new BusinessRuleException("Yalnızca satıcılara kredi eklenebilir.");
+        }
+
+        if (amount <= 0)
+        {
+            throw new ArgumentException("Kredi miktarı pozitif bir tam sayı olmalıdır.");
+        }
+
+        var record = await AddCreditsAsync(user.Id, amount, cancellationToken);
+        return record.Credits;
+    }
+
+    /// <inheritdoc />
+    public Task<UserCredit> TopUpAsync(string userId, string packageId, CancellationToken cancellationToken = default)
     {
         var package = SubscriptionPlanCatalog.FindPackage(packageId)
             ?? throw new ArgumentException("Geçersiz kredi paketi seçimi!");
 
+        return AddCreditsAsync(userId, package.Credits, cancellationToken);
+    }
+
+    private async Task<UserCredit> AddCreditsAsync(string userId, int amount, CancellationToken cancellationToken)
+    {
         // Bakiye xmin ile optimistic-lock'lu; eşzamanlı sipariş düşümüyle çakışırsa
         // güncel değeri yükleyip sınırlı sayıda tekrar dene (DeductForOrderAsync ile aynı desen).
         const int maxAttempts = 3;
-        var record = await GetOrCreateCreditsAsync(userId, cancellationToken);
+        var record = await _creditsRepository.GetByUserIdAsync(userId, cancellationToken)
+            ?? CreateFreeCredits(userId);
 
         for (int attempt = 1; ; attempt++)
         {
-            record.Credits += package.Credits;
+            if (record.Credits > int.MaxValue - amount)
+            {
+                throw new BusinessRuleException("Bu miktar kredi bakiyesi sınırını aşıyor.");
+            }
+
+            record.Credits += amount;
 
             try
             {

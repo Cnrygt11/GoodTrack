@@ -1,52 +1,117 @@
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../services/apiClient';
+import { creditsKeys } from './useCredits';
+import { api, type AdminUser, type SubscriptionPlanDetail } from '../services/apiClient';
 import { useSettings } from '../context/SettingsContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { extractErrorMessage } from '../utils/errorUtils';
 
 export function useAdminUsers() {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
+  const confirm = useConfirm();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
 
-  // 1. Veri Çekme (Otomatik Caching ve Refresh)
-  const { data: users = [], isLoading, error, refetch } = useQuery({
+  const {
+    data: users = [],
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['adminUsers'],
     queryFn: api.getAdminUsers,
-    select: (data) => [...data].sort((a, b) => {
-      if (a.createdAt && b.createdAt) {
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }
-      return a.username.localeCompare(b.username);
-    })
+    select: (data) =>
+      [...data].sort((a, b) => {
+        if (a.createdAt && b.createdAt) {
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        }
+        return a.username.localeCompare(b.username);
+      }),
   });
 
-  // 2. Kullanıcı Silme Mutasyonu
-  const deleteMutation = useMutation({
-    mutationFn: (userId: string) => api.deleteUser(userId),
-    onSuccess: (res) => {
-      showToast(res.message || t('deleteSuccess'));
-      // Listeyi otomatik yenile
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+  const plans = useQuery({ queryKey: creditsKeys.plans, queryFn: api.getPlans });
+  const onError = (err: Error) => showToast(extractErrorMessage(err), true);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+  const deletion = useMutation({
+    mutationFn: api.deleteUser,
+    onSuccess: () => {
+      showToast(t('adminDeleted'));
+      return refresh();
     },
-    onError: (err) => {
-      showToast(extractErrorMessage(err));
-    }
+    onError,
+  });
+  const assignment = useMutation({
+    mutationFn: ({ userId, plan }: { userId: string; plan: string }) =>
+      api.assignPlan(userId, plan),
+    onSuccess: () => {
+      showToast(t('adminSaved'));
+      return refresh();
+    },
+    onError,
   });
 
-  const deleteUser = async (userId: string, username: string) => {
-    const confirmMessage = `${username} ${t('userDeleteConfirm')}`;
-    if (window.confirm(confirmMessage)) {
-      deleteMutation.mutate(userId);
-    }
-  };
+  const [recipient, setRecipient] = useState<AdminUser | null>(null);
+  const grant = useMutation({
+    mutationFn: ({ user, amount }: { user: AdminUser; amount: number }) =>
+      api.grantCredits(user.id, amount),
+    retry: false,
+    onSuccess: (balance, { user, amount }) => {
+      setRecipient(null);
+      showToast(
+        t('grantSuccess')
+          .replace('{user}', user.username)
+          .replace('{amount}', String(amount))
+          .replace('{balance}', String(balance)),
+      );
+      return refresh();
+    },
+  });
 
+  async function deleteUser(user: AdminUser) {
+    if (
+      await confirm({
+        title: t('btnDeleteUser'),
+        message: t('userDeleteConfirm').replace('{user}', user.username),
+      })
+    ) {
+      deletion.mutate(user.id);
+    }
+  }
+
+  async function assignPlan(user: AdminUser, target: SubscriptionPlanDetail) {
+    if (target.plan === user.plan) return;
+    const prompt = t('adminAssign')
+      .replace('{user}', user.username)
+      .replace('{plan}', target.plan)
+      .replace('{count}', String(target.credits));
+    if (await confirm({ title: t('adminPlan'), message: prompt, isDestructive: false })) {
+      assignment.mutate({ userId: user.id, plan: target.plan });
+    }
+  }
+
+  const failure = error ?? plans.error;
   return {
     users,
+    plans: plans.data ?? [],
     loading: isLoading,
-    error: error ? extractErrorMessage(error) : null,
-    actionLoading: deleteMutation.isPending ? deleteMutation.variables : null, // Silinen user'ın id'sini döner
-    fetchUsers: refetch,
-    deleteUser
+    error: failure ? extractErrorMessage(failure, language) : null,
+    busy: deletion.isPending || assignment.isPending || grant.isPending,
+    recipient,
+    selectRecipient: (user: AdminUser | null) => {
+      grant.reset();
+      setRecipient(user);
+    },
+    grantError: grant.isError
+      ? { amount: grant.variables.amount, message: extractErrorMessage(grant.error, language) }
+      : null,
+    grantCredits: (amount: number) => {
+      if (recipient && !grant.isPending) grant.mutate({ user: recipient, amount });
+    },
+    deleting: deletion.isPending ? deletion.variables : null,
+    assigning: assignment.isPending ? assignment.variables.userId : null,
+    fetchUsers: () => Promise.all([refetch(), plans.refetch()]),
+    deleteUser,
+    assignPlan,
   };
 }
