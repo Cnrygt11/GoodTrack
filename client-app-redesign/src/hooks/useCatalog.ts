@@ -184,9 +184,14 @@ export default function useCatalog() {
 
   const handleDelete = useCallback(
     async (id: string) => {
+      const isEtsyProduct = Boolean(
+        catalogProducts.find((p) => p.id === id)?.extras?.etsy_listing_id,
+      );
       const accepted = await confirm({
         title: t('catalogDeleteTitle'),
-        message: t('catalogDeleteMsgFull'),
+        message: isEtsyProduct
+          ? `${t('catalogDeleteMsgFull')} ${t('catalogDeleteEtsyNote')}`
+          : t('catalogDeleteMsgFull'),
         confirmText: t('catalogDeleteConfirmBtn'),
         isDestructive: true,
       });
@@ -203,7 +208,7 @@ export default function useCatalog() {
         showToast(extractErrorMessage(err));
       }
     },
-    [t, showToast, loadCatalog, editingProduct, handleClearForm],
+    [t, showToast, loadCatalog, catalogProducts, confirm, editingProduct, handleClearForm],
   );
 
   const [syncEtsyLoading, setSyncEtsyLoading] = useState(false);

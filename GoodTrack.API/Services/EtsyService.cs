@@ -225,12 +225,12 @@ public sealed class EtsyService : IEtsyService
     }
 
     public async Task<List<CatalogProduct>> FetchAndImportEtsyListingsAsync(string userId, CancellationToken cancellationToken = default)
-        => (await ImportListingsAsync(userId, cancellationToken)).Products;
+        => (await ImportListingsAsync(userId, restoreDeleted: true, cancellationToken)).Products;
 
     public async Task<bool> SyncCatalogAsync(string userId, CancellationToken cancellationToken = default)
-        => (await ImportListingsAsync(userId, cancellationToken)).ChangedRows > 0;
+        => (await ImportListingsAsync(userId, restoreDeleted: false, cancellationToken)).ChangedRows > 0;
 
-    private async Task<(List<CatalogProduct> Products, int ChangedRows)> ImportListingsAsync(string userId, CancellationToken cancellationToken)
+    private async Task<(List<CatalogProduct> Products, int ChangedRows)> ImportListingsAsync(string userId, bool restoreDeleted, CancellationToken cancellationToken)
     {
         await EnsureEtsyPlanAsync(userId, cancellationToken);
         var connections = await _connectionRepository.GetActiveForUserAsync(userId, cancellationToken);
@@ -292,6 +292,9 @@ public sealed class EtsyService : IEtsyService
                     var productsById = (await _catalogRepository.GetTrackedByIdsAsync(userId, matchedIds, cancellationToken))
                         .ToDictionary(p => p.Id);
 
+                    // Ürünlerden SONRA okunur: tur sırasında silinen ürünün kaydı da görülür ve ürün geri gelmez.
+                    var hiddenListings = await _catalogRepository.GetHiddenEtsyListingsAsync(userId, cancellationToken);
+
                     foreach (var etsyListing in detailedListings)
                     {
                         var targetProductCode = ResolveProductCode(etsyListing.ListingId, skuLookup);
@@ -325,6 +328,20 @@ public sealed class EtsyService : IEtsyService
                             // Entity izlenen sorgudan geldi; mutasyonlar SaveChangesAsync ile kalıcılaşır.
                             importedProducts.Add(existingProduct);
                             continue;
+                        }
+
+                        var hidden = hiddenListings
+                            .Where(h => h.ListingId == etsyListing.ListingId || h.ProductCode == targetProductCode)
+                            .ToList();
+                        if (hidden.Count > 0 && !restoreDeleted)
+                        {
+                            continue;
+                        }
+
+                        foreach (var restored in hidden)
+                        {
+                            _catalogRepository.Unhide(restored);
+                            hiddenListings.Remove(restored);
                         }
 
                         var newProduct = new CatalogProduct

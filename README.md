@@ -74,7 +74,7 @@ dotnet user-secrets set "Etsy:SharedSecret" "<etsy-shared-secret>"
 
 #### Etsy katalog eşitlemesi
 
-Bağlı mağazaların kataloğu 5 dakikada bir otomatik eşitlenir. `Etsy:CatalogSyncMinutes` aralığı değiştirir, `0` kapatır. Her tur, satıcı başına her 100 ürün için 3 Etsy isteği kullanır. Günlük kotanın dörtte biri kaldığında otomatik eşitleme durur. Uygulama uykudayken eşitleme çalışmaz.
+Bağlı mağazaların kataloğu 5 dakikada bir otomatik eşitlenir. `Etsy:CatalogSyncMinutes` aralığı değiştirir, `0` kapatır. Her tur, satıcı başına her 100 ürün için 3 Etsy isteği kullanır. Günlük kotanın dörtte biri kaldığında otomatik eşitleme durur. Uygulama uykudayken eşitleme çalışmaz. Satıcının katalogdan sildiği Etsy ürünlerini otomatik eşitleme geri getirmez, katalog düğmesi getirir.
 
 #### Şifre sıfırlama e-postası
 

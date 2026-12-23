@@ -428,6 +428,33 @@ namespace GoodTrack.API.Migrations
                     b.ToTable("feedbacks", (string)null);
                 });
 
+            modelBuilder.Entity("GoodTrack.API.Models.HiddenEtsyListing", b =>
+                {
+                    b.Property<string>("SellerId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("seller_id");
+
+                    b.Property<long>("ListingId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("listing_id");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("ProductCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("product_code");
+
+                    b.HasKey("SellerId", "ListingId")
+                        .HasName("pk_hidden_etsy_listings");
+
+                    b.ToTable("hidden_etsy_listings", (string)null);
+                });
+
             modelBuilder.Entity("GoodTrack.API.Models.Product", b =>
                 {
                     b.Property<string>("Id")
@@ -928,6 +955,16 @@ namespace GoodTrack.API.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_etsy_oauth_states_users_user_id");
+                });
+
+            modelBuilder.Entity("GoodTrack.API.Models.HiddenEtsyListing", b =>
+                {
+                    b.HasOne("GoodTrack.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_hidden_etsy_listings_users_seller_id");
                 });
 
             modelBuilder.Entity("GoodTrack.API.Models.UserCredit", b =>

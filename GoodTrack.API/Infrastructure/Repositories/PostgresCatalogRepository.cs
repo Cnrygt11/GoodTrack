@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Models;
 using GoodTrack.API.DTOs.Product;
+using GoodTrack.API.Services;
 
 namespace GoodTrack.API.Infrastructure.Repositories;
 
@@ -122,7 +123,35 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
         if (product != null)
         {
             _context.CatalogProducts.Remove(product);
+            await HideFromEtsySyncAsync(product, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    public Task<List<HiddenEtsyListing>> GetHiddenEtsyListingsAsync(string sellerId, CancellationToken cancellationToken = default)
+    {
+        return _context.HiddenEtsyListings
+            .Where(h => h.SellerId == sellerId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public void Unhide(HiddenEtsyListing hiddenListing) => _context.HiddenEtsyListings.Remove(hiddenListing);
+
+    private async Task HideFromEtsySyncAsync(CatalogProduct product, CancellationToken cancellationToken)
+    {
+        if (CatalogMatchIndex.GetListingId(product) is not { } listingId)
+        {
+            return;
+        }
+
+        var hidden = await _context.HiddenEtsyListings.FindAsync(new object?[] { product.SellerId, listingId }, cancellationToken);
+        if (hidden == null)
+        {
+            hidden = new HiddenEtsyListing { SellerId = product.SellerId, ListingId = listingId };
+            _context.HiddenEtsyListings.Add(hidden);
+        }
+
+        hidden.ProductCode = product.ProductCode;
+        hidden.DeletedAt = DateTime.UtcNow;
     }
 }

@@ -683,6 +683,61 @@ public class EtsyServiceTests : IDisposable
         _context.CatalogProducts.Single(p => p.ProductCode == "SKU-A").Image.Should().Be("https://img/1.jpg");
     }
 
+    private async Task DeleteEtsyProductAsync()
+    {
+        _context.Users.Add(new User { Id = "u1", Username = "u1", Email = "u1@example.com" });
+        await _context.SaveChangesAsync();
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+        await _service.SyncCatalogAsync("u1");
+        await new PostgresCatalogRepository(_context).DeleteAsync(_context.CatalogProducts.Single().Id);
+    }
+
+    [Fact]
+    public async Task SyncCatalog_DeletedProduct_DoesNotComeBack()
+    {
+        await DeleteEtsyProductAsync();
+
+        (await _service.SyncCatalogAsync("u1")).Should().BeFalse();
+
+        _context.CatalogProducts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SyncCatalog_OtherListingWithDeletedSku_DoesNotComeBack()
+    {
+        await DeleteEtsyProductAsync();
+        var hidden = _context.HiddenEtsyListings.Single();
+        _context.HiddenEtsyListings.Remove(hidden);
+        _context.HiddenEtsyListings.Add(new HiddenEtsyListing { SellerId = "u1", ListingId = 999, ProductCode = "SKU-A" });
+        await _context.SaveChangesAsync();
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.CatalogProducts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ManualSync_RestoresDeletedProduct_AndAutomaticSyncKeepsIt()
+    {
+        await DeleteEtsyProductAsync();
+
+        await _service.FetchAndImportEtsyListingsAsync("u1");
+        await _service.SyncCatalogAsync("u1");
+
+        _context.CatalogProducts.Should().ContainSingle();
+        _context.HiddenEtsyListings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DeleteProduct_NotFromEtsy_WritesNoHiddenRecord()
+    {
+        SeedCatalogProduct("own", "MY-SKU", etsyListingId: null);
+
+        await new PostgresCatalogRepository(_context).DeleteAsync("own");
+
+        _context.HiddenEtsyListings.Should().BeEmpty();
+    }
+
     private void SeedCatalogProduct(string id, string productCode, string? etsyListingId)
     {
         var product = new CatalogProduct

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using GoodTrack.API.Models;
 
@@ -16,6 +17,7 @@ namespace GoodTrack.API.Services;
 internal sealed class CatalogMatchIndex
 {
     private const string EtsyListingIdField = "etsy_listing_id";
+    private const string FallbackCodePrefix = "etsy-";
 
     /// <summary>Extras["etsy_listing_id"] değerine göre (listing id → katalogdaki ilk ürün).</summary>
     private readonly Dictionary<string, (int Order, CatalogProduct Product)> _byListingId = new();
@@ -54,6 +56,22 @@ internal sealed class CatalogMatchIndex
         }
     }
 
+    /// <summary>Ürünün Etsy listing numarası: önce etiket, yoksa "etsy-{id}" biçimindeki ürün kodu. Etsy ürünü değilse null.</summary>
+    public static long? GetListingId(CatalogProduct product)
+    {
+        if (product.Extras != null &&
+            product.Extras.TryGetValue(EtsyListingIdField, out var tag) &&
+            long.TryParse(tag.Value, out var taggedId))
+        {
+            return taggedId;
+        }
+
+        return product.ProductCode.StartsWith(FallbackCodePrefix, StringComparison.Ordinal) &&
+            long.TryParse(product.ProductCode.AsSpan(FallbackCodePrefix.Length), out var codeId)
+            ? codeId
+            : null;
+    }
+
     /// <summary>
     /// Listing için katalog karşılığını bulur: listing id etiketi, "etsy-{id}" fallback kodu
     /// veya hedef ürün kodu (SKU) üzerinden. Birden çok aday varsa katalogda önce gelen döner.
@@ -71,7 +89,7 @@ internal sealed class CatalogMatchIndex
         }
 
         if (_byListingId.TryGetValue(listingId.ToString(), out var byListing)) Consider(byListing);
-        if (_byProductCode.TryGetValue($"etsy-{listingId}", out var byFallbackCode)) Consider(byFallbackCode);
+        if (_byProductCode.TryGetValue($"{FallbackCodePrefix}{listingId}", out var byFallbackCode)) Consider(byFallbackCode);
         if (_byProductCode.TryGetValue(targetProductCode, out var byTargetCode)) Consider(byTargetCode);
 
         return best?.Product;

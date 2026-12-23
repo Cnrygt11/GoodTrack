@@ -26,7 +26,15 @@ public interface ICatalogRepository
     /// </summary>
     Task<bool> IsImageUsedBySellerAsync(string sellerId, string imageUrl, string? excludeCatalogProductId, CancellationToken cancellationToken = default);
     Task SaveAsync(CatalogProduct product, CancellationToken cancellationToken = default);
+
+    /// <summary>Ürünü siler. Etsy'den gelen ürünse aynı işlemde <see cref="HiddenEtsyListing"/> kaydı da yazılır.</summary>
     Task DeleteAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>Satıcının sildiği Etsy ürünlerini İZLENEN entity olarak döner.</summary>
+    Task<List<HiddenEtsyListing>> GetHiddenEtsyListingsAsync(string sellerId, CancellationToken cancellationToken = default);
+
+    /// <summary>Kaydı kaldırılmak üzere işaretler (<see cref="SaveChangesAsync"/> ile kalıcılaşır).</summary>
+    void Unhide(HiddenEtsyListing hiddenListing);
 
     /// <summary>
     /// Etsy eşleştirmesi için satıcının ürünlerini yalnız Id, ProductCode ve Extras alanlarıyla döner.
