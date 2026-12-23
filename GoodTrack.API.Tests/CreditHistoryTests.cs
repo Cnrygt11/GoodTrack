@@ -42,7 +42,10 @@ public class CreditHistoryTests : IDisposable
 
     private Product Order(string code, long? receiptId = null) => new()
     {
-        SellerId = "u1", Code = code, EtsyReceiptId = receiptId, CreatedAt = DateTime.UtcNow
+        SellerId = "u1",
+        Code = code,
+        EtsyReceiptId = receiptId,
+        CreatedAt = DateTime.UtcNow
     };
 
     [Fact]
