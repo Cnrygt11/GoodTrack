@@ -7,6 +7,8 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { extractErrorMessage } from '../utils/errorUtils';
 
+const GRANT_KEY = ['adminUsers', 'grant'];
+
 export function useAdminUsers() {
   const { t, language } = useSettings();
   const confirm = useConfirm();
@@ -62,6 +64,7 @@ export function useAdminUsers() {
 
   const [recipient, setRecipient] = useState<AdminUser | null>(null);
   const grant = useMutation({
+    mutationKey: GRANT_KEY,
     mutationFn: ({ user, amount }: { user: AdminUser; amount: number }) =>
       api.grantCredits(user.id, amount),
     retry: false,
@@ -126,7 +129,10 @@ export function useAdminUsers() {
       ? { amount: grant.variables.amount, message: extractErrorMessage(grant.error, language) }
       : null,
     grantCredits: (amount: number) => {
-      if (recipient && !grant.isPending) grant.mutate({ user: recipient, amount });
+      // Çift tıklamanın ikincisi ekran yenilenmeden gelebilir; isPending o an hâlâ false olur.
+      if (recipient && queryClient.isMutating({ mutationKey: GRANT_KEY }) === 0) {
+        grant.mutate({ user: recipient, amount });
+      }
     },
     promoting: promotion.isPending ? promotion.variables.id : null,
     deleting: deletion.isPending ? deletion.variables : null,
