@@ -28,6 +28,8 @@ const english: Record<string, string> = {
     'The order must be delivered before you can report missing items.',
   'Sipariş DOĞRU olarak onaylanmadan kargolanamaz.':
     'Approve the order before marking it as shipped.',
+  'Etsy entegrasyonu Pro ve Enterprise planlarında kullanılabilir.':
+    'Etsy integration is available on the Pro and Enterprise plans.',
   'Etsy API anahtarları yapılandırılmamış.': 'Etsy API keys are not configured.',
   'Kendi yönetici hesabınızı silemezsiniz.': 'You cannot delete your own administrator account.',
   'Silinmek istenen kullanıcı bulunamadı.': 'The user you tried to delete no longer exists.',

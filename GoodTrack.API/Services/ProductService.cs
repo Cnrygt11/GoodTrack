@@ -240,6 +240,12 @@ public sealed class ProductService : IProductService
             {
                 _context.Entry(order).State = EntityState.Detached;
                 order.Id = originalId;
+                // Kredi düşümü veritabanında geri alınır; bellekteki düşülmüş bakiye de bırakılmaz.
+                foreach (var credit in _context.ChangeTracker.Entries<UserCredit>().ToList())
+                {
+                    credit.State = EntityState.Detached;
+                }
+
                 await transaction.RollbackAsync();
                 throw;
             }

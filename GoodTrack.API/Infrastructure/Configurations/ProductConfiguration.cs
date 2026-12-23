@@ -75,8 +75,9 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(p => new { p.SellerId, p.Status, p.CreatedAt });
         builder.HasIndex(p => new { p.ManufacturerId, p.Status, p.CreatedAt });
 
-        // Etsy senkronizasyonu: duplicate kontrolü (transaction) ve iptal eşleştirmesi (receipt).
-        builder.HasIndex(p => new { p.SellerId, p.EtsyTransactionId });
+        // Etsy senkronizasyonu: aynı transaction'ın iki kez siparişe dönüşmesini veritabanı engeller
+        // (elle açılan siparişlerde alan NULL'dır, NULL'lar çakışmaz); receipt indeksi iptal eşleştirmesi içindir.
+        builder.HasIndex(p => new { p.SellerId, p.EtsyTransactionId }).IsUnique();
         builder.HasIndex(p => new { p.SellerId, p.EtsyReceiptId });
     }
 }

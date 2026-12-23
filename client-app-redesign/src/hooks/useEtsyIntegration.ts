@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, BASE_URL } from '../services/apiClient';
 import { EtsyConnectionInfo } from '../types/api';
 import { extractErrorMessage } from '../utils/errorUtils';
+import { creditsKeys } from './useCredits';
 
 export type { EtsyConnectionInfo };
 
@@ -135,12 +136,14 @@ export function useEtsyIntegration() {
     try {
       const res = await api.syncEtsyOrders();
       setActionSuccessMessage(res.message || 'Sipariş tarama tamamlandı.');
+      // Aktarılan her sipariş bir kredi düşürür.
+      await queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
     } catch (err: unknown) {
       setError(extractErrorMessage(err));
     } finally {
       setSyncOrdersLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   return {
     loading,

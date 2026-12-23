@@ -1,4 +1,6 @@
 import { useState, useCallback, FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { creditsKeys } from './useCredits';
 import { useProductsQuery, useProductActions } from './useProductsData';
 import { useOptimisticMutation } from './useOptimisticMutation';
 import { useToast } from '../context/ToastContext';
@@ -49,6 +51,7 @@ export default function useSellerOrderActions(
   const { showToast } = useToast();
   const { t } = useSettings();
   const confirm = useConfirm();
+  const queryClient = useQueryClient();
 
   const { run, actionLoading, isRunning } = useOptimisticMutation<Product[]>({
     snapshot: () => [...products],
@@ -89,8 +92,11 @@ export default function useSellerOrderActions(
       optimistic: () => patchProduct(productId, { status: 'cancelled' }),
       action: () => api.updateOrderStatus(productId, 'cancelled'),
       successToast: (data) => data.message || t('statusUpdatedSuccess'),
+      // İptal bir kredi iade eder.
+      onSuccess: () =>
+        queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true }),
     });
-  }, [confirm, isRunning, run, patchProduct, t]);
+  }, [confirm, isRunning, run, patchProduct, queryClient, t]);
 
   const handleRequestCancel = useCallback(async (productId: string) => {
     if (isRunning.current) return;

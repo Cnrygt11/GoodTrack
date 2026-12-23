@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
+using GoodTrack.API.Constants;
 using GoodTrack.API.DTOs.Etsy;
 using GoodTrack.API.DTOs.Product;
 using GoodTrack.API.Models;
@@ -28,6 +30,7 @@ public sealed class EtsyService : IEtsyService
     private readonly IUserRepository _userRepository;
     private readonly IProductService _productService;
     private readonly IOrderWorkflowService _orderWorkflowService;
+    private readonly ICreditsRepository _creditsRepository;
     private readonly ILogger<EtsyService> _logger;
 
     public EtsyService(
@@ -39,6 +42,7 @@ public sealed class EtsyService : IEtsyService
         IUserRepository userRepository,
         IProductService productService,
         IOrderWorkflowService orderWorkflowService,
+        ICreditsRepository creditsRepository,
         ILogger<EtsyService> logger)
     {
         _apiClient = apiClient;
@@ -49,12 +53,29 @@ public sealed class EtsyService : IEtsyService
         _userRepository = userRepository;
         _productService = productService;
         _orderWorkflowService = orderWorkflowService;
+        _creditsRepository = creditsRepository;
         _logger = logger;
     }
 
-    public Task<string> GenerateOAuthUrlAsync(string userId, string keystring, string callbackUrl, string frontendUrl, CancellationToken cancellationToken = default)
+    public async Task<string> GenerateOAuthUrlAsync(string userId, string keystring, string callbackUrl, string frontendUrl, CancellationToken cancellationToken = default)
     {
-        return _oauthService.GenerateOAuthUrlAsync(userId, keystring, callbackUrl, frontendUrl, cancellationToken);
+        await EnsureEtsyPlanAsync(userId, cancellationToken);
+        return await _oauthService.GenerateOAuthUrlAsync(userId, keystring, callbackUrl, frontendUrl, cancellationToken);
+    }
+
+    private async Task<bool> HasEtsyPlanAsync(string userId, CancellationToken cancellationToken)
+    {
+        // Kredi kaydı olmayan kullanıcı henüz Free'dir (kayıt ilk erişimde oluşur).
+        var credits = await _creditsRepository.GetByUserIdAsync(userId, cancellationToken);
+        return SubscriptionPlanCatalog.ResolveOrFree(credits?.Plan).Plan != SubscriptionPlan.Free;
+    }
+
+    private async Task EnsureEtsyPlanAsync(string userId, CancellationToken cancellationToken)
+    {
+        if (!await HasEtsyPlanAsync(userId, cancellationToken))
+        {
+            throw new BusinessRuleException("Etsy entegrasyonu Pro ve Enterprise planlarında kullanılabilir.");
+        }
     }
 
     public Task<PendingConnectionState?> ConsumeOAuthStateAsync(string state, CancellationToken cancellationToken = default)
@@ -64,6 +85,7 @@ public sealed class EtsyService : IEtsyService
 
     public async Task<EtsyConnection> ExchangeCodeForTokensAsync(string userId, string keystring, string sharedSecret, string authorizationCode, string codeVerifier, string redirectUri, CancellationToken cancellationToken = default)
     {
+        await EnsureEtsyPlanAsync(userId, cancellationToken);
         _logger.LogInformation("Exchanging OAuth code for tokens. User: {UserId}", userId);
 
         var tokenResponse = await _apiClient.ExchangeCodeForTokensAsync(keystring, sharedSecret, authorizationCode, codeVerifier, redirectUri, cancellationToken);
@@ -179,6 +201,7 @@ public sealed class EtsyService : IEtsyService
 
     public async Task<List<CatalogProduct>> FetchAndImportEtsyListingsAsync(string userId, CancellationToken cancellationToken = default)
     {
+        await EnsureEtsyPlanAsync(userId, cancellationToken);
         var connections = await _connectionRepository.GetActiveForUserAsync(userId, cancellationToken);
 
         var importedProducts = new List<CatalogProduct>();
@@ -299,6 +322,13 @@ public sealed class EtsyService : IEtsyService
     public async Task<EtsyOrderSyncResult> ProcessEtsyOrderSyncAsync(string userId, string shopId, string receiptId, CancellationToken cancellationToken = default)
     {
         var result = new EtsyOrderSyncResult();
+        if (!await HasEtsyPlanAsync(userId, cancellationToken))
+        {
+            // Webhook da bu yoldan gelir: hata yerine boş sonuç dönülür ki Etsy bildirimi tekrar tekrar göndermesin.
+            _logger.LogInformation("Etsy order sync skipped: seller {UserId} is on the Free plan.", userId);
+            return result;
+        }
+
         var connection = await RefreshAccessTokenAsync(userId, shopId, cancellationToken);
 
         _logger.LogInformation("Processing Etsy order sync. ReceiptId: {ReceiptId}", receiptId);
@@ -410,6 +440,17 @@ public sealed class EtsyService : IEtsyService
                     "Created GoodTrack order {OrderCode} (Etsy receipt {ReceiptId}, transaction {TransactionId}) automatically from Etsy purchase.",
                     orderCode, receipt.ReceiptId, transactionKey);
             }
+            catch (DbUpdateException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Yukarıdaki kontrol ile kayıt arasında aynı siparişi başka bir eşitleme oluşturmuş olabilir;
+                // unique index ikinci kaydı reddeder ve kredi düşümü geri alınır. Başka bir DB hatası yutulmaz.
+                if (!await _productRepository.ExistsByEtsyTransactionAsync(userId, transactionKey, cancellationToken))
+                {
+                    throw;
+                }
+
+                _logger.LogInformation("Order for Etsy transaction {TransactionId} was created concurrently. Skipping.", transactionKey);
+            }
             catch (InsufficientCreditsException)
             {
                 result.SkippedInsufficientCredits++;
@@ -482,6 +523,7 @@ public sealed class EtsyService : IEtsyService
 
     public async Task<EtsyOrderSyncResult> SyncRecentOrdersAsync(string userId, CancellationToken cancellationToken = default)
     {
+        await EnsureEtsyPlanAsync(userId, cancellationToken);
         var total = new EtsyOrderSyncResult();
         var connections = await _connectionRepository.GetActiveForUserAsync(userId, cancellationToken);
 

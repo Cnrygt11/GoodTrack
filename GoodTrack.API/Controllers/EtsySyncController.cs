@@ -126,6 +126,10 @@ public class EtsySyncController : BaseApiController
                 new { count = imported.Count },
                 "Etsy mağazanızdaki ürünler başarıyla GoodTrack kataloğuna çekildi. Lütfen katalog sayfasından üretici atamalarını tamamlayınız."));
         }
+        catch (BusinessRuleException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message));
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Listings sync failed for user {UserId}", userId);
@@ -154,6 +158,10 @@ public class EtsySyncController : BaseApiController
             return Ok(new ApiResponse<object>(
                 new { created = result.Created, skippedInsufficientCredits = result.SkippedInsufficientCredits },
                 message));
+        }
+        catch (BusinessRuleException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message));
         }
         catch (Exception ex)
         {

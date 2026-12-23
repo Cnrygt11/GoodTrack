@@ -609,6 +609,7 @@ namespace GoodTrack.API.Migrations
                         .HasDatabaseName("ix_products_seller_id_etsy_receipt_id");
 
                     b.HasIndex("SellerId", "EtsyTransactionId")
+                        .IsUnique()
                         .HasDatabaseName("ix_products_seller_id_etsy_transaction_id");
 
                     b.HasIndex("ManufacturerId", "Status", "CreatedAt")

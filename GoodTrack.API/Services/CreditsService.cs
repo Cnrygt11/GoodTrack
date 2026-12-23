@@ -37,8 +37,23 @@ public sealed class CreditsService : ICreditsService
         }
 
         record = CreateFreeCredits(userId);
-        await _creditsRepository.SaveAsync(record, cancellationToken);
-        return record;
+        try
+        {
+            await _creditsRepository.SaveAsync(record, cancellationToken);
+            return record;
+        }
+        catch (DbUpdateException)
+        {
+            // Aynı kullanıcının eşzamanlı başka bir isteği kaydı önce oluşturmuş olabilir (UserId unique):
+            // o kaydı kullan. Kayıt yoksa hata başka bir nedendendir, yutulmaz.
+            var existing = await _creditsRepository.GetByUserIdAsync(userId, cancellationToken);
+            if (existing == null)
+            {
+                throw;
+            }
+
+            return existing;
+        }
     }
 
     private static UserCredit CreateFreeCredits(string userId)
@@ -196,8 +211,7 @@ public sealed class CreditsService : ICreditsService
         // Bakiye xmin ile optimistic-lock'lu; eşzamanlı sipariş düşümüyle çakışırsa
         // güncel değeri yükleyip sınırlı sayıda tekrar dene (DeductForOrderAsync ile aynı desen).
         const int maxAttempts = 3;
-        var record = await _creditsRepository.GetByUserIdAsync(userId, cancellationToken)
-            ?? CreateFreeCredits(userId);
+        var record = await GetOrCreateCreditsAsync(userId, cancellationToken);
 
         for (int attempt = 1; ; attempt++)
         {

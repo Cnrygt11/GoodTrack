@@ -10,6 +10,8 @@ import styles from '../EtsyIntegration.module.css';
  */
 interface EtsyActiveStoresListProps {
   connections: EtsyConnectionInfo[];
+  /** Free planda eşitleme kapalıdır; bağlantı yine de kesilebilir. */
+  canSync: boolean;
   platformWebhookConfigured: boolean;
   syncListingsLoading: boolean;
   syncOrdersLoading: boolean;
@@ -20,6 +22,7 @@ interface EtsyActiveStoresListProps {
 
 export function EtsyActiveStoresList({
   connections,
+  canSync,
   platformWebhookConfigured,
   syncListingsLoading,
   syncOrdersLoading,
@@ -57,7 +60,7 @@ export function EtsyActiveStoresList({
             </button>
           </div>
 
-          {platformWebhookConfigured && (
+          {canSync && platformWebhookConfigured && (
             <div className={styles.webhookSection}>
               <div className={styles.webhookInfoNote}>
                 <CheckCircle2 size={14} style={{ color: 'var(--success)', flexShrink: 0 }} />
@@ -71,39 +74,41 @@ export function EtsyActiveStoresList({
         </div>
       ))}
 
-      <div className={styles.syncGrid}>
-        <div className={styles.syncCard}>
-          <h5 className={styles.syncTitle}>Kataloğu Eşitle</h5>
-          <button
-            className={`btn-primary ${styles.etsyButton} ${styles.syncListingsBtn}`}
-            onClick={handleSyncListings}
-            disabled={syncListingsLoading}
-          >
-            {syncListingsLoading ? (
-              <Loader2 className="animate-spin" size={14} />
-            ) : (
-              <Sparkles size={14} />
-            )}
-            Tümü Kataloğa Çek
-          </button>
-        </div>
+      {canSync && (
+        <div className={styles.syncGrid}>
+          <div className={styles.syncCard}>
+            <h5 className={styles.syncTitle}>Kataloğu Eşitle</h5>
+            <button
+              className={`btn-primary ${styles.etsyButton} ${styles.syncListingsBtn}`}
+              onClick={handleSyncListings}
+              disabled={syncListingsLoading}
+            >
+              {syncListingsLoading ? (
+                <Loader2 className="animate-spin" size={14} />
+              ) : (
+                <Sparkles size={14} />
+              )}
+              Tümü Kataloğa Çek
+            </button>
+          </div>
 
-        <div className={styles.syncCard}>
-          <h5 className={styles.syncTitle}>Siparişleri Tara</h5>
-          <button
-            className={`btn-secondary ${styles.syncOrdersBtn}`}
-            onClick={handleSyncOrders}
-            disabled={syncOrdersLoading}
-          >
-            {syncOrdersLoading ? (
-              <Loader2 className="animate-spin" size={14} />
-            ) : (
-              <RefreshCw size={14} />
-            )}
-            Şimdi Eşitle
-          </button>
+          <div className={styles.syncCard}>
+            <h5 className={styles.syncTitle}>Siparişleri Tara</h5>
+            <button
+              className={`btn-secondary ${styles.syncOrdersBtn}`}
+              onClick={handleSyncOrders}
+              disabled={syncOrdersLoading}
+            >
+              {syncOrdersLoading ? (
+                <Loader2 className="animate-spin" size={14} />
+              ) : (
+                <RefreshCw size={14} />
+              )}
+              Şimdi Eşitle
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

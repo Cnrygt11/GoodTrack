@@ -39,12 +39,21 @@ public sealed class PostgresCreditsRepository : ICreditsRepository
         {
             userCredit.Id = Guid.NewGuid().ToString();
             await _context.UserCredits.AddAsync(userCredit, cancellationToken);
-        }
-        else
-        {
-            _context.UserCredits.Update(userCredit);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // Eklenemeyen kayıt izlenmeye devam ederse sonraki her SaveChanges onu yeniden eklemeyi dener.
+                _context.Entry(userCredit).State = EntityState.Detached;
+                throw;
+            }
+
+            return;
         }
 
+        _context.UserCredits.Update(userCredit);
         await _context.SaveChangesAsync(cancellationToken);
     }
 

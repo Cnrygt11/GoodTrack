@@ -64,6 +64,7 @@ public class EtsyWebhookControllerTests : IDisposable
             new PostgresUserRepository(_context),
             _productServiceMock.Object,
             _orderWorkflowMock.Object,
+            new PostgresCreditsRepository(_context),
             Mock.Of<ILogger<EtsyService>>());
 
         _controller = BuildController();
@@ -205,6 +206,19 @@ public class EtsyWebhookControllerTests : IDisposable
 
         result.Should().BeOfType<OkResult>();
         _orderWorkflowMock.Verify(s => s.ApplyExternalCancellationAsync("u1", "o1", It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleWebhook_OrderPaid_FreePlanSeller_IsAcknowledgedWithoutImport()
+    {
+        // Free planda Etsy kapalı: 200 dönülür ki Etsy aynı bildirimi tekrar tekrar göndermesin.
+        SeedActiveConnection();
+        SetRequest(CanceledPayload().Replace("order.canceled", "order.paid"));
+
+        var result = await _controller.HandleWebhook(CancellationToken.None);
+
+        result.Should().BeOfType<OkResult>();
+        _apiClientMock.VerifyNoOtherCalls();
     }
 
     [Fact]

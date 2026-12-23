@@ -244,6 +244,9 @@ export const translations = {
       'Bu metin bir taslaktır; yayına almadan önce gerçek şirket/iletişim bilgileriyle güncellenmeli ve hukuki incelemeden geçirilmelidir.',
     privacyTitle: 'Gizlilik Politikası',
     termsTitle: 'Kullanım Koşulları',
+    etsyPlanRequiredTitle: 'Etsy entegrasyonu Pro planıyla açılır',
+    etsyPlanRequiredText:
+      'Mağaza bağlamak, ürün ve sipariş eşitlemek için Pro veya Enterprise planına geçin.',
     etsyTrademarkNote:
       'Etsy®, Etsy, Inc.’in tescilli ticari markasıdır. GoodTrack bağımsız bir uygulamadır; Etsy tarafından geliştirilmemiş, desteklenmez veya onaylanmaz. Entegrasyon Etsy Open API üzerinden sağlanır.',
     // Etsy'nin API kullanım koşullarının istediği BİREBİR atıf kalıbı — her dilde İngilizce
@@ -895,6 +898,9 @@ export const translations = {
       'This document is a draft; before going live it must be updated with real company/contact details and reviewed by legal counsel.',
     privacyTitle: 'Privacy Policy',
     termsTitle: 'Terms of Service',
+    etsyPlanRequiredTitle: 'Etsy integration is available on Pro',
+    etsyPlanRequiredText:
+      'Upgrade to Pro or Enterprise to connect a shop and sync listings and orders.',
     etsyTrademarkNote:
       'Etsy® is a registered trademark of Etsy, Inc. GoodTrack is an independent application, not developed, endorsed, or certified by Etsy. The integration is provided through the Etsy Open API.',
     etsyOfficialAttribution:

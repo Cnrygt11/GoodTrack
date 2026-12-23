@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
 import { connectionKeys } from '../hooks/useConnectionsData';
 import { productKeys } from '../hooks/useProductsData';
+import { creditsKeys } from '../hooks/useCredits';
 import { api, getHubUrl, ApiError, Product } from '../services/apiClient';
 import { AUTH_STORAGE_KEYS } from '../constants/authKeys';
 
@@ -50,6 +51,9 @@ export function SignalRProvider({ children }: { children: React.ReactNode }) {
     newConnection.on('ReceiveOrderUpdate', (orderId?: string) => {
       if (import.meta.env.DEV)
         console.log('[SignalR] Received Order Update Notification.', orderId);
+
+      // Sipariş oluşması/iptali bakiyeyi değiştirebilir (üretici onayı ve Etsy aktarımı dahil).
+      queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
 
       // Payload yoksa (eski davranış) tam listeyi tazele.
       if (!orderId) {

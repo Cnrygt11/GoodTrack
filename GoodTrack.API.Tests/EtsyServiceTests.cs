@@ -10,6 +10,7 @@ using Moq;
 using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
+using GoodTrack.API.Constants;
 using GoodTrack.API.DTOs.Etsy;
 using GoodTrack.API.DTOs.Product;
 using GoodTrack.API.Infrastructure;
@@ -28,6 +29,7 @@ public class EtsyServiceTests : IDisposable
     private readonly Mock<IEtsyConnectionRepository> _connectionRepositoryMock = new();
     private readonly Mock<IProductService> _productServiceMock = new();
     private readonly Mock<IOrderWorkflowService> _orderWorkflowMock = new();
+    private readonly Mock<ICreditsRepository> _creditsRepositoryMock = new();
     private readonly EtsyService _service;
 
     public EtsyServiceTests()
@@ -48,8 +50,15 @@ public class EtsyServiceTests : IDisposable
             new PostgresUserRepository(_context),
             _productServiceMock.Object,
             _orderWorkflowMock.Object,
+            _creditsRepositoryMock.Object,
             Mock.Of<ILogger<EtsyService>>());
+
+        SetPlan(SubscriptionPlan.Pro);
     }
+
+    private void SetPlan(string plan) => _creditsRepositoryMock
+        .Setup(r => r.GetByUserIdAsync("u1", It.IsAny<CancellationToken>()))
+        .ReturnsAsync(new UserCredit { UserId = "u1", Plan = plan });
 
     public void Dispose()
     {
@@ -396,6 +405,104 @@ public class EtsyServiceTests : IDisposable
         _productServiceMock.Verify(s => s.CreateOrderAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CreateProductDto>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessEtsyOrderSync_ConcurrentSyncCreatedOrder_SkipsItAndContinues()
+    {
+        // İki eşitleme aynı anda çalışır: ön kontrol "yok" der, ama kayıt anında diğeri kazanmıştır.
+        SeedCatalogProduct();
+        SetupReceipt(new EtsyReceipt
+        {
+            ReceiptId = 9000,
+            Name = "Müşteri",
+            Transactions = new List<EtsyTransaction>
+            {
+                new() { TransactionId = 501, ListingId = 111, Quantity = 1, Title = "Ürün" },
+                new() { TransactionId = 502, ListingId = 111, Quantity = 1, Title = "Ürün" },
+            }
+        });
+        _productServiceMock
+            .Setup(s => s.CreateOrderAsync("u1", It.IsAny<string>(),
+                It.Is<CreateProductDto>(d => d.EtsyTransactionId == 501), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                _context.Products.Add(EtsyOrder("winner", 501));
+                await _context.SaveChangesAsync();
+                throw new DbUpdateException("duplicate key");
+            });
+
+        var result = await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        result.Created.Should().Be(1);
+        result.SkippedInsufficientCredits.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ProcessEtsyOrderSync_UnrelatedDatabaseError_IsNotSwallowed()
+    {
+        SeedCatalogProduct();
+        SetupReceipt(new EtsyReceipt
+        {
+            ReceiptId = 9000,
+            Name = "Müşteri",
+            Transactions = new List<EtsyTransaction>
+            {
+                new() { TransactionId = 501, ListingId = 111, Quantity = 1, Title = "Ürün" },
+            }
+        });
+        _productServiceMock
+            .Setup(s => s.CreateOrderAsync("u1", It.IsAny<string>(), It.IsAny<CreateProductDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException("disk full"));
+
+        var act = () => _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+    }
+
+    [Fact]
+    public async Task Database_RejectsSecondOrderForSameEtsyTransaction_ButAllowsManualOrders()
+    {
+        _context.Products.AddRange(EtsyOrder("a", 501), EtsyOrder("manual-1", null), EtsyOrder("manual-2", null));
+        await _context.SaveChangesAsync();
+        _context.Products.Add(EtsyOrder("b", 501));
+
+        var act = () => _context.SaveChangesAsync();
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+    }
+
+    private static Product EtsyOrder(string id, long? transactionId) => new()
+    {
+        Id = id,
+        Code = "SKU-1",
+        SellerId = "u1",
+        ManufacturerId = "m1",
+        Status = "awaiting",
+        EtsyTransactionId = transactionId,
+        CreatedAt = DateTime.UtcNow
+    };
+
+    [Theory]
+    [InlineData("connect")]
+    [InlineData("callback")]
+    [InlineData("listings")]
+    [InlineData("orders")]
+    public async Task FreePlan_CannotUseEtsy(string operation)
+    {
+        SetPlan(SubscriptionPlan.Free);
+
+        Func<Task> act = operation switch
+        {
+            "connect" => () => _service.GenerateOAuthUrlAsync("u1", "key", "https://cb", "https://fe"),
+            "callback" => () => _service.ExchangeCodeForTokensAsync("u1", "key", "secret", "code", "verifier", "https://cb"),
+            "listings" => () => _service.FetchAndImportEtsyListingsAsync("u1"),
+            _ => () => _service.SyncRecentOrdersAsync("u1"),
+        };
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).WithMessage("*Pro*");
+        _apiClientMock.VerifyNoOtherCalls();
+        _oauthServiceMock.VerifyNoOtherCalls();
     }
 
     [Fact]

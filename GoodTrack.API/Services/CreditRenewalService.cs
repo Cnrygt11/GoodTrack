@@ -18,7 +18,7 @@ namespace GoodTrack.API.Services;
 /// yakalanana kadar birer ay ilerletilir (uzun kapalılıkta tek turda güncel vadeye gelir).
 ///
 /// Kayıt sayısı küçük olduğundan (kullanıcı başına 1 satır) tek tek yükleyip kaydetmek
-/// yeterlidir; xmin çakışmasında kayıt atlanır, sonraki turda yeniden denenir.
+/// yeterlidir; xmin çakışmasında kayıt güncel değeriyle yeniden yüklenip aynı turda tekrar denenir.
 /// </summary>
 public sealed class CreditRenewalService : BackgroundService
 {
@@ -60,7 +60,7 @@ public sealed class CreditRenewalService : BackgroundService
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task RenewDueCreditsAsync(CancellationToken cancellationToken)
+    internal async Task RenewDueCreditsAsync(CancellationToken cancellationToken)
     {
         using var scope = _scopeFactory.CreateScope();
         var jobLock = scope.ServiceProvider.GetRequiredService<IJobLock>();
@@ -75,18 +75,9 @@ public sealed class CreditRenewalService : BackgroundService
             int renewed = 0;
             foreach (var record in due)
             {
-                ApplyRenewal(record, now);
-
-                try
+                if (await TryRenewAsync(creditsRepository, record, now, ct))
                 {
-                    await creditsRepository.SaveAsync(record, ct);
                     renewed++;
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    // Eşzamanlı sipariş düşümü/dolum kaydı değiştirdi: bu turda atla,
-                    // sonraki turda güncel değerle yeniden denenir.
-                    _logger.LogWarning("Kredi yenileme çakışması, kayıt atlandı. UserId: {UserId}", record.UserId);
                 }
             }
 
@@ -95,6 +86,37 @@ public sealed class CreditRenewalService : BackgroundService
                 _logger.LogInformation("Kredi yenileme: {Count} kullanıcının aylık kredisi tazelendi.", renewed);
             }
         }, cancellationToken);
+    }
+
+    private async Task<bool> TryRenewAsync(
+        ICreditsRepository creditsRepository, Models.UserCredit record, DateTime now, CancellationToken ct)
+    {
+        const int maxAttempts = 3;
+
+        // Yeniden yüklenen kaydın vadesi ilerlemişse başka bir işlem yenilemiştir; ikinci kez yenilenmez.
+        for (int attempt = 1; attempt <= maxAttempts && record.RenewsAt <= now; attempt++)
+        {
+            ApplyRenewal(record, now);
+
+            try
+            {
+                await creditsRepository.SaveAsync(record, ct);
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Eşzamanlı sipariş düşümü/dolum kaydı değiştirdi: güncel değeri yükle. Yüklenmezse kayıt
+                // context'te "değişmiş" kalır ve sıradaki kullanıcıların kaydını da başarısız kılar.
+                await creditsRepository.ReloadAsync(record, ct);
+            }
+        }
+
+        if (record.RenewsAt <= now)
+        {
+            _logger.LogWarning("Kredi yenileme çakışması, sonraki turda denenecek. UserId: {UserId}", record.UserId);
+        }
+
+        return false;
     }
 
     /// <summary>
