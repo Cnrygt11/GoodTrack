@@ -72,12 +72,12 @@ const english: Record<string, string> = {
   'Lütfen tüm alanları doldurun!': 'Fill in all fields.',
   'Tüm alanlar doldurulmalıdır!': 'Fill in all fields.',
   'Geçersiz rol seçimi.': 'Select a valid role.',
-  "Geçersiz rol! Sadece 'seller', 'mfr' veya 'admin' olabilir.": 'Select a valid account type.',
+  "Geçersiz rol! Sadece 'seller' veya 'mfr' olabilir.": 'Select a valid account type.',
   'Yetkisiz rol.': 'Your account type does not have access.',
   'Rol seçimi zorunludur.': 'Choose an account type.',
-  'Yönetici kaydı için geçersiz güvenlik anahtarı!': 'Invalid administrator registration key.',
-  'Yönetici kaydı şu anda sunucuda devre dışı bırakılmıştır.':
-    'Administrator registration is currently disabled.',
+  'Bu kullanıcı zaten yönetici.': 'This user is already an administrator.',
+  'Yalnızca aktif hesaplar yönetici yapılabilir.':
+    'Only active accounts can be made administrators.',
   'Token ve Refresh Token zorunludur!': 'Please sign in again.',
   'Yenileme isteği verisi eksik.': 'Please sign in again.',
   'Geçersiz refresh token / Invalid refresh token': 'Invalid session. Please sign in again.',
@@ -126,7 +126,8 @@ const english: Record<string, string> = {
   'Yalnızca üretimdeki siparişler için iptal talebi oluşturulabilir.':
     'Cancellation requests are only available for orders in production.',
   'Sipariş bulunamadı veya erişim yetkiniz yok.': 'Order not found or access denied.',
-  'Sadece bekleyen listesindeki siparişleri silebilirsiniz!': 'Only pending orders can be deleted.',
+  'Üretimi tamamlanmış sipariş iptal edilemez.':
+    'An order whose production is finished cannot be cancelled.',
   'Yalnızca bağlantılı olduğunuz üreticilere sipariş gönderebilirsiniz.':
     'You can only send orders to connected manufacturers.',
   'Geçersiz üretici kimliği.': 'Invalid manufacturer ID.',

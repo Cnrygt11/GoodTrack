@@ -100,6 +100,13 @@ public class Product
 
     public bool CancelRequested { get; set; }
 
+    /// <summary>
+    /// Sipariş, aylık plan kredisi yerine satın alınmış krediyle mi ödendi? İptalde iade
+    /// aynı kaynağa yapılır.
+    /// </summary>
+    [JsonIgnore]
+    public bool PaidWithPurchasedCredit { get; set; }
+
     // ── Etsy kaynaklı sipariş meta verisi ────────────────────────────────────
     // Code artık ürünün SKU'sudur; Etsy kimliği bu alanlarda tutulur.
     // Duplicate önleme EtsyTransactionId, iptal eşleştirmesi EtsyReceiptId üzerinden yapılır.

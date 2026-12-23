@@ -367,4 +367,36 @@ public class ProductServiceTests : IDisposable
         result!.CustomerName.Should().Be("Ada Lovelace");
         result.ShippingAddress.Should().Be("1 Main St, London, GB");
     }
+
+    [Fact]
+    public async Task CancelOrder_TwoConcurrentRequests_RefundsOnlyOnce()
+    {
+        _context.Users.Add(new User { Id = "s1", Username = "s1", PasswordHash = "hash", Role = Roles.Seller });
+        _context.UserCredits.Add(new UserCredit { Id = "c1", UserId = "s1", Plan = SubscriptionPlan.Free, Credits = 4 });
+        _context.Products.Add(new Product { Id = "o1", Code = "X", SellerId = "s1", ManufacturerId = "m1", Status = OrderStatus.Awaiting });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        // İkinci istek siparişi, birincisi iptal etmeden önce okumuş olur.
+        await using var other = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options,
+            Mock.Of<Microsoft.AspNetCore.Http.IHttpContextAccessor>());
+        await other.Products.FindAsync("o1");
+
+        await Workflow(_context).UpdateOrderStatusAsync("s1", Roles.Seller, "o1", OrderStatus.Cancelled);
+        var second = () => Workflow(other).UpdateOrderStatusAsync("s1", Roles.Seller, "o1", OrderStatus.Cancelled);
+
+        await second.Should().ThrowAsync<DbUpdateConcurrencyException>();
+        // Reddedilen iade aynı context'teki sonraki kayıtta da sızmamalı.
+        await other.SaveChangesAsync();
+        (await _context.UserCredits.AsNoTracking().SingleAsync()).Credits.Should().Be(5);
+
+        static OrderWorkflowService Workflow(AppDbContext context) => new(
+            new PostgresProductRepository(context),
+            Mock.Of<INotificationService>(),
+            Mock.Of<IImageStorageService>(),
+            Mock.Of<IImageCleanupService>(),
+            new CreditsService(new PostgresCreditsRepository(context)),
+            Mock.Of<Microsoft.Extensions.Logging.ILogger<OrderWorkflowService>>());
+    }
 }

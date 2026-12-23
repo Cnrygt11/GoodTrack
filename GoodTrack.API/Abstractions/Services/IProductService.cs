@@ -14,7 +14,6 @@ public interface IProductService
     Task<PagedResultDto<ProductResponseDto>> GetArchivedProductsAsync(string userId, string role, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<ProductResponseDto> CreateOrderAsync(string sellerId, string userName, CreateProductDto orderDto, CancellationToken cancellationToken = default);
     Task<ProductResponseDto> UpdateProductAsync(string sellerId, string orderId, UpdateProductDto updatedOrderDto, CancellationToken cancellationToken = default);
-    Task DeleteProductAsync(string sellerId, string orderId, CancellationToken cancellationToken = default);
     Task<ProductResponseDto?> GetProductByIdAsync(string userId, string role, string orderId, CancellationToken cancellationToken = default);
     Task MarkStatusAsReadAsync(string userId, string role, string status);
 }

@@ -133,16 +133,6 @@ public sealed class PostgresProductRepository : IProductRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task DeleteAsync(string id, CancellationToken cancellationToken = default)
-    {
-        var product = await _context.Products.FindAsync(new object?[] { id }, cancellationToken);
-        if (product != null)
-        {
-            _context.Products.Remove(product);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-    }
-
     public async Task MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default)
     {
         var query = _context.Products.AsQueryable();

@@ -98,7 +98,6 @@ export default function SellerPage() {
     handleSubmit,
     handleAddFieldSubmit,
     handleRemoveField,
-    handleDeleteClick,
     handleCancelOrder,
     handleRequestCancel,
     handleVerifyOrder,
@@ -116,7 +115,6 @@ export default function SellerPage() {
   const cardActions: SellerOrderCardActions = React.useMemo(
     () => ({
       onEdit: handleEditClick,
-      onDelete: handleDeleteClick,
       onCancel: handleCancelOrder,
       onRequestCancel: handleRequestCancel,
       onVerify: handleVerifyOrder,
@@ -127,7 +125,6 @@ export default function SellerPage() {
     }),
     [
       handleEditClick,
-      handleDeleteClick,
       handleCancelOrder,
       handleRequestCancel,
       handleVerifyOrder,

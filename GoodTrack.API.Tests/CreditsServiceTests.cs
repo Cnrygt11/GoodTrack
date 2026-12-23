@@ -187,6 +187,7 @@ public class CreditsServiceTests
         var result = await _creditsService.TopUpAsync(userId, "small"); // 25 kredi
 
         result.Credits.Should().Be(28);
+        result.PurchasedCredits.Should().Be(25);
         _creditsRepositoryMock.Verify(r => r.SaveAsync(existingRecord, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -229,6 +230,42 @@ public class CreditsServiceTests
         CreditRenewalService.ApplyRenewal(record, now);
 
         record.Credits.Should().Be(210);
+    }
+
+    [Theory]
+    [InlineData(25, 25, 175)]   // yalnız satın alınan kalmış: aylık 150 + 25
+    [InlineData(100, 25, 175)]  // kullanılmayan 75 aylık kredi birikmez
+    [InlineData(175, 25, 175)]  // hiç harcanmamış ay da birikmez
+    public void ApplyRenewal_KeepsPurchasedCredits_WithoutAccumulatingMonthly(int credits, int purchased, int expected)
+    {
+        var now = DateTime.UtcNow;
+        var record = new UserCredit
+        {
+            Plan = SubscriptionPlan.Pro,
+            Credits = credits,
+            PurchasedCredits = purchased,
+            RenewsAt = now.AddMinutes(-1)
+        };
+
+        CreditRenewalService.ApplyRenewal(record, now);
+
+        record.Credits.Should().Be(expected);
+        record.PurchasedCredits.Should().Be(purchased);
+    }
+
+    [Theory]
+    [InlineData(6, 5, false, 5, 5)] // önce aylık kredi harcanır
+    [InlineData(5, 5, true, 4, 4)]  // aylık bitince satın alınan
+    public async Task DeductForOrderAsync_SpendsMonthlyCreditsFirst(
+        int credits, int purchased, bool usesPurchased, int expectedCredits, int expectedPurchased)
+    {
+        var record = new UserCredit { UserId = "u", Plan = SubscriptionPlan.Free, Credits = credits, PurchasedCredits = purchased };
+        _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
+
+        (await _creditsService.DeductForOrderAsync("u")).Should().Be(usesPurchased);
+
+        record.Credits.Should().Be(expectedCredits);
+        record.PurchasedCredits.Should().Be(expectedPurchased);
     }
 
     [Fact]

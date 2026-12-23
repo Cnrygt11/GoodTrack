@@ -161,25 +161,6 @@ public class ProductsController : BaseApiController
         return Ok(new ApiResponse<ProductResponseDto>(response));
     }
 
-    [HttpDelete("{id}")]
-    [Authorize(Roles = Roles.Seller)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Delete(string id)
-    {
-        if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
-
-        if (string.IsNullOrWhiteSpace(id))
-        {
-            return BadRequest(ApiResponse.Fail(Messages.Order.InvalidId));
-        }
-
-        _logger.LogInformation("Seller {UserId} deleting order {Id}", userId, id);
-        await _productService.DeleteProductAsync(userId, id);
-        return Ok(ApiResponse.Ok("Sipariş başarıyla silindi."));
-    }
-
     [HttpPost("read-status")]
     public async Task<IActionResult> MarkStatusAsRead([FromBody] MarkStatusReadRequest request)
     {

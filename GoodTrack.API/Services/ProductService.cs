@@ -231,7 +231,7 @@ public sealed class ProductService : IProductService
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                await _creditsService.DeductForOrderAsync(sellerId);
+                order.PaidWithPurchasedCredit = await _creditsService.DeductForOrderAsync(sellerId);
                 order.Image = await _imageStorageService.StoreImageAsync(order.Image);
                 await _productRepository.SaveAsync(order);
                 await transaction.CommitAsync();
@@ -357,52 +357,6 @@ public sealed class ProductService : IProductService
         await _notificationService.NotifyUsersAsync(usersToNotify, SignalRMethods.ReceiveOrderUpdate, existing.Id);
 
         return MapToResponseDto(existing);
-    }
-
-    public async Task DeleteProductAsync(string sellerId, string orderId, CancellationToken cancellationToken = default)
-    {
-        var existing = await _productRepository.GetByIdAsync(orderId, cancellationToken);
-        if (existing == null)
-        {
-            throw new KeyNotFoundException(Messages.Order.NotFound);
-        }
-
-        if (existing.SellerId != sellerId)
-        {
-            throw new UnauthorizedAccessException("Bu siparişi silme yetkiniz yok!");
-        }
-
-        if (existing.Status != OrderStatus.Awaiting)
-        {
-            throw new BusinessRuleException("Sadece bekleyen listesindeki siparişleri silebilirsiniz!");
-        }
-
-        string mfrId = existing.ManufacturerId;
-        string? image = existing.Image;
-        string? defectImage = existing.DefectImage;
-
-        // EF Core Database Transaction başlatılıyor
-        using var transaction = await _context.Database.BeginTransactionAsync();
-        try
-        {
-            await _productRepository.DeleteAsync(orderId);
-            await _creditsService.RefundCreditAsync(sellerId);
-
-            // Adımlar başarılıysa commit et
-            await transaction.CommitAsync();
-        }
-        catch (Exception)
-        {
-            // Adımlardan biri hata verirse tüm işlemleri geri al (Rollback)
-            await transaction.RollbackAsync();
-            throw;
-        }
-
-        await _imageCleanupService.DeleteOrderImageIfUnusedAsync(image, sellerId, orderId);
-        await _imageCleanupService.DeleteDefectImageIfUnusedAsync(defectImage, sellerId, orderId);
-
-        // Silme: id gönderilir; istemci getProductById 404 alıp kaydı cache'ten çıkarır.
-        await _notificationService.NotifyUsersAsync(new[] { mfrId, sellerId }, SignalRMethods.ReceiveOrderUpdate, orderId);
     }
 
     public async Task<ProductResponseDto?> GetProductByIdAsync(string userId, string role, string orderId, CancellationToken cancellationToken = default)

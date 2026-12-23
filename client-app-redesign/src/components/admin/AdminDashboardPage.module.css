@@ -152,6 +152,13 @@
   color: var(--danger);
 }
 
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.promote,
 .remove {
   display: inline-grid;
   place-items: center;
@@ -165,11 +172,21 @@
   cursor: pointer;
 }
 
+.promote {
+  color: var(--text);
+}
+
+.promote:hover:not(:disabled) {
+  border-color: currentColor;
+  background: var(--surface2);
+}
+
 .remove:hover:not(:disabled) {
   border-color: currentColor;
   background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
+.promote:disabled,
 .remove:disabled {
   opacity: 0.5;
   cursor: wait;

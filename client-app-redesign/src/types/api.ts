@@ -168,8 +168,7 @@ export interface RegisterPayload {
   phoneNumber: string;
   password: string;
   confirmPassword: string;
-  role: 'seller' | 'mfr' | 'admin';
-  adminSecret?: string;
+  role: 'seller' | 'mfr';
 }
 
 export interface AdminUser {

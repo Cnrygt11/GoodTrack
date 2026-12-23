@@ -12,9 +12,9 @@ using GoodTrack.API.Constants;
 namespace GoodTrack.API.Services;
 
 /// <summary>
-/// Aylık kredi yenileme job'ı: vadesi gelen (RenewsAt &lt;= şimdi) kayıtlarda bakiyeyi planın
-/// aylık kredisine TAMAMLAR — <c>Credits = max(mevcut, planAylık)</c>. Böylece satın alınan
-/// kredi paketleri asla silinmez, kullanılmayan aylık krediler de birikmez. RenewsAt, vade
+/// Aylık kredi yenileme job'ı: vadesi gelen (RenewsAt &lt;= şimdi) kayıtlarda bakiyenin aylık
+/// kısmını planın aylık kredisine TAMAMLAR — <c>Credits = max(aylık kalan, planAylık) + satın alınan</c>.
+/// Böylece satın alınan krediler olduğu gibi devreder, kullanılmayan aylık krediler birikmez. RenewsAt, vade
 /// yakalanana kadar birer ay ilerletilir (uzun kapalılıkta tek turda güncel vadeye gelir).
 ///
 /// Kayıt sayısı küçük olduğundan (kullanıcı başına 1 satır) tek tek yükleyip kaydetmek
@@ -98,14 +98,14 @@ public sealed class CreditRenewalService : BackgroundService
     }
 
     /// <summary>
-    /// Yenileme semantiği (test edilebilir): bakiye planın aylık kredisine TAMAMLANIR
-    /// (max — paket kredileri korunur, aylık krediler birikmez); RenewsAt vade yakalanana
+    /// Yenileme semantiği (test edilebilir): bakiyenin aylık kısmı planın aylık kredisine
+    /// TAMAMLANIR (aylık krediler birikmez), satın alınan krediler üzerine eklenir; RenewsAt vade yakalanana
     /// kadar birer ay ilerletilir.
     /// </summary>
     internal static void ApplyRenewal(Models.UserCredit record, DateTime nowUtc)
     {
         var plan = SubscriptionPlanCatalog.ResolveOrFree(record.Plan);
-        record.Credits = Math.Max(record.Credits, plan.MonthlyCredits);
+        CreditsService.TopUpMonthlyCredits(record, plan);
 
         while (record.RenewsAt <= nowUtc)
         {

@@ -22,17 +22,20 @@ public class AdminController : BaseApiController
     private readonly IUserRepository _userRepository;
     private readonly IFeedbackRepository _feedbackRepository;
     private readonly ICreditsService _creditsService;
+    private readonly IAuthService _authService;
     private readonly ILogger<AdminController> _logger;
 
     public AdminController(
         IUserRepository userRepository,
         IFeedbackRepository feedbackRepository,
         ICreditsService creditsService,
+        IAuthService authService,
         ILogger<AdminController> logger)
     {
         _userRepository = userRepository;
         _feedbackRepository = feedbackRepository;
         _creditsService = creditsService;
+        _authService = authService;
         _logger = logger;
     }
 
@@ -74,6 +77,14 @@ public class AdminController : BaseApiController
             "Admin {AdminId} granted {Amount} credits to user {UserId}. New balance: {Balance}.",
             GetCurrentUserId(), request.Amount, id, balance);
         return Ok(ApiResponse<int>.Ok(balance));
+    }
+
+    [HttpPost("users/{id}/promote")]
+    public async Task<IActionResult> PromoteToAdmin(string id)
+    {
+        var username = await _authService.PromoteToAdminAsync(id);
+        _logger.LogWarning("Admin {AdminId} promoted user {UserId} to admin.", GetCurrentUserId(), id);
+        return Ok(ApiResponse.Ok($"'{username}' artık yönetici."));
     }
 
     [HttpDelete("users/{id}")]

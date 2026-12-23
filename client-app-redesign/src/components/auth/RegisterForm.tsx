@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { TranslationKey } from '../../services/translations';
 
@@ -21,10 +21,8 @@ interface RegisterFormProps {
   setRegPassword: (v: string) => void;
   regConfirm: string;
   setRegConfirm: (v: string) => void;
-  regRole: 'seller' | 'mfr' | 'admin';
-  setRegRole: (v: 'seller' | 'mfr' | 'admin') => void;
-  adminSecret: string;
-  setAdminSecret: (v: string) => void;
+  regRole: 'seller' | 'mfr';
+  setRegRole: (v: 'seller' | 'mfr') => void;
   onSubmit: (e: React.FormEvent) => void;
   submitting: boolean;
   getFieldClassName: (fieldName: string) => string;
@@ -53,8 +51,6 @@ export default function RegisterForm({
   setRegConfirm,
   regRole,
   setRegRole,
-  adminSecret,
-  setAdminSecret,
   onSubmit,
   submitting,
   getFieldClassName,
@@ -62,8 +58,6 @@ export default function RegisterForm({
   formErrors,
   showErrors,
 }: RegisterFormProps) {
-  const [searchParams] = useSearchParams();
-  const adminMode = searchParams.get('adminMode') === 'true';
   const [showRegPassword, setShowRegPassword] = useState(false);
 
   return (
@@ -227,7 +221,7 @@ export default function RegisterForm({
         <select
           id="reg-role"
           value={regRole}
-          onChange={(e) => setRegRole(e.target.value as 'seller' | 'mfr' | 'admin')}
+          onChange={(e) => setRegRole(e.target.value as 'seller' | 'mfr')}
           className={getSelectClassName('regRole')}
         >
           <option value="seller">
@@ -236,25 +230,8 @@ export default function RegisterForm({
           <option value="mfr">
             {t('mfr')} {t('roleMfrInfo')}
           </option>
-          {adminMode && <option value="admin">{t('roleAdminLabel')}</option>}
         </select>
       </div>
-
-      {/* Admin Secret Field */}
-      {regRole === 'admin' && (
-        <div className="auth-field">
-          <label htmlFor="admin-secret">{t('adminSecretLabel')}</label>
-          <input
-            id="admin-secret"
-            type="password"
-            value={adminSecret}
-            onChange={(e) => setAdminSecret(e.target.value)}
-            placeholder={t('adminSecretPlaceholder')}
-            className={getFieldClassName('adminSecret')}
-            required
-          />
-        </div>
-      )}
 
       <button type="submit" className="auth-submit mfr" disabled={submitting}>
         {submitting ? <Loader2 className="animate-spin" size={18} /> : t('register')}

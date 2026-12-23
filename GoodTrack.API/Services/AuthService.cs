@@ -141,23 +141,10 @@ public sealed class AuthService : IAuthService
             throw new ArgumentException("Şifreler eşleşmiyor!");
         }
 
-        if (request.Role != Roles.Seller && request.Role != Roles.Mfr && request.Role != Roles.Admin)
+        // Admin rolü herkese açık kayıttan alınamaz; yalnız mevcut bir admin atayabilir (PromoteToAdminAsync).
+        if (request.Role != Roles.Seller && request.Role != Roles.Mfr)
         {
-            throw new ArgumentException("Geçersiz rol! Sadece 'seller', 'mfr' veya 'admin' olabilir.");
-        }
-
-        if (request.Role == Roles.Admin)
-        {
-            var adminSecret = _configuration["ADMIN_REGISTRATION_SECRET"] ?? Environment.GetEnvironmentVariable("ADMIN_REGISTRATION_SECRET");
-            if (string.IsNullOrEmpty(adminSecret))
-            {
-                throw new ArgumentException("Yönetici kaydı şu anda sunucuda devre dışı bırakılmıştır.");
-            }
-
-            if (request.AdminSecret != adminSecret)
-            {
-                throw new ArgumentException("Yönetici kaydı için geçersiz güvenlik anahtarı!");
-            }
+            throw new ArgumentException("Geçersiz rol! Sadece 'seller' veya 'mfr' olabilir.");
         }
 
         // Check unique username
@@ -301,6 +288,32 @@ public sealed class AuthService : IAuthService
         user.RefreshToken = string.Empty;
         user.RefreshTokenExpiryTime = null;
         await _userRepository.SaveAsync(user);
+    }
+
+    public async Task<string> PromoteToAdminAsync(string userId)
+    {
+        var user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+        {
+            throw new KeyNotFoundException(Messages.Auth.UserNotFound);
+        }
+
+        if (user.Role == Roles.Admin)
+        {
+            throw new BusinessRuleException("Bu kullanıcı zaten yönetici.");
+        }
+
+        if (!user.IsActive || user.DeactivatedAt != null)
+        {
+            throw new BusinessRuleException("Yalnızca aktif hesaplar yönetici yapılabilir.");
+        }
+
+        user.Role = Roles.Admin;
+        // Eski rolü taşıyan oturum yenilenemesin; yeni rol bir sonraki girişte geçerli olur.
+        user.RefreshToken = string.Empty;
+        user.RefreshTokenExpiryTime = null;
+        await _userRepository.SaveAsync(user);
+        return user.Username;
     }
 
     private string GenerateJwtToken(User user)

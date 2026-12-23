@@ -34,8 +34,6 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
     setRegConfirm,
     regRole,
     setRegRole,
-    adminSecret,
-    setAdminSecret,
     verificationPending,
     setVerificationPending,
     verificationUsername,
@@ -108,8 +106,6 @@ export default function AuthPage({ mode = 'login' }: AuthPageProps) {
               setRegConfirm={setRegConfirm}
               regRole={regRole}
               setRegRole={setRegRole}
-              adminSecret={adminSecret}
-              setAdminSecret={setAdminSecret}
               onSubmit={handleRegisterSubmit}
               submitting={submitting}
               getFieldClassName={getFieldClassName}

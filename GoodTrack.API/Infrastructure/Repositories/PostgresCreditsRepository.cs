@@ -49,6 +49,12 @@ public sealed class PostgresCreditsRepository : ICreditsRepository
     }
 
     /// <inheritdoc />
+    public Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
+    {
+        return _context.Entry(userCredit).ReloadAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<List<UserCredit>> GetDueForRenewalAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         return await _context.UserCredits

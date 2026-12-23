@@ -70,9 +70,14 @@ dotnet user-secrets set "Jwt:Key" "<en az 32 karakterlik güçlü anahtar>"
 # (Opsiyonel) Etsy entegrasyonu için:
 dotnet user-secrets set "Etsy:Keystring" "<etsy-keystring>"
 dotnet user-secrets set "Etsy:SharedSecret" "<etsy-shared-secret>"
+```
 
-# (Opsiyonel) Admin kaydı için:
-dotnet user-secrets set "ADMIN_REGISTRATION_SECRET" "<admin-kayıt-anahtarı>"
+#### İlk yönetici hesabı
+
+Kayıt ekranından yönetici hesabı açılamaz. Yeni yöneticileri mevcut bir yönetici, Yönetici Paneli'nden atar. Hiç yönetici yoksa önce normal bir hesap açın, ardından veritabanında bir kez şunu çalıştırın ve yeniden giriş yapın:
+
+```sql
+UPDATE users SET role = 'admin' WHERE username = '<kullanıcı-adı>';
 ```
 
 ### 2. Backend'i Çalıştırma

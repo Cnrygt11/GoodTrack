@@ -266,12 +266,6 @@ export const api = {
     });
   },
 
-  deleteProduct(productId: string): Promise<{ message: string }> {
-    return apiCall<{ message: string }>(`/products/${productId}`, {
-      method: 'DELETE',
-    });
-  },
-
   // Catalog
   getCatalog(): Promise<CatalogProduct[]> {
     return apiCall<CatalogProduct[]>('/catalog');
@@ -408,6 +402,12 @@ export const api = {
   deleteUser(userId: string): Promise<{ message: string }> {
     return apiCall<{ message: string }>(`/admin/users/${userId}`, {
       method: 'DELETE',
+    });
+  },
+
+  promoteToAdmin(userId: string): Promise<{ message: string }> {
+    return apiCall<{ message: string }>(`/admin/users/${encodeURIComponent(userId)}/promote`, {
+      method: 'POST',
     });
   },
 

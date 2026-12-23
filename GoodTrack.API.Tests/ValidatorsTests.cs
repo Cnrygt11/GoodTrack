@@ -59,13 +59,12 @@ public class ValidatorsTests
     }
 
     [Fact]
-    public void Register_AdminRole_IsValid()
+    public void Register_AdminRole_HasError()
     {
-        // Admin kaydı geçerli bir roldür; güvenlik anahtarı kontrolü AuthService'tedir.
-        // (Önceki kural admin'i validator'da reddedip admin kaydını fiilen imkânsız kılıyordu.)
+        // Admin rolü herkese açık kayıttan alınamaz; mevcut bir admin panelden atar.
         var dto = ValidRegister();
         dto.Role = "admin";
-        new RegisterRequestValidator().TestValidate(dto).ShouldNotHaveValidationErrorFor(x => x.Role);
+        new RegisterRequestValidator().TestValidate(dto).ShouldHaveValidationErrorFor(x => x.Role);
     }
 
     // ─── LoginRequestValidator ───────────────────────────────────────────────────

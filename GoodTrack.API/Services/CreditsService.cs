@@ -55,7 +55,7 @@ public sealed class CreditsService : ICreditsService
     }
 
     /// <inheritdoc />
-    public async Task DeductForOrderAsync(string userId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeductForOrderAsync(string userId, CancellationToken cancellationToken = default)
     {
         // Krediler xmin (RowVersion) ile optimistic-lock'landığından, aynı kullanıcının
         // eşzamanlı sipariş oluşturması çakışmaya yol açabilir. Böyle bir durumda güncel
@@ -71,12 +71,18 @@ public sealed class CreditsService : ICreditsService
                 throw new InsufficientCreditsException("Krediniz yetersiz! Lütfen sipariş oluşturabilmek için planınızı yükseltin.");
             }
 
+            // Önce yenilemede zaten sıfırlanacak aylık kredi harcanır; satın alınanlar sona kalır.
+            bool usesPurchased = record.Credits - record.PurchasedCredits < CreditCost.OrderCreation;
             record.Credits -= CreditCost.OrderCreation;
+            if (usesPurchased)
+            {
+                record.PurchasedCredits -= CreditCost.OrderCreation;
+            }
 
             try
             {
                 await _creditsRepository.SaveAsync(record, cancellationToken);
-                return;
+                return usesPurchased;
             }
             catch (DbUpdateConcurrencyException ex) when (attempt < maxAttempts)
             {
@@ -140,13 +146,23 @@ public sealed class CreditsService : ICreditsService
 
     private Task ApplyPlanAsync(UserCredit record, PlanDefinition targetPlan, CancellationToken cancellationToken)
     {
-        // Yükseltmede bakiye asla azalmaz: satın alınmış paket kredileri korunur,
-        // yeni planın aylık kredisi tabandır (yenileme semantiğiyle aynı — bkz. CreditRenewalService).
+        // Plan değişiminde bakiye asla azalmaz: yeni planın aylık kredisi, satın alınanlardan
+        // ayrı olarak tabandır (yenileme semantiğiyle aynı — bkz. TopUpMonthlyCredits).
         record.Plan = targetPlan.Plan;
-        record.Credits = Math.Max(record.Credits, targetPlan.MonthlyCredits);
+        TopUpMonthlyCredits(record, targetPlan);
         record.PlanStartedAt = DateTime.UtcNow;
         record.RenewsAt = record.PlanStartedAt.AddMonths(1);
         return _creditsRepository.SaveAsync(record, cancellationToken);
+    }
+
+    /// <summary>
+    /// Bakiyenin aylık kısmını planın aylık kredisine TAMAMLAR (birikmez); satın alınan
+    /// krediler bunun üzerine aynen korunur.
+    /// </summary>
+    internal static void TopUpMonthlyCredits(UserCredit record, PlanDefinition plan)
+    {
+        long monthly = Math.Max(record.Credits - record.PurchasedCredits, plan.MonthlyCredits);
+        record.Credits = (int)Math.Min(int.MaxValue, monthly + record.PurchasedCredits);
     }
 
     /// <inheritdoc />
@@ -191,6 +207,7 @@ public sealed class CreditsService : ICreditsService
             }
 
             record.Credits += amount;
+            record.PurchasedCredits += amount;
 
             try
             {
@@ -214,7 +231,7 @@ public sealed class CreditsService : ICreditsService
     }
 
     /// <inheritdoc />
-    public async Task RefundCreditAsync(string userId, int amount = 1, CancellationToken cancellationToken = default)
+    public async Task RefundCreditAsync(string userId, int amount = 1, bool toPurchased = false, CancellationToken cancellationToken = default)
     {
         // Bakiye xmin ile optimistic-lock'lu; eşzamanlı sipariş düşümüyle çakışırsa güncel değeri
         // yükleyip sınırlı sayıda tekrar dene (DeductForOrderAsync/TopUpAsync ile aynı desen).
@@ -225,11 +242,27 @@ public sealed class CreditsService : ICreditsService
         for (int attempt = 1; ; attempt++)
         {
             record.Credits += amount;
+            if (toPurchased)
+            {
+                record.PurchasedCredits += amount;
+            }
 
             try
             {
                 await _creditsRepository.SaveAsync(record, cancellationToken);
                 return;
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(e => e.Entity is not UserCredit))
+            {
+                // Aynı SaveChanges'teki sipariş başka bir istekçe değiştirilmiş (ör. zaten iptal edilmiş):
+                // iade tekrarlanmaz. Bellekteki artış da geri alınır ki sonraki bir kayıtta sızmasın.
+                foreach (var entry in ex.Entries)
+                {
+                    await entry.ReloadAsync(cancellationToken);
+                }
+
+                await _creditsRepository.ReloadAsync(record, cancellationToken);
+                throw;
             }
             catch (DbUpdateConcurrencyException ex) when (attempt < maxAttempts)
             {

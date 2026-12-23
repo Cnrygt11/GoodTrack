@@ -24,9 +24,15 @@ public class UserCredit
     public string Plan { get; set; } = string.Empty;
 
     /// <summary>
-    /// The current balance of credits.
+    /// The current balance of credits (monthly plan credits + <see cref="PurchasedCredits"/>).
     /// </summary>
     public int Credits { get; set; }
+
+    /// <summary>
+    /// Portion of <see cref="Credits"/> that was purchased as a package or granted by an admin.
+    /// Carried over at renewal; the rest of the balance is the monthly plan allowance, which does not accumulate.
+    /// </summary>
+    public int PurchasedCredits { get; set; }
 
     /// <summary>
     /// Timestamp of when the plan was started.

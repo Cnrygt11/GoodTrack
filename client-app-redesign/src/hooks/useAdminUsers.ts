@@ -51,6 +51,15 @@ export function useAdminUsers() {
     onError,
   });
 
+  const promotion = useMutation({
+    mutationFn: (user: AdminUser) => api.promoteToAdmin(user.id),
+    onSuccess: (_, user) => {
+      showToast(t('promoteSuccess').replace('{user}', user.username));
+      return refresh();
+    },
+    onError,
+  });
+
   const [recipient, setRecipient] = useState<AdminUser | null>(null);
   const grant = useMutation({
     mutationFn: ({ user, amount }: { user: AdminUser; amount: number }) =>
@@ -79,6 +88,17 @@ export function useAdminUsers() {
     }
   }
 
+  async function promoteUser(user: AdminUser) {
+    if (
+      await confirm({
+        title: t('promoteAction'),
+        message: t('promoteConfirm').replace('{user}', user.username),
+      })
+    ) {
+      promotion.mutate(user);
+    }
+  }
+
   async function assignPlan(user: AdminUser, target: SubscriptionPlanDetail) {
     if (target.plan === user.plan) return;
     const prompt = t('adminAssign')
@@ -96,7 +116,7 @@ export function useAdminUsers() {
     plans: plans.data ?? [],
     loading: isLoading,
     error: failure ? extractErrorMessage(failure, language) : null,
-    busy: deletion.isPending || assignment.isPending || grant.isPending,
+    busy: deletion.isPending || assignment.isPending || grant.isPending || promotion.isPending,
     recipient,
     selectRecipient: (user: AdminUser | null) => {
       grant.reset();
@@ -108,10 +128,12 @@ export function useAdminUsers() {
     grantCredits: (amount: number) => {
       if (recipient && !grant.isPending) grant.mutate({ user: recipient, amount });
     },
+    promoting: promotion.isPending ? promotion.variables.id : null,
     deleting: deletion.isPending ? deletion.variables : null,
     assigning: assignment.isPending ? assignment.variables.userId : null,
     fetchUsers: () => Promise.all([refetch(), plans.refetch()]),
     deleteUser,
+    promoteUser,
     assignPlan,
   };
 }

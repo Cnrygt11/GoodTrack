@@ -26,6 +26,7 @@ public sealed class UserCreditConfiguration : IEntityTypeConfiguration<UserCredi
         builder.Property(c => c.UserId).IsRequired().HasMaxLength(100);
         builder.Property(c => c.Plan).IsRequired().HasMaxLength(50);
         builder.Property(c => c.Credits).IsRequired();
+        builder.Property(c => c.PurchasedCredits).IsRequired().HasDefaultValue(0);
         builder.Property(c => c.PlanStartedAt).IsRequired();
         builder.Property(c => c.RenewsAt).IsRequired();
 

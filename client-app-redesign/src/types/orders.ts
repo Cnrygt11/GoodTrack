@@ -35,7 +35,6 @@ export type SellerTabId = 'list' | 'create' | 'catalog';
  */
 export interface SellerOrderCardActions {
   onEdit: (product: import('../services/apiClient').Product) => void;
-  onDelete: (product: import('../services/apiClient').Product) => Promise<void>;
   onCancel: (productId: string) => Promise<void>;
   onVerify: (productId: string, action: 'correct' | 'defective' | 'missing') => void;
   onShip: (productId: string) => Promise<void>;

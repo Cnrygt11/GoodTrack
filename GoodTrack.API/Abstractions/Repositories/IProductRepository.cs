@@ -46,7 +46,6 @@ public interface IProductRepository
     Task<List<string>> GetIdsByEtsyReceiptAsync(string sellerId, long receiptId, CancellationToken cancellationToken = default);
 
     Task SaveAsync(Product product, CancellationToken cancellationToken = default);
-    Task DeleteAsync(string id, CancellationToken cancellationToken = default);
     Task MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default);
 
     /// <summary>

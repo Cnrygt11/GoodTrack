@@ -19,10 +19,12 @@ export default function AdminDashboardPage() {
     selectRecipient,
     grantCredits,
     grantError,
+    promoting,
     deleting,
     assigning,
     fetchUsers,
     deleteUser,
+    promoteUser,
     assignPlan,
   } = useAdminUsers();
 
@@ -203,22 +205,40 @@ export default function AdminDashboardPage() {
                       {u.createdAt ? new Date(u.createdAt).toLocaleDateString(language) : '—'}
                     </td>
                     <td>
-                      {user?.userId !== u.id && (
-                        <button
-                          type="button"
-                          className={styles.remove}
-                          onClick={() => deleteUser(u)}
-                          disabled={busy}
-                          title={t('btnDeleteUser')}
-                          aria-label={`${t('btnDeleteUser')} · ${u.username}`}
-                        >
-                          {deleting === u.id ? (
-                            <Loader2 size={18} className="spinner" />
-                          ) : (
-                            <Trash2 size={18} />
-                          )}
-                        </button>
-                      )}
+                      <div className={styles.actions}>
+                        {u.role !== 'admin' && (
+                          <button
+                            type="button"
+                            className={styles.promote}
+                            onClick={() => promoteUser(u)}
+                            disabled={busy}
+                            title={t('promoteAction')}
+                            aria-label={`${t('promoteAction')} · ${u.username}`}
+                          >
+                            {promoting === u.id ? (
+                              <Loader2 size={18} className="spinner" />
+                            ) : (
+                              <ShieldCheck size={18} />
+                            )}
+                          </button>
+                        )}
+                        {user?.userId !== u.id && (
+                          <button
+                            type="button"
+                            className={styles.remove}
+                            onClick={() => deleteUser(u)}
+                            disabled={busy}
+                            title={t('btnDeleteUser')}
+                            aria-label={`${t('btnDeleteUser')} · ${u.username}`}
+                          >
+                            {deleting === u.id ? (
+                              <Loader2 size={18} className="spinner" />
+                            ) : (
+                              <Trash2 size={18} />
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

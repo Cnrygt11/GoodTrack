@@ -537,6 +537,12 @@ namespace GoodTrack.API.Migrations
                         .HasColumnName("manufacturer_name")
                         .HasAnnotation("Relational:JsonPropertyName", "mfrName");
 
+                    b.Property<bool>("PaidWithPurchasedCredit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("paid_with_purchased_credit");
+
                     b.Property<int>("Quantity")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -565,6 +571,7 @@ namespace GoodTrack.API.Migrations
                         .HasColumnName("slimmed_at");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -814,6 +821,12 @@ namespace GoodTrack.API.Migrations
                     b.Property<DateTime>("PlanStartedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("plan_started_at");
+
+                    b.Property<int>("PurchasedCredits")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("purchased_credits");
 
                     b.Property<DateTime>("RenewsAt")
                         .HasColumnType("timestamp with time zone")

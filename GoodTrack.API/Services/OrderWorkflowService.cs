@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
@@ -57,7 +58,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
                         p.IsPendingApproval = false;
                         p.IsDefective = false;
                         p.Completed = false;
-                        await svc._creditsService.RefundCreditAsync(p.SellerId);
+                        await svc._creditsService.RefundCreditAsync(p.SellerId, toPurchased: p.PaidWithPurchasedCredit);
                         return "Sipariş satıcı tarafından iptal edildi.";
                     }
                 }
@@ -120,7 +121,13 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
                         p.Status = OrderStatus.Completed;
                         p.Completed = true;
                         p.CompletedAt = DateTime.UtcNow;
-                        return Task.FromResult("Üretici siparişin üretimini tamamladı.");
+
+                        // Üretim bitti: yanıtlanmamış iptal talebi hükümsüz kalır, sonradan onaylanamaz.
+                        bool hadCancelRequest = p.CancelRequested;
+                        p.CancelRequested = false;
+                        return Task.FromResult(hadCancelRequest
+                            ? "Üretici siparişin üretimini tamamladı. Bekleyen iptal talebi kapatıldı."
+                            : "Üretici siparişin üretimini tamamladı.");
                     }
                 }
             },
@@ -284,6 +291,10 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         if (!product.CancelRequested)
             throw new BusinessRuleException("Bu sipariş için aktif bir iptal talebi bulunmuyor.");
 
+        // Talep açıkken üretimi ilerlemiş (hatta kargolanmış) sipariş iptal edilip iade alınamaz.
+        if (approve && ResolveCurrentStatus(product) != OrderStatus.Production)
+            throw new BusinessRuleException("Üretimi tamamlanmış sipariş iptal edilemez.");
+
         product.CancelRequested = false;
 
         string logMsg;
@@ -293,7 +304,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             product.IsPendingApproval = false;
             product.IsDefective = false;
             product.Completed = false;
-            await _creditsService.RefundCreditAsync(product.SellerId);
+            await _creditsService.RefundCreditAsync(product.SellerId, toPurchased: product.PaidWithPurchasedCredit);
             logMsg = "Sipariş iptal talebi üretici tarafından onaylandı ve sipariş iptal edildi.";
         }
         else
@@ -309,6 +320,20 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
     }
 
     public async Task<ExternalCancellationOutcome> ApplyExternalCancellationAsync(string sellerId, string orderId, string reason)
+    {
+        try
+        {
+            return await ApplyExternalCancellationOnceAsync(sellerId, orderId, reason);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Durum bu arada değişti (ör. üretici üretime aldı). Dış platform iptali tekrar
+            // bildirmeyeceğinden, yeniden yüklenen siparişin güncel durumuna göre bir kez daha uygulanır.
+            return await ApplyExternalCancellationOnceAsync(sellerId, orderId, reason);
+        }
+    }
+
+    private async Task<ExternalCancellationOutcome> ApplyExternalCancellationOnceAsync(string sellerId, string orderId, string reason)
     {
         var product = await _productRepository.GetByIdAsync(orderId);
         if (product == null)
@@ -336,7 +361,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             product.IsPendingApproval = false;
             product.IsDefective = false;
             product.Completed = false;
-            await _creditsService.RefundCreditAsync(product.SellerId);
+            await _creditsService.RefundCreditAsync(product.SellerId, toPurchased: product.PaidWithPurchasedCredit);
             AppendLog(product, sellerId, product.SellerName, cancelReason);
             product.IsReadBySeller = false;
             product.IsReadByMfr = false;

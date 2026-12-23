@@ -109,6 +109,72 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task RegisterAsync_AdminRole_ShouldBeRejectedEvenWhenLegacySecretIsConfigured()
+    {
+        _configurationMock.Setup(c => c["ADMIN_REGISTRATION_SECRET"]).Returns("legacy-secret");
+        var request = new RegisterRequest
+        {
+            Username = "wannabe",
+            Password = "ValidPassword123!",
+            ConfirmPassword = "ValidPassword123!",
+            Email = "wannabe@example.com",
+            PhoneNumber = "+905555555555",
+            FirstName = "Wanna",
+            LastName = "Be",
+            Role = Roles.Admin
+        };
+
+        var act = () => _authService.RegisterAsync(request, "http://localhost");
+
+        (await act.Should().ThrowAsync<ArgumentException>()).And.Message.Should().Contain("Geçersiz rol");
+        _userRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(Roles.Seller)]
+    [InlineData(Roles.Mfr)]
+    public async Task PromoteToAdminAsync_ActiveUser_ShouldSetRoleAndRevokeRefreshToken(string role)
+    {
+        var user = new User
+        {
+            Id = "u1",
+            Username = "member",
+            Role = role,
+            RefreshToken = "hash",
+            RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(1)
+        };
+        _userRepositoryMock.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        (await _authService.PromoteToAdminAsync("u1")).Should().Be("member");
+
+        user.Role.Should().Be(Roles.Admin);
+        user.RefreshToken.Should().BeEmpty();
+        user.RefreshTokenExpiryTime.Should().BeNull();
+        _userRepositoryMock.Verify(r => r.SaveAsync(user, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PromoteToAdminAsync_IneligibleUser_ShouldThrowWithoutSaving()
+    {
+        var users = new Dictionary<string, User>
+        {
+            ["admin"] = new() { Id = "admin", Role = Roles.Admin },
+            ["unverified"] = new() { Id = "unverified", Role = Roles.Seller, IsActive = false },
+            ["deactivated"] = new() { Id = "deactivated", Role = Roles.Seller, DeactivatedAt = DateTime.UtcNow }
+        };
+        _userRepositoryMock.Setup(r => r.GetByIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string id, CancellationToken _) => users.GetValueOrDefault(id));
+
+        foreach (var id in users.Keys)
+        {
+            await Assert.ThrowsAsync<BusinessRuleException>(() => _authService.PromoteToAdminAsync(id));
+        }
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _authService.PromoteToAdminAsync("missing"));
+
+        _userRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task RefreshTokenAsync_ValidTokenAndHashedRefreshTokenMatches_ShouldSucceed()
     {
         // Arrange

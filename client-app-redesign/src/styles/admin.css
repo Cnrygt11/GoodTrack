@@ -159,7 +159,7 @@
 .admin-table th:nth-child(5) { width: 13%; }
 
 .admin-table :is(td, th):last-child {
-  width: 100px;
+  width: 120px;
   text-align: center;
 }
 

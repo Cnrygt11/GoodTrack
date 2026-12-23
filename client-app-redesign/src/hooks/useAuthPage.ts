@@ -27,8 +27,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
   const [phoneBody, setPhoneBody] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirm, setRegConfirm] = useState('');
-  const [regRole, setRegRole] = useState<'seller' | 'mfr' | 'admin'>('seller');
-  const [adminSecret, setAdminSecret] = useState('');
+  const [regRole, setRegRole] = useState<'seller' | 'mfr'>('seller');
 
   // Form error state
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -174,10 +173,6 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
         errors.regConfirm = t('fieldRequired');
       }
 
-      if (regRole === 'admin' && !adminSecret.trim()) {
-        errors.adminSecret = t('adminSecretRequired');
-      }
-
       // Regex / length / match checks
       const usernameRegex = /^[a-z0-9_]{3,15}$/;
       if (regUsername.trim() && !usernameRegex.test(regUsername.trim())) {
@@ -224,7 +219,6 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
           password: regPassword,
           confirmPassword: regConfirm,
           role: regRole,
-          adminSecret: regRole === 'admin' ? adminSecret.trim() : undefined,
         });
 
         showToast(data.message || t('registerSuccess'));
@@ -242,7 +236,6 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
         setRegPassword('');
         setRegConfirm('');
         setRegRole('seller');
-        setAdminSecret('');
         setFormErrors({});
         setShowErrors(false);
       } catch (err: unknown) {
@@ -261,7 +254,6 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
       firstName,
       lastName,
       regRole,
-      adminSecret,
       phoneBody,
       countryCode,
       language,
@@ -304,8 +296,6 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
     setRegConfirm,
     regRole,
     setRegRole,
-    adminSecret,
-    setAdminSecret,
     verificationPending,
     setVerificationPending,
     verificationUsername,

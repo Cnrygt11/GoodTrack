@@ -25,13 +25,16 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         }
 
         builder.Property(p => p.Code).IsRequired().HasMaxLength(100);
-        builder.Property(p => p.Status).IsRequired().HasMaxLength(50);
+        // Concurrency token: aynı siparişte eşzamanlı iki durum geçişinden yalnız biri kaydedilir;
+        // aksi halde iki iptal isteği iki kredi iadesi üretir.
+        builder.Property(p => p.Status).IsRequired().HasMaxLength(50).IsConcurrencyToken();
         builder.Property(p => p.SellerId).IsRequired().HasMaxLength(100);
         builder.Property(p => p.ManufacturerId).IsRequired().HasMaxLength(100);
         builder.Property(p => p.SellerName).HasMaxLength(200);
         builder.Property(p => p.ManufacturerName).HasMaxLength(200);
         builder.Property(p => p.CreatedAt).IsRequired();
         builder.Property(p => p.Quantity).HasDefaultValue(1);
+        builder.Property(p => p.PaidWithPurchasedCredit).HasDefaultValue(false);
         builder.Property(p => p.Text).HasMaxLength(1000);
         builder.Property(p => p.Length).HasMaxLength(50);
         builder.Property(p => p.DefectNote).HasMaxLength(1000);

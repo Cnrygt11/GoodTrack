@@ -58,7 +58,6 @@ interface UseSellerOrderFormReturn {
   handleSubmit: (e: FormEvent, setActiveTab: (tab: SellerTabId) => void) => Promise<void>;
   handleAddFieldSubmit: (e: FormEvent) => Promise<void>;
   handleRemoveField: (id: string) => Promise<void>;
-  handleDeleteClick: (product: Product) => Promise<void>;
 }
 
 /**
@@ -488,52 +487,6 @@ export default function useSellerOrderForm(): UseSellerOrderFormReturn {
     [confirm, loadExtraFields, showToast, t],
   );
 
-  const handleDeleteClick = useCallback(
-    async (product: Product) => {
-      const prevProducts = [...products];
-      optimisticRemoveProduct(product.id);
-      if (editingProduct?.id === product.id) handleClearForm();
-
-      try {
-        const data = await api.deleteProduct(product.id);
-        showToast(data.message || t('deleteSuccess'));
-        await loadProducts();
-      } catch (err: unknown) {
-        rollbackProducts(prevProducts);
-        showToast(extractErrorMessage(err));
-        if (editingProduct?.id === product.id) {
-          const initialExtras: Record<string, string> = {};
-          extraFieldDefs.forEach((def) => {
-            initialExtras[def.id] = product.extras?.[def.id]?.value || '';
-          });
-          restoreFormState({
-            editing: product,
-            code: product.code,
-            text: product.text || '',
-            mfrId: product.mfrId,
-            image: product.image,
-            thumbnail: product.thumbnailImage ?? null,
-            catalogProductId: product.catalogProductId ?? null,
-            imageLabel: t('currentImageLabel'),
-            extras: initialExtras,
-          });
-        }
-      }
-    },
-    [
-      editingProduct,
-      products,
-      extraFieldDefs,
-      loadProducts,
-      optimisticRemoveProduct,
-      rollbackProducts,
-      showToast,
-      t,
-      handleClearForm,
-      restoreFormState,
-    ],
-  );
-
   return {
     productCode,
     setProductCode,
@@ -564,6 +517,5 @@ export default function useSellerOrderForm(): UseSellerOrderFormReturn {
     handleSubmit,
     handleAddFieldSubmit,
     handleRemoveField,
-    handleDeleteClick,
   };
 }

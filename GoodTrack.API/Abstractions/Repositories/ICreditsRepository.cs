@@ -27,6 +27,11 @@ public interface ICreditsRepository
     Task SaveAsync(UserCredit userCredit, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Discards unsaved changes to the record and reloads its current values from the database.
+    /// </summary>
+    Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Yenileme vadesi gelmiş (RenewsAt &lt;= <paramref name="nowUtc"/>) kredi kayıtlarını döner.
     /// Aylık yenileme job'ı (CreditRenewalService) kullanır.
     /// </summary>

@@ -11,4 +11,10 @@ public interface IAuthService
     Task ChangePasswordAsync(string userId, string oldPassword, string newPassword, string confirmNewPassword);
     Task<LoginResponse> RefreshTokenAsync(TokenRefreshRequest request);
     Task LogoutAsync(string userId);
+
+    /// <summary>
+    /// Mevcut bir hesabı yönetici yapar ve kullanıcı adını döner. Yönetici rolünün tek kaynağıdır;
+    /// yalnız admin yetkili uçlardan çağrılmalıdır.
+    /// </summary>
+    Task<string> PromoteToAdminAsync(string userId);
 }

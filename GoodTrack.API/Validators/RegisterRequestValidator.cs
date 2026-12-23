@@ -21,10 +21,10 @@ public sealed class RegisterRequestValidator : AbstractValidator<RegisterRequest
             .NotEmpty().WithMessage("E-posta adresi boş bırakılamaz.")
             .EmailAddress().WithMessage("Geçersiz e-posta adresi formatı.");
 
-        // Admin kaydı da geçerli bir roldür; güvenlik anahtarı kontrolü AuthService'te yapılır.
+        // Admin rolü herkese açık kayıttan alınamaz; yalnız mevcut bir admin atayabilir.
         RuleFor(x => x.Role)
             .NotEmpty().WithMessage("Rol seçimi zorunludur.")
-            .Must(role => role == Roles.Seller || role == Roles.Mfr || role == Roles.Admin)
+            .Must(role => role == Roles.Seller || role == Roles.Mfr)
             .WithMessage("Geçersiz rol seçimi.");
     }
 }

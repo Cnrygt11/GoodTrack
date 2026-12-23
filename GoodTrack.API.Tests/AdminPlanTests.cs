@@ -101,7 +101,8 @@ public class AdminPlanTests
     [Theory]
     [InlineData(nameof(AdminController.AssignPlan))]
     [InlineData(nameof(AdminController.GrantCredits))]
-    public void CreditActionsRequireAdmin(string method)
+    [InlineData(nameof(AdminController.PromoteToAdmin))]
+    public void AdminActionsRequireAdmin(string method)
     {
         var controller = typeof(AdminController);
         controller.GetCustomAttributes(typeof(AuthorizeAttribute), true)

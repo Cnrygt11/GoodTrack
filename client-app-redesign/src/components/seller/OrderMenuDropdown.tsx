@@ -1,7 +1,7 @@
 import React from 'react';
 import { Product } from '../../services/apiClient';
 import { useSettings } from '../../context/SettingsContext';
-import { Edit2, Info, Ban, Trash2 } from 'lucide-react';
+import { Edit2, Info, Ban } from 'lucide-react';
 import { ORDER_STATUS } from '../../utils/constants';
 import { SellerOrderCardActions } from '../../types/orders';
 
@@ -20,7 +20,7 @@ export default function OrderMenuDropdown({
   onDropdownToggle,
   actions,
 }: OrderMenuDropdownProps) {
-  const { onEdit, onViewTimeline, onCancel, onDelete, onRequestCancel } = actions;
+  const { onEdit, onViewTimeline, onCancel, onRequestCancel } = actions;
   const { t } = useSettings();
 
   return (
@@ -46,14 +46,6 @@ export default function OrderMenuDropdown({
             isDanger 
             onClick={() => { onCancel(p.id); onDropdownToggle(null); }} 
           />
-          {status === ORDER_STATUS.AWAITING && (
-            <DropdownItem 
-              icon={<Trash2 size={13} className="color-danger" />} 
-              label={t('deleteBtn')} 
-              isDanger 
-              onClick={() => { onDelete(p); onDropdownToggle(null); }} 
-            />
-          )}
         </>
       )}
       {status === ORDER_STATUS.PRODUCTION && !p.cancelRequested && (

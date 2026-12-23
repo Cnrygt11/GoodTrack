@@ -250,4 +250,45 @@ public class OrderWorkflowServiceTests
 
         _productRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Theory]
+    [InlineData(OrderStatus.Completed)]
+    [InlineData(OrderStatus.Delivered)]
+    [InlineData(OrderStatus.Shipped)]
+    public async Task RespondToOrderCancellation_ApproveAfterProduction_ThrowsWithoutRefund(string status)
+    {
+        var product = SetupOrder("o1", status, cancelRequested: true);
+
+        var act = () => _workflowService.RespondToOrderCancellationAsync("mfr-456", "o1", approve: true);
+
+        await act.Should().ThrowAsync<BusinessRuleException>();
+        product.Status.Should().Be(status);
+        _creditsServiceMock.VerifyNoOtherCalls();
+        _productRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RespondToOrderCancellation_ApproveInProduction_RefundsToOriginalSource(bool purchased)
+    {
+        var product = SetupOrder("o1", OrderStatus.Production, cancelRequested: true);
+        product.PaidWithPurchasedCredit = purchased;
+
+        await _workflowService.RespondToOrderCancellationAsync("mfr-456", "o1", approve: true);
+
+        product.Status.Should().Be(OrderStatus.Cancelled);
+        _creditsServiceMock.Verify(c => c.RefundCreditAsync("seller-123", 1, purchased, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_CompletingProduction_ClosesPendingCancelRequest()
+    {
+        var product = SetupOrder("o1", OrderStatus.Production, cancelRequested: true);
+
+        await _workflowService.UpdateOrderStatusAsync("mfr-456", Roles.Mfr, "o1", OrderStatus.Completed);
+
+        product.CancelRequested.Should().BeFalse();
+        product.Logs.Should().ContainSingle(l => l.Message.Contains("iptal talebi kapatıldı"));
+    }
 }

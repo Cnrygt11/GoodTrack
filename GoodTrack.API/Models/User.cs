@@ -11,7 +11,7 @@ public class User
 
     public string PasswordHash { get; set; } = string.Empty;
 
-    public string Role { get; set; } = string.Empty; // "seller" or "mfr"
+    public string Role { get; set; } = string.Empty; // "seller", "mfr" or "admin"
 
     public string FirstName { get; set; } = string.Empty;
 

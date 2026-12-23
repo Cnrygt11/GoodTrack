@@ -208,7 +208,6 @@ export default function useSellerOrders() {
     handleSubmit,
     handleAddFieldSubmit: form.handleAddFieldSubmit,
     handleRemoveField: form.handleRemoveField,
-    handleDeleteClick: form.handleDeleteClick,
 
     // Actions (from useSellerOrderActions)
     isDefectModalOpen: actions.isDefectModalOpen,
