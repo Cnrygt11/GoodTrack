@@ -22,10 +22,10 @@ inceleme sürecinde referans olarak kullanılmak üzere hazırlanmıştır (2026
 | Token'ların istemciye sızmaması | ✅ Hiçbir uçta dönmez; webhook secret dahi yalnız yazılabilir |
 | Bağlantı kesilince veri silme | ✅ Disconnect, bağlantıyı ve tüm token'ları DB'den siler |
 | Veri saklama sınırı | ✅ Arşivlenen siparişler 30 gün sonra otomatik "küçültülür": müşteri adı/adres (PII) ve görseller kalıcı silinir |
-| Rate limit uyumu | ✅ Çıkışta `EtsyRateLimitingHandler` (10 QPS / 10.000-gün hedefli throttle + 429/5xx retry); kullanıcı başına manuel senkron cooldown'u (2/dk) |
+| Rate limit uyumu | ✅ Çıkışta `EtsyRateLimitingHandler` (10 QPS / 10.000-gün hedefli throttle + 429/5xx retry); kullanıcı başına manuel senkron cooldown'u (4/dk) |
 | Birebir atıf kalıbı | ✅ "The term 'Etsy' is a trademark of Etsy, Inc. This application uses the Etsy API but is not endorsed or certified by Etsy, Inc." — landing footer, Kullanım Koşulları (TR+EN bölümleri) ve Etsy entegrasyon sayfasında |
 | Gizlilik Politikası / Kullanım Koşulları | ✅ `/privacy` ve `/terms` (TR+EN), Etsy verisinin ne için kullanıldığı açık |
-| Senkron modeli | **Polling** — kullanıcı tetiklemeli "Şimdi Eşitle" + OAuth sonrası içe aktarma. Etsy v3'te genel kullanıma açık webhook bulunmadığından arayüzde webhook yapılandırması sunulmaz. (Backend'de ileriye dönük bir webhook alıcısı vardır; Etsy webhook'u genel kullanıma açarsa `ETSY_WEBHOOK_SIGNING_SECRET` env ile etkinleşir.) |
+| Senkron modeli | Siparişler ve iptaller Etsy webhook'u (`order.paid`, `order.canceled`) ile gelir; imza doğrulanır, aynı sipariş ikinci kez işlenmez. Webhook ulaşmazsa satıcı "Şimdi Eşitle" ile çeker. Katalog 5 dakikada bir eşitlenir. |
 
 ## Etsy geliştirici panelinde yapılacaklar (kod dışı)
 

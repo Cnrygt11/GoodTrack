@@ -565,7 +565,7 @@ export const api = {
   },
 
   // ── Etsy Entegrasyonu API Çağrıları ────────────────────────────────────────
-  // Sipariş aktarımı polling iledir (Etsy'nin genel kullanıma açık webhook'u yoktur).
+  // Yeni siparişler sunucuya webhook ile gelir; buradaki eşitleme çağrıları elle tetiklenir.
   connectEtsy(payload: { callbackUrl: string; frontendUrl: string }): Promise<{ oauthUrl: string }> {
     return apiCall<{ oauthUrl: string }>('/etsyauth/connect', {
       method: 'POST',
