@@ -203,24 +203,21 @@ public sealed class CreditsService : ICreditsService
 
     private Task ApplyPlanAsync(UserCredit record, PlanDefinition targetPlan, CancellationToken cancellationToken)
     {
-        // Plan değişiminde bakiye asla azalmaz: yeni planın aylık kredisi, satın alınanlardan
-        // ayrı olarak tabandır (yenileme semantiğiyle aynı — bkz. TopUpMonthlyCredits).
         record.Plan = targetPlan.Plan;
         record.CancelAtPeriodEnd = false;
-        TopUpMonthlyCredits(record, targetPlan);
+        ResetMonthlyCredits(record, targetPlan);
         record.PlanStartedAt = DateTime.UtcNow;
         record.RenewsAt = record.PlanStartedAt.AddMonths(1);
         return _creditsRepository.SaveAsync(record, cancellationToken);
     }
 
     /// <summary>
-    /// Bakiyenin aylık kısmını planın aylık kredisine TAMAMLAR (birikmez); satın alınan
-    /// krediler bunun üzerine aynen korunur.
+    /// Bakiyenin aylık kısmını planın aylık kredisine eşitler: kalan aylık kredi ne yenilemede ne plan
+    /// değişiminde devreder. Satın alınan ve yöneticinin eklediği krediler aynen korunur.
     /// </summary>
-    internal static void TopUpMonthlyCredits(UserCredit record, PlanDefinition plan)
+    internal static void ResetMonthlyCredits(UserCredit record, PlanDefinition plan)
     {
-        long monthly = Math.Max(record.Credits - record.PurchasedCredits, plan.MonthlyCredits);
-        record.Credits = (int)Math.Min(int.MaxValue, monthly + record.PurchasedCredits);
+        record.Credits = (int)Math.Min(int.MaxValue, (long)plan.MonthlyCredits + record.PurchasedCredits);
     }
 
     /// <inheritdoc />

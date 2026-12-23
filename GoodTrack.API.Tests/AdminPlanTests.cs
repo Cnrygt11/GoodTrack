@@ -19,7 +19,7 @@ namespace GoodTrack.API.Tests;
 public class AdminPlanTests
 {
     [Fact]
-    public async Task AdminCanChangeSellerPlanWithoutLosingCreditsOrRefillingTheSamePlan()
+    public async Task AdminCanChangeSellerPlanResettingPlanCreditsButKeepingPurchasedOnes()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite("DataSource=:memory:").Options;
         await using var db = new AppDbContext(options, Mock.Of<IHttpContextAccessor>());
@@ -50,11 +50,13 @@ public class AdminPlanTests
         balance.Credits.Should().Be(499);
         balance.RenewsAt.Should().Be(renewal);
 
+        await credits.GrantCreditsAsync(seller, 20);
         await credits.AssignPlanAsync(seller, "Pro");
+        balance.Credits.Should().Be(170);
         await credits.AssignPlanAsync(seller, "Free");
         var updated = (await users.GetAdminUsersAsync()).Single(u => u.Id == seller.Id);
         updated.Plan.Should().Be(SubscriptionPlan.Free);
-        updated.Credits.Should().Be(499);
+        updated.Credits.Should().Be(25); // Free 5 + eklenen 20
     }
 
     [Fact]

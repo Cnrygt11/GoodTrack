@@ -14,7 +14,7 @@ public interface ICreditsService
     /// <summary>Grants a seller additional credits and returns the resulting balance.</summary>
     Task<int> GrantCreditsAsync(User user, int amount, CancellationToken cancellationToken = default);
 
-    /// <summary>Admin assignment permits downgrades while preserving unused credits.</summary>
+    /// <summary>Admin assignment permits downgrades. Monthly credits become the new plan's; purchased and granted credits are kept.</summary>
     Task AssignPlanAsync(User user, string plan, CancellationToken cancellationToken = default);
 
     /// <summary>
