@@ -86,18 +86,21 @@ public sealed class AuthService : IAuthService
         return await IssueSessionAsync(user);
     }
 
-    /// <summary>Yeni access/refresh token çifti üretir ve kullanıcıyı (bekleyen değişiklikleriyle) kaydeder.</summary>
-    private async Task<LoginResponse> IssueSessionAsync(User user)
+    /// <summary>Bu cihaz için yeni oturum açar ve kullanıcıyı (bekleyen değişiklikleriyle) kaydeder.</summary>
+    private Task<LoginResponse> IssueSessionAsync(User user)
     {
-        var token = GenerateJwtToken(user);
         var refreshToken = GenerateRefreshToken();
-
         RefreshSessions.Open(user, HashToken(refreshToken), DateTime.UtcNow.Add(AuthTokenDefaults.RefreshTokenLifetime));
+        return SaveSessionAsync(user, refreshToken);
+    }
+
+    private async Task<LoginResponse> SaveSessionAsync(User user, string refreshToken)
+    {
         await _userRepository.SaveAsync(user);
 
         return new LoginResponse
         {
-            Token = token,
+            Token = GenerateJwtToken(user),
             RefreshToken = refreshToken,
             Username = user.Username,
             Role = user.Role,
@@ -271,18 +274,40 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException("Kullanıcı bulunamadı / User not found");
         }
 
+        // Sayfa yenileme sürerken yeniden açılırsa veya iki cihaz birlikte yenilerse kayıt bu arada değişir; güncel kayıtla
+        // yeniden denenir.
+        const int maxAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await RenewSessionAsync(user, request.RefreshToken);
+            }
+            catch (DbUpdateConcurrencyException ex) when (attempt < maxAttempts)
+            {
+                foreach (var entry in ex.Entries)
+                {
+                    await entry.ReloadAsync();
+                }
+            }
+        }
+    }
+
+    private Task<LoginResponse> RenewSessionAsync(User user, string refreshToken)
+    {
         if (!user.IsActive || user.DeactivatedAt != null)
         {
             throw new UnauthorizedAccessException(Messages.Auth.Unauthorized);
         }
 
-        // Token tek kullanımlıktır: bu cihazın oturumu kapanır ve yenisiyle açılır.
-        if (!RefreshSessions.Close(user, HashToken(request.RefreshToken)))
+        var nextToken = NextRefreshToken(refreshToken);
+        var expiresAt = DateTime.UtcNow.Add(AuthTokenDefaults.RefreshTokenLifetime);
+        if (!RefreshSessions.Renew(user, HashToken(refreshToken), HashToken(nextToken), expiresAt))
         {
             throw new UnauthorizedAccessException("Geçersiz veya süresi dolmuş refresh token / Invalid or expired refresh token");
         }
 
-        return await IssueSessionAsync(user);
+        return SaveSessionAsync(user, nextToken);
     }
 
     public async Task LogoutAsync(string userId, string? refreshToken = null)
@@ -298,7 +323,8 @@ public sealed class AuthService : IAuthService
         {
             RefreshSessions.CloseAll(user);
         }
-        else if (!RefreshSessions.Close(user, HashToken(refreshToken)))
+        else if (!RefreshSessions.Close(user, HashToken(refreshToken))
+                 && !RefreshSessions.Close(user, HashToken(NextRefreshToken(refreshToken))))
         {
             return;
         }
@@ -369,6 +395,15 @@ public sealed class AuthService : IAuthService
         rng.GetBytes(randomNumber);
         return Convert.ToBase64String(randomNumber);
     }
+
+    /// <summary>
+    /// Yenilemede verilecek token. Aynı token her zaman aynı yeni token'ı verir; böylece yanıt gelmeden kapanan veya
+    /// yenilenen sayfa isteği tekrarlayıp oturumunu sürdürebilir. Yeni token kullanılınca eskisi geçersiz kalır.
+    /// </summary>
+    private string NextRefreshToken(string refreshToken)
+        => Convert.ToBase64String(System.Security.Cryptography.HMACSHA512.HashData(
+            Encoding.UTF8.GetBytes(JwtSettings.ResolveKey(_configuration)),
+            Encoding.UTF8.GetBytes(refreshToken)));
 
     internal static string HashToken(string token)
     {

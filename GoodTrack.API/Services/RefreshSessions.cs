@@ -23,6 +23,23 @@ internal static class RefreshSessions
     public static void Open(User user, string tokenHash, DateTime expiresAt)
         => Write(user, Read(user).Append(new Session(tokenHash, expiresAt)).TakeLast(MaxDevices).ToList());
 
+    /// <summary>
+    /// Cihazın token'ını yenisiyle değiştirir. Yenisi zaten kayıtlıysa aynı yenileme önceden yapılmış, ama yanıtı sayfaya
+    /// ulaşmamıştır; o zaman da true döner. Token tanınmıyorsa veya süresi dolmuşsa false döner.
+    /// </summary>
+    public static bool Renew(User user, string tokenHash, string newTokenHash, DateTime expiresAt)
+    {
+        var sessions = Read(user);
+        if (sessions.RemoveAll(s => s.TokenHash == tokenHash || s.TokenHash == newTokenHash) == 0)
+        {
+            return false;
+        }
+
+        sessions.Add(new Session(newTokenHash, expiresAt));
+        Write(user, sessions);
+        return true;
+    }
+
     /// <summary>Oturumu kapatır. Token tanınmıyorsa veya süresi dolmuşsa false döner.</summary>
     public static bool Close(User user, string tokenHash)
     {
