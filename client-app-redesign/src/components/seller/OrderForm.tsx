@@ -1,6 +1,7 @@
 import React from 'react';
 import { ExtraFieldDef, ConnectionUser } from '../../services/apiClient';
 import { TranslationKey } from '../../services/translations';
+import OrderCreditCost from './OrderCreditCost';
 import { Camera, Plus, Send, CheckCircle2, X, Loader2 } from 'lucide-react';
 
 interface OrderFormProps {
@@ -175,6 +176,9 @@ export default function OrderForm({
             <Plus size={16} />
             {t('addNewFeature')}
           </button>
+
+          {/* Düzenleme kredi harcamaz. */}
+          {!editingProduct && <OrderCreditCost />}
 
           <div className="form-actions">
             <button

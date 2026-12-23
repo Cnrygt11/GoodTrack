@@ -378,31 +378,78 @@
   font-size: 1.1rem;
 }
 
-/* Plan iptali (sayfanın en altı) */
-.cancel-plan {
+/* Otomatik yenileme ve iptal (mevcut plan kutusunda) */
+.renewal {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 4px;
 }
 
-.cancel-plan > div {
-  flex: 1 1 320px;
-}
-
-.cancel-plan-title {
-  margin: 0 0 6px;
-  font-size: 1.05rem;
-  color: var(--text);
-}
-
-.cancel-plan-desc {
+.renewal p {
   margin: 0;
-  max-width: 70ch;
-  font-size: 0.88rem;
-  line-height: 1.6;
+  max-width: 52ch;
+  font-size: 0.9rem;
+  line-height: 1.5;
   color: var(--muted);
+}
+
+.renewal-btn {
+  padding: 8px 16px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.renewal-btn--cancel {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.renewal-btn:hover:not(:disabled) {
+  background: var(--glass-overlay);
+}
+
+.renewal-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Bakiyenin silinen ve kalıcı kısımları */
+.credits-breakdown {
+  display: flex;
+  gap: 28px;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+
+.credits-breakdown > div {
+  max-width: 170px;
+}
+
+.credits-breakdown dt {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.credits-breakdown dd {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.credits-breakdown dt + dd {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--text);
 }

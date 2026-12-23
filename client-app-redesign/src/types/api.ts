@@ -139,7 +139,10 @@ export interface UserCredit {
   id: string;
   userId: string;
   plan: string;
+  /** Toplam bakiye: plan kredisi + purchasedCredits. */
   credits: number;
+  /** Yenilemede silinmeyen kısım: satın alınan ve yöneticinin eklediği krediler. */
+  purchasedCredits: number;
   planStartedAt: string;
   renewsAt: string;
   /** İptal edildi: plan renewsAt tarihine kadar sürer, sonra Free olur. */
@@ -151,6 +154,52 @@ export interface SubscriptionPlanDetail {
   credits: number;
   price: number;
   features: string[];
+}
+
+/** Kredi geçmişinin numaralı bir sayfası. */
+export interface CreditHistoryPage<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Sunucudaki CreditTransactionType sabitlerinin karşılığı. */
+export type CreditTransactionType =
+  | 'welcome'
+  | 'order'
+  | 'refund'
+  | 'refund_expired'
+  | 'package'
+  | 'plan'
+  | 'plan_assigned'
+  | 'renewal'
+  | 'grant';
+
+export interface CreditUsage {
+  id: number;
+  type: CreditTransactionType;
+  amount: number;
+  balanceAfter: number;
+  orderCode: string | null;
+  etsyReceiptId: number | null;
+  plan: string | null;
+  createdAt: string;
+}
+
+export interface CreditPayment {
+  id: number;
+  type: CreditTransactionType;
+  credits: number;
+  /** Plan ödemesinde planın adı, kredi paketinde null. */
+  plan: string | null;
+  price: number;
+  /** Kapalı beta simülasyonu: tutar tahsil edilmedi. */
+  isTestPayment: boolean;
+  periodStart: string;
+  /** null: süresiz (kredi paketi). */
+  periodEnd: string | null;
+  createdAt: string;
 }
 
 /** Tek seferlik kredi paketi (dolum). */

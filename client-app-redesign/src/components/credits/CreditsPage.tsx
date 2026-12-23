@@ -5,6 +5,7 @@ import { useSettings } from '../../context/SettingsContext';
 import { TranslationKey } from '../../services/translations';
 import { Check, ShieldCheck, Zap } from 'lucide-react';
 import MockPaymentModal from '../ui/MockPaymentModal';
+import CreditHistory from './CreditHistory';
 import styles from './CreditsPage.module.css';
 
 /**
@@ -14,6 +15,7 @@ import styles from './CreditsPage.module.css';
 export default function CreditsPage() {
   const {
     balance,
+    purchasedCredits,
     plan,
     renewsAt,
     cancelAtPeriodEnd,
@@ -74,7 +76,7 @@ export default function CreditsPage() {
     if (!purchase) return;
     const success = await purchase.confirm();
     if (!success) {
-      throw new Error(t('creditWarnToast'));
+      throw new Error(t('purchaseFailed'));
     }
   };
 
@@ -93,6 +95,7 @@ export default function CreditsPage() {
   };
 
   const isPaidPlan = plan.toLowerCase() !== 'free';
+  const planPrice = planDetails[currentPlanRank]?.price;
 
   const handleCancelPlan = async () => {
     const accepted = await confirm({
@@ -124,13 +127,45 @@ export default function CreditsPage() {
           </p>
           {renewsAt && (
             <p className={styles['credits-panel-date']}>
-              {t(cancelAtPeriodEnd ? 'planEndDate' : 'renewDate')}: <span>{formatDate(renewsAt)}</span>
+              {t(cancelAtPeriodEnd ? 'planEndDate' : 'renewDate')}:{' '}
+              <span>{formatDate(renewsAt)}</span>
             </p>
+          )}
+          {isPaidPlan && (
+            <div className={styles['renewal']}>
+              <p>
+                {cancelAtPeriodEnd
+                  ? t('planCancelledDesc').replace('{date}', formatDate(renewsAt))
+                  : t('planAutoRenews').replace('{price}', `$${planPrice ?? ''}`)}
+              </p>
+              <button
+                type="button"
+                className={`${styles['renewal-btn']} ${cancelAtPeriodEnd ? '' : styles['renewal-btn--cancel']}`}
+                disabled={isChangingCancellation}
+                onClick={() =>
+                  cancelAtPeriodEnd ? setPlanCancellation(false) : handleCancelPlan()
+                }
+              >
+                {t(cancelAtPeriodEnd ? 'planResumeBtn' : 'planCancelBtn')}
+              </button>
+            </div>
           )}
         </div>
         <div className={styles['credits-value-box']}>
           <div className={styles['credits-large-number']}>{balance}</div>
           <div className={styles['credits-large-label']}>{t('remainingCredits')}</div>
+          <dl className={styles['credits-breakdown']}>
+            <div>
+              <dt>{t('planCreditsLabel')}</dt>
+              <dd>{balance - purchasedCredits}</dd>
+              <dd>{t('planCreditsHint').replace('{date}', formatDate(renewsAt))}</dd>
+            </div>
+            <div>
+              <dt>{t('permanentCreditsLabel')}</dt>
+              <dd>{purchasedCredits}</dd>
+              <dd>{t('permanentCreditsHint')}</dd>
+            </div>
+          </dl>
         </div>
       </section>
 
@@ -239,27 +274,7 @@ export default function CreditsPage() {
         </>
       )}
 
-      {isPaidPlan && (
-        <section className={styles['cancel-plan']}>
-          <div>
-            <h3 className={styles['cancel-plan-title']}>{t('planCancelTitle')}</h3>
-            <p className={styles['cancel-plan-desc']}>
-              {t(cancelAtPeriodEnd ? 'planCancelledDesc' : 'planCancelDesc').replace(
-                '{date}',
-                formatDate(renewsAt),
-              )}
-            </p>
-          </div>
-          <button
-            type="button"
-            className={cancelAtPeriodEnd ? 'btn-secondary' : 'btn-danger'}
-            disabled={isChangingCancellation}
-            onClick={() => (cancelAtPeriodEnd ? setPlanCancellation(false) : handleCancelPlan())}
-          >
-            {t(cancelAtPeriodEnd ? 'planResumeBtn' : 'planCancelBtn')}
-          </button>
-        </section>
-      )}
+      <CreditHistory />
 
       {/* Mock Payment Dialog (plan yükseltme + kredi paketi satın alma) */}
       {purchase && (

@@ -6,6 +6,7 @@ import { catalogKeys } from '../hooks/useCatalogData';
 import { connectionKeys } from '../hooks/useConnectionsData';
 import { productKeys } from '../hooks/useProductsData';
 import { creditsKeys } from '../hooks/useCredits';
+import { waitingOrdersKey } from '../hooks/useCreditAlert';
 import { api, getHubUrl, getValidToken, ApiError, Product } from '../services/apiClient';
 
 const SignalRContext = createContext<HubConnection | null>(null);
@@ -54,6 +55,8 @@ export function SignalRProvider({ children }: { children: React.ReactNode }) {
 
       // Sipariş oluşması/iptali bakiyeyi değiştirebilir (üretici onayı ve Etsy aktarımı dahil).
       queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
+      queryClient.invalidateQueries({ queryKey: creditsKeys.history });
+      queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
 
       // Payload yoksa (eski davranış) tam listeyi tazele.
       if (!orderId) {
@@ -83,6 +86,10 @@ export function SignalRProvider({ children }: { children: React.ReactNode }) {
             queryClient.invalidateQueries({ queryKey: productKeys.products });
           }
         });
+    });
+
+    newConnection.on('ReceiveSkippedEtsyOrder', () => {
+      queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
     });
 
     newConnection.on('ReceiveCatalogUpdate', () => {

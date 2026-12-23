@@ -1,0 +1,19 @@
+.cost {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.cost--empty {
+  color: var(--danger);
+}
+
+.cost a {
+  font-weight: 700;
+  color: var(--text);
+}

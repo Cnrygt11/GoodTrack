@@ -13,7 +13,11 @@ export const creditsKeys = {
   credits: ['credits'] as const,
   plans: ['credits', 'plans'] as const,
   packages: ['credits', 'packages'] as const,
+  history: ['credits', 'history'] as const,
 };
+
+/** Kredi, planın aylık kredisinin bu oranına inince "azaldı" sayılır (Free 1, Pro 15, Enterprise 50). */
+const LOW_CREDIT_RATIO = 0.1;
 
 /**
  * Return type interface for the useCredits custom hook.
@@ -21,6 +25,12 @@ export const creditsKeys = {
 export interface UseCreditsReturn {
   /** The current user's remaining credits */
   balance: number;
+  /** Bakiyenin yenilemede silinmeyen kısmı (satın alınan ve yöneticinin eklediği) */
+  purchasedCredits: number;
+  /** Bakiye sunucudan geldi mi; gelmeden 0 değerine göre uyarı gösterilmez */
+  isLoaded: boolean;
+  /** Bakiye planın aylık kredisine göre azaldı mı */
+  isLow: boolean;
   /** The current subscription plan name */
   plan: string;
   /** Renewal date of the current plan cycle */
@@ -84,6 +94,7 @@ export default function useCredits(): UseCreditsReturn {
     onSuccess: (res) => {
       // Yanıt güncel UserCredit kaydının kendisidir; cache'i doğrudan tazele.
       queryClient.setQueryData(creditsKeys.credits, res);
+      queryClient.invalidateQueries({ queryKey: creditsKeys.history });
     },
   });
 
@@ -91,6 +102,7 @@ export default function useCredits(): UseCreditsReturn {
     mutationFn: (packageId: string) => api.topUpCredits(packageId),
     onSuccess: (res) => {
       queryClient.setQueryData(creditsKeys.credits, res);
+      queryClient.invalidateQueries({ queryKey: creditsKeys.history });
     },
   });
 
@@ -145,9 +157,17 @@ export default function useCredits(): UseCreditsReturn {
     await queryClient.invalidateQueries({ queryKey: creditsKeys.credits });
   }, [queryClient]);
 
+  const balance = creditsQuery.data?.credits ?? 0;
+  const plan = creditsQuery.data?.plan ?? 'Free';
+  const monthlyCredits =
+    plansQuery.data?.find((p) => p.plan.toLowerCase() === plan.toLowerCase())?.credits ?? 0;
+
   return {
-    balance: creditsQuery.data?.credits ?? 0,
-    plan: creditsQuery.data?.plan ?? 'Free',
+    balance,
+    purchasedCredits: creditsQuery.data?.purchasedCredits ?? 0,
+    isLoaded: creditsQuery.data !== undefined,
+    isLow: creditsQuery.data !== undefined && balance <= Math.ceil(monthlyCredits * LOW_CREDIT_RATIO),
+    plan,
     renewsAt: creditsQuery.data?.renewsAt ?? '',
     cancelAtPeriodEnd: creditsQuery.data?.cancelAtPeriodEnd ?? false,
     planDetails: plansQuery.data ?? [],

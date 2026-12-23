@@ -63,7 +63,7 @@ const english: Record<string, string> = {
   'İptal edilebilecek ücretli bir planınız yok.': 'You have no paid plan to cancel.',
   'Alt plana geçiş yapılamaz.': 'You cannot switch to a lower plan.',
   'Geçersiz kredi paketi seçimi!': 'Select a valid credit package.',
-  'Krediniz yetersiz! Lütfen sipariş oluşturabilmek için planınızı yükseltin.':
+  'Krediniz yetersiz! Sipariş oluşturmak için planınızı yükseltin veya ek kredi paketi alın.':
     'You need more credits to create an order. Upgrade your plan or buy credits.',
   'Sunucuda beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyiniz.':
     'An unexpected server error occurred. Please try again later.',
@@ -241,7 +241,7 @@ function statusMessage(status: number): string {
     case 401:
       return 'Oturum süresi doldu. Lütfen tekrar giriş yapın.';
     case 402:
-      return 'Krediniz yetersiz! Lütfen sipariş oluşturabilmek için planınızı yükseltin.';
+      return 'Krediniz yetersiz! Sipariş oluşturmak için planınızı yükseltin veya ek kredi paketi alın.';
     case 403:
       return 'Bu işlem için yetkiniz yok.';
     case 404:

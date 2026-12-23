@@ -358,6 +358,10 @@
   white-space: nowrap;
 }
 
+.account-menu-credits-value.account-menu-credits-value--low {
+  color: var(--danger);
+}
+
 .account-menu-item--credits:hover .account-menu-credits-value {
   color: var(--accent-seller);
 }

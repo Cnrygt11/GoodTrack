@@ -20,7 +20,7 @@ export default function AccountMenu({ hasNewRequests }: AccountMenuProps) {
   const { user } = useAuth();
   const { t } = useSettings();
   const navigate = useNavigate();
-  const { balance, plan, isLoading: creditsLoading } = useCredits();
+  const { balance, isLow, plan, isLoading: creditsLoading } = useCredits();
 
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,7 +102,9 @@ export default function AccountMenu({ hasNewRequests }: AccountMenuProps) {
             >
               <Coins size={16} />
               <span>{t('menuCredits')}</span>
-              <span className="account-menu-credits-value">
+              <span
+                className={`account-menu-credits-value ${isLow ? 'account-menu-credits-value--low' : ''}`}
+              >
                 {creditsLoading ? '…' : `${plan} · ${balance} ${t('navCredits')}`}
               </span>
             </button>

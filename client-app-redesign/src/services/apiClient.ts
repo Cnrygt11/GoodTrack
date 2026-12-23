@@ -45,6 +45,9 @@ import type {
   Product,
   PagedResult,
   UserCredit,
+  CreditPayment,
+  CreditHistoryPage,
+  CreditUsage,
   SubscriptionPlanDetail,
   CreditPackage,
   RegisterPayload,
@@ -511,6 +514,14 @@ export const api = {
     return apiCall<UserCredit>('/credits');
   },
 
+  getCreditUsageHistory(page: number): Promise<CreditHistoryPage<CreditUsage>> {
+    return apiCall<CreditHistoryPage<CreditUsage>>(`/credits/history?page=${page}`);
+  },
+
+  getCreditPaymentHistory(page: number): Promise<CreditHistoryPage<CreditPayment>> {
+    return apiCall<CreditHistoryPage<CreditPayment>>(`/credits/payments?page=${page}`);
+  },
+
   getPlans(): Promise<SubscriptionPlanDetail[]> {
     return apiCall<SubscriptionPlanDetail[]>('/credits/plans');
   },
@@ -578,6 +589,11 @@ export const api = {
 
   importOlderEtsyOrders(): Promise<EtsyOrderSyncResult> {
     return apiCall<EtsyOrderSyncResult>('/etsysync/older-orders', { method: 'POST' });
+  },
+
+  /** Kredi yetmediği için aktarılamayan ve hâlâ bekleyen Etsy siparişi sayısı. */
+  getOrdersWaitingForCredits(): Promise<number> {
+    return apiCall<number>('/etsysync/waiting-orders');
   },
 
   syncEtsyOrders(): Promise<EtsyOrderSyncResult> {

@@ -7,6 +7,7 @@ import { summarizeOrderSync } from '../utils/etsySyncSummary';
 import { useConfirm } from '../context/ConfirmContext';
 import { useSettings } from '../context/SettingsContext';
 import { creditsKeys } from './useCredits';
+import { waitingOrdersKey } from './useCreditAlert';
 
 export type { EtsyConnectionInfo };
 
@@ -115,12 +116,13 @@ export function useEtsyIntegration() {
     try {
       await api.disconnectEtsyShop(shopId);
       await fetchConnectionInfo();
+      queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
       setActionSuccessMessage(t('etsyDisconnected'));
       setTimeout(() => setActionSuccessMessage(null), 3000);
     } catch (err: unknown) {
       setError(extractErrorMessage(err));
     }
-  }, [confirm, fetchConnectionInfo, t]);
+  }, [confirm, fetchConnectionInfo, queryClient, t]);
 
   const syncListings = useCallback(async () => {
     setSyncListingsLoading(true);
@@ -150,7 +152,10 @@ export function useEtsyIntegration() {
       setActionSuccessMessage(summary.success);
       setError(summary.warning);
       // Aktarılan her sipariş bir kredi düşürür.
-      await queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true }),
+        queryClient.invalidateQueries({ queryKey: waitingOrdersKey }),
+      ]);
     } catch (err: unknown) {
       setError(extractErrorMessage(err));
     } finally {
