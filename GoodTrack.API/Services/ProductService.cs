@@ -206,7 +206,8 @@ public sealed class ProductService : IProductService
             IsPendingApproval = true,
             Completed = false,
             IsDefective = false,
-            IsReadBySeller = true,
+            // Satıcının kendi girdiği sipariş okunmuştur; Etsy'den kendiliğinden gelen yeni sayılır.
+            IsReadBySeller = dto.EtsyTransactionId == null,
             IsReadByMfr = false,
             Logs = new List<OrderLog>
             {

@@ -149,6 +149,27 @@ public class ProductServiceTests : IDisposable
         savedProduct!.Code.Should().Be("PROD-100");
     }
 
+    [Theory]
+    [InlineData(null, true)] // Satıcı kendi girdi: haberi var.
+    [InlineData(501L, false)] // Etsy'den kendiliğinden geldi: sekmede "yeni" sayılmalı.
+    public async Task CreateOrderAsync_OnlyOrdersFromEtsyStartUnreadForSeller(long? etsyTransactionId, bool isRead)
+    {
+        _context.Users.Add(new User { Id = "s1", Username = "seller_one", PasswordHash = "hash", Role = Roles.Seller });
+        await _context.SaveChangesAsync();
+        await _creditsRepository.SaveAsync(new UserCredit { UserId = "s1", Plan = SubscriptionPlan.Free, Credits = 5 });
+        SetupConnectedManufacturer();
+
+        var order = await _productService.CreateOrderAsync("s1", "seller_one", new CreateProductDto
+        {
+            Code = "KLP-1",
+            ManufacturerId = "m1",
+            ManufacturerName = "mfr_one",
+            EtsyTransactionId = etsyTransactionId
+        });
+
+        order.IsReadBySeller.Should().Be(isRead);
+    }
+
     [Fact]
     public async Task CreateOrderAsync_ImageStoreFails_ShouldRollbackCreditDeduction()
     {

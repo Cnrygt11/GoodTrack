@@ -152,7 +152,7 @@ public sealed class PostgresProductRepository : IProductRepository
             query = query.Where(p => p.ManufacturerId == userId && !p.IsReadByMfr);
         }
 
-        // 2. Filter by status buckets (matching MarkStatusAsReadAsync logic in ProductService)
+        // 2. Sekmede birlikte görünen durumlar (istemcideki statusesOfTab ile aynı olmalı)
         if (status.Equals("defective", StringComparison.OrdinalIgnoreCase))
         {
             query = query.Where(p => p.Status == OrderStatus.Defective || p.Status == OrderStatus.Missing);
@@ -168,8 +168,9 @@ public sealed class PostgresProductRepository : IProductRepository
                 query = query.Where(p => p.Status == OrderStatus.Shipped || p.Status == OrderStatus.Cancelled);
             }
         }
-        else if (status.Equals("awaiting", StringComparison.OrdinalIgnoreCase))
+        else if (role == Roles.Seller && status.Equals("awaiting", StringComparison.OrdinalIgnoreCase))
         {
+            // Düzeltilen siparişler üreticide ayrı sekmededir; satıcıda bekleyenlerle birlikte görünür.
             query = query.Where(p => p.Status == OrderStatus.Awaiting || p.Status == OrderStatus.Corrected);
         }
         else
