@@ -48,7 +48,7 @@ export default function useCatalog() {
         setCatalogThumbnail(thumbnail);
       } catch (err: unknown) {
         console.error(err);
-        showToast(t('imageCompressionError'));
+        showToast(t('imageCompressionError'), true);
       }
     },
     [showToast, t],
@@ -119,12 +119,12 @@ export default function useCatalog() {
       if (isActionLoading.current) return;
       const code = productCode.trim();
       if (!code) {
-        showToast(t('productCodeRequired'));
+        showToast(t('productCodeRequired'), true);
         return;
       }
 
       if (!mfrId) {
-        showToast(t('catalogSelectMfrRequired'));
+        showToast(t('catalogSelectMfrRequired'), true);
         return;
       }
 
@@ -162,7 +162,7 @@ export default function useCatalog() {
         await loadCatalog();
         handleClearForm();
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       } finally {
         isActionLoading.current = false;
         setActionLoading(false);
@@ -207,7 +207,7 @@ export default function useCatalog() {
           handleClearForm();
         }
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       }
     },
     [t, showToast, loadCatalog, catalogProducts, confirm, editingProduct, handleClearForm],
@@ -222,7 +222,7 @@ export default function useCatalog() {
       showToast(t('etsyListingsImported'));
       await loadCatalog();
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err));
+      showToast(extractErrorMessage(err), true);
     } finally {
       setSyncEtsyLoading(false);
     }

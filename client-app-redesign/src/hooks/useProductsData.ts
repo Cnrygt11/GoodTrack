@@ -1,17 +1,17 @@
 import { useCallback } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { api, Product } from '../services/apiClient';
-import { deriveStatus } from '../utils/orderStatus';
+import { isInTab } from '../utils/orderStatus';
+import { toDataState } from '../utils/dataState';
 
-/**
- * React Query anahtarı — siparişler (products) domain'i.
- * Optimistic güncellemeler queryClient.setQueryData ile bu anahtar üzerinden yapılır;
- * DataContext'in elle yazılmış optimistic-merge motorunun yerini alır.
- */
+/** React Query anahtarı: siparişler (products). */
 export const productKeys = {
   products: ['products'] as const,
 };
+
+/** Sabit referans: veri yokken her çizimde yeni dizi oluşması hesaplanan listeleri boşuna yeniletir. */
+const NO_PRODUCTS: Product[] = [];
 
 export function useProductsQuery() {
   const { user } = useAuth();
@@ -20,97 +20,48 @@ export function useProductsQuery() {
     queryFn: () => api.getProducts(),
     enabled: !!user,
   });
-  return { products: query.data ?? [], isLoading: query.isLoading };
+  return { products: query.data ?? NO_PRODUCTS, state: toDataState(query) };
 }
 
-/**
- * Sipariş listesinde optimistic mutasyon + refetch yardımcıları. İmzalar eski
- * DataContext API'siyle birebir aynıdır, böylece tüketiciler minimal değişir.
- */
-export function useProductActions() {
+type UpdateList = (old: Product[]) => Product[];
+
+/** Liste henüz yüklenmediyse dokunmaz; aksi halde tek siparişlik eksik bir liste oluşurdu. */
+function updateProducts(queryClient: QueryClient, update: UpdateList) {
+  queryClient.setQueryData<Product[]>(productKeys.products, (old) => old && update(old));
+}
+
+/** Siparişi listede günceller, listede yoksa ekler. */
+export function upsertProduct(queryClient: QueryClient, order: Product) {
+  updateProducts(queryClient, (old) =>
+    old.some((p) => p.id === order.id)
+      ? old.map((p) => (p.id === order.id ? order : p))
+      : [...old, order],
+  );
+}
+
+export function removeProduct(queryClient: QueryClient, orderId: string) {
+  updateProducts(queryClient, (old) => old.filter((p) => p.id !== orderId));
+}
+
+/** Siparişin yalnız verilen alanlarını değiştirir. */
+export function patchProduct(queryClient: QueryClient, orderId: string, patch: Partial<Product>) {
+  updateProducts(queryClient, (old) => old.map((p) => (p.id === orderId ? { ...p, ...patch } : p)));
+}
+
+/** Sekmedeki siparişleri önce ekranda, ardından sunucuda okundu işaretler. */
+export function useMarkTabAsRead() {
   const queryClient = useQueryClient();
-
-  const setProducts = useCallback(
-    (updater: (old: Product[]) => Product[]) =>
-      queryClient.setQueryData<Product[]>(productKeys.products, (old) => updater(old ?? [])),
-    [queryClient],
-  );
-
-  const loadProducts = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: productKeys.products }).then(() => {}),
-    [queryClient],
-  );
-
-  const optimisticAddProduct = useCallback(
-    (prod: Product) => setProducts((old) => [...old, prod]),
-    [setProducts],
-  );
-
-  const optimisticUpdateProduct = useCallback(
-    (prod: Product) => setProducts((old) => old.map((p) => (p.id === prod.id ? prod : p))),
-    [setProducts],
-  );
-
-  const optimisticRemoveProduct = useCallback(
-    (productId: string) => setProducts((old) => old.filter((p) => p.id !== productId)),
-    [setProducts],
-  );
-
-  const rollbackProducts = useCallback(
-    (prev: Product[]) => queryClient.setQueryData<Product[]>(productKeys.products, prev),
-    [queryClient],
-  );
-
-  const markStatusAsReadLocally = useCallback(
-    (status: string, role: string) =>
-      setProducts((old) =>
-        old.map((p) => {
-          const currentStatus = deriveStatus(p);
-
-          let match: boolean;
-          const lowerStatus = status.toLowerCase();
-          const lowerCurrent = currentStatus.toLowerCase();
-
-          if (lowerStatus === 'defective') {
-            match = lowerCurrent === 'defective' || lowerCurrent === 'missing';
-          } else if (lowerStatus === 'shipped') {
-            match =
-              lowerCurrent === 'shipped' ||
-              lowerCurrent === 'cancelled' ||
-              (role === 'mfr' && lowerCurrent === 'to_ship');
-          } else if (lowerStatus === 'awaiting') {
-            match = lowerCurrent === 'awaiting' || lowerCurrent === 'corrected';
-          } else {
-            match = lowerCurrent === lowerStatus;
-          }
-
-          if (match) {
-            return role === 'seller' ? { ...p, isReadBySeller: true } : { ...p, isReadByMfr: true };
-          }
-          return p;
-        }),
-      ),
-    [setProducts],
-  );
-
-  /** Sekmedeki okunmamışları önce lokalde, ardından backend'de okundu işaretler (best-effort). */
-  const markTabAsRead = useCallback(
+  return useCallback(
     (tab: string, role: 'seller' | 'mfr') => {
-      markStatusAsReadLocally(tab, role);
-      api.markStatusAsRead(tab).catch((err) => {
+      const readFlag = role === 'seller' ? { isReadBySeller: true } : { isReadByMfr: true };
+      updateProducts(queryClient, (old) =>
+        old.map((p) => (isInTab(p, tab, role) ? { ...p, ...readFlag } : p)),
+      );
+      api.markStatusAsRead(tab).catch((err: unknown) => {
+        // Okundu bilgisi işi etkilemez; sonraki açılışta yeniden denenir.
         console.error(`Failed to mark status ${tab} as read:`, err);
       });
     },
-    [markStatusAsReadLocally],
+    [queryClient],
   );
-
-  return {
-    loadProducts,
-    optimisticAddProduct,
-    optimisticUpdateProduct,
-    optimisticRemoveProduct,
-    rollbackProducts,
-    markStatusAsReadLocally,
-    markTabAsRead,
-  };
 }

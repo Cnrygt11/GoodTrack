@@ -119,7 +119,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
 
       setFormErrors(errors);
       if (Object.keys(errors).length > 0) {
-        showToast(t('fillAllFields'));
+        showToast(t('fillAllFields'), true);
         return;
       }
 
@@ -203,7 +203,7 @@ export default function useAuthPage(initialMode?: 'login' | 'register') {
 
       setFormErrors(errors);
       if (Object.keys(errors).length > 0) {
-        showToast(t('fillFormCorrectly'));
+        showToast(t('fillFormCorrectly'), true);
         return;
       }
 

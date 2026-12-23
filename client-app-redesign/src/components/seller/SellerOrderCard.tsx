@@ -1,77 +1,61 @@
-import { Product } from '../../services/apiClient';
-import { ListFilter, SellerOrderCardActions } from '../../types/orders';
-import { getStatusConfig } from '../../utils/statusConfig';
-import { formatOrderDate, formatOrderTime } from '../../utils/dateFormat';
-import { useOrderLightbox } from '../../hooks/useOrderLightbox';
+import { useRef, useState } from 'react';
+import { MoreVertical, Package } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
-import Lightbox from '../ui/Lightbox';
-import { ORDER_STATUS } from '../../utils/constants';
+import useDismiss from '../../hooks/useDismiss';
+import { useOrderLightbox } from '../../hooks/useOrderLightbox';
+import type { Product } from '../../types/api';
+import type { SellerOrderCardActions } from '../../types/orders';
 import { deriveStatus } from '../../utils/orderStatus';
-import { Package, MoreVertical } from 'lucide-react';
-import OrderDetailsPreview from './OrderDetailsPreview';
+import { getStatusConfig } from '../../utils/statusConfig';
+import Lightbox from '../ui/Lightbox';
 import OrderActionsBar from './OrderActionsBar';
+import OrderDetailsPreview from './OrderDetailsPreview';
 import OrderMenuDropdown from './OrderMenuDropdown';
 
 interface SellerOrderCardProps {
   product: Product;
-  listFilter: ListFilter;
   isUnseen: boolean;
-  isDropdownOpen: boolean;
-  onDropdownToggle: (id: string | null) => void;
+  onMarkSeen: (orderId: string) => void;
+  /** Bu siparişte bir işlem sürüyor; düğmeleri beklemeye alınır. */
+  isBusy: boolean;
   actions: SellerOrderCardActions;
 }
 
 export default function SellerOrderCard({
   product: p,
-  listFilter,
   isUnseen,
-  isDropdownOpen,
-  onDropdownToggle,
+  onMarkSeen,
+  isBusy,
   actions,
 }: SellerOrderCardProps) {
   const { t } = useSettings();
   const { isLightboxOpen, setIsLightboxOpen, fullImage, thumb, openLightbox } = useOrderLightbox(p);
-
-  const dateStr = formatOrderDate(p.createdAt, t('dateLocale'));
-  const timeStr = formatOrderTime(p.createdAt, t('dateLocale'));
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useDismiss(isMenuOpen, () => setIsMenuOpen(false), menuRef);
 
   const status = deriveStatus(p);
-  const isEditable =
-    status === ORDER_STATUS.AWAITING ||
-    status === ORDER_STATUS.CORRECTED ||
-    status === ORDER_STATUS.BROKEN;
-  const sc = getStatusConfig(status, t, {
+  const statusConfig = getStatusConfig(status, t, {
     iconSize: 11,
     role: 'seller',
     isReproduction: p.isReproduction,
   });
 
-  const hasActionBar =
-    status === ORDER_STATUS.DELIVERED ||
-    status === ORDER_STATUS.TO_SHIP ||
-    status === ORDER_STATUS.SHIPPED ||
-    status === ORDER_STATUS.CANCELLED;
-
   return (
-    <div className={`seller-order-card status-${status} ${isDropdownOpen ? 'dropdown-open' : ''}`}>
-      {/* Colored left accent bar */}
+    <div className={`seller-order-card status-${status} ${isMenuOpen ? 'dropdown-open' : ''}`}>
       <div className="seller-order-card-accent-bar" />
 
-      {/* Unseen glow dot */}
       {isUnseen && (
-        <div
+        <button
+          type="button"
           className="seller-order-card-unseen-dot"
           title={t('unseenDotTitle')}
-          onClick={(e) => {
-            e.stopPropagation();
-            actions.onMarkSeen(p.id, listFilter);
-          }}
+          aria-label={t('unseenDotTitle')}
+          onClick={() => onMarkSeen(p.id)}
         />
       )}
 
-      {/* Main content */}
       <div className="seller-order-card-content">
-        {/* Thumbnail */}
         <div
           onClick={thumb ? openLightbox : undefined}
           className={`seller-order-card-thumb ${thumb ? 'clickable' : ''}`}
@@ -80,44 +64,37 @@ export default function SellerOrderCard({
           {thumb ? <img src={thumb} alt={t('productImage')} /> : <Package size={28} />}
         </div>
 
-        {/* Info block */}
         <OrderDetailsPreview
           product={p}
           status={status}
-          dateStr={dateStr}
-          timeStr={timeStr}
-          sc={sc}
+          statusConfig={statusConfig}
           onViewTimeline={actions.onViewTimeline}
           onViewBrokenNote={actions.onViewBrokenNote}
         />
 
-        {/* Right: three-dot menu */}
-        <div className="seller-order-card-dropdown-wrapper" onClick={(e) => e.stopPropagation()}>
+        <div className="seller-order-card-dropdown-wrapper" ref={menuRef}>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDropdownToggle(isDropdownOpen ? null : p.id);
-            }}
             className="icon-btn"
+            aria-label={t('orderMenuLabel')}
+            aria-expanded={isMenuOpen}
+            onClick={() => setIsMenuOpen((open) => !open)}
           >
             <MoreVertical size={16} />
           </button>
-
-          {isDropdownOpen && (
+          {isMenuOpen && (
             <OrderMenuDropdown
               product={p}
               status={status}
-              isEditable={isEditable}
-              onDropdownToggle={onDropdownToggle}
+              isBusy={isBusy}
+              onClose={() => setIsMenuOpen(false)}
               actions={actions}
             />
           )}
         </div>
       </div>
 
-      {/* Action Bar */}
-      {hasActionBar && <OrderActionsBar product={p} status={status} actions={actions} />}
+      <OrderActionsBar product={p} status={status} isBusy={isBusy} actions={actions} />
 
       {thumb && (
         <Lightbox

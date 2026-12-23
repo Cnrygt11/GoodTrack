@@ -1,6 +1,7 @@
 import { Product } from '../../services/apiClient';
 import { useSettings } from '../../context/SettingsContext';
-import { getStatusConfig } from '../../utils/statusConfig';
+import { formatOrderDate, formatOrderTime } from '../../utils/dateFormat';
+import type { StatusConfig } from '../../utils/statusConfig';
 import { translateFieldName, translateUserName } from '../../services/translations';
 import { ORDER_STATUS } from '../../utils/constants';
 import {
@@ -20,19 +21,15 @@ import {
 interface OrderDetailsPreviewProps {
   product: Product;
   status: string;
-  dateStr: string;
-  timeStr: string;
-  sc: ReturnType<typeof getStatusConfig>;
+  statusConfig: StatusConfig;
   onViewTimeline: (product: Product) => void;
-  onViewBrokenNote?: (product: Product) => void;
+  onViewBrokenNote: (product: Product) => void;
 }
 
 export default function OrderDetailsPreview({
   product: p,
   status,
-  dateStr,
-  timeStr,
-  sc,
+  statusConfig: sc,
   onViewTimeline,
   onViewBrokenNote,
 }: OrderDetailsPreviewProps) {
@@ -64,13 +61,10 @@ export default function OrderDetailsPreview({
         {p.cancelRequested && (
           <span className="seller-order-card-cancel-requested">{t('cancelRequestPending')}</span>
         )}
-        {status === 'broken' && p.defectNote && (
+        {status === ORDER_STATUS.BROKEN && p.defectNote && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onViewBrokenNote?.(p);
-            }}
+            onClick={() => onViewBrokenNote(p)}
             className="seller-order-card-broken-btn"
             title={t('brokenOrderExplanation')}
           >
@@ -128,7 +122,8 @@ export default function OrderDetailsPreview({
           <Calendar size={11} />
           {t('sentDateLabel')}:{' '}
           <strong>
-            {dateStr} {timeStr}
+            {formatOrderDate(p.createdAt, t('dateLocale'))}{' '}
+            {formatOrderTime(p.createdAt, t('dateLocale'))}
           </strong>
         </span>
         {p.completedAt && (
@@ -143,12 +138,10 @@ export default function OrderDetailsPreview({
             </strong>
           </span>
         )}
-        {!(status === ORDER_STATUS.SHIPPED || status === ORDER_STATUS.CANCELLED) && (
-          <button type="button" onClick={() => onViewTimeline(p)} className="timeline-link">
-            <Info size={11} />
-            {t('btnViewTimeline')}
-          </button>
-        )}
+        <button type="button" onClick={() => onViewTimeline(p)} className="timeline-link">
+          <Info size={11} />
+          {t('btnViewTimeline')}
+        </button>
       </div>
     </div>
   );

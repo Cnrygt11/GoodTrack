@@ -7,14 +7,14 @@ interface BrokenReportModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (note: string) => Promise<void>;
-  actionLoading: boolean;
+  isSaving: boolean;
 }
 
 export default function BrokenReportModal({
   isOpen,
   onClose,
   onSubmit,
-  actionLoading,
+  isSaving,
 }: BrokenReportModalProps) {
   const { t } = useSettings();
   const [note, setNote] = useState('');
@@ -22,8 +22,7 @@ export default function BrokenReportModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!note.trim()) return;
-    onSubmit(note.trim());
-    setNote('');
+    void onSubmit(note.trim());
   };
 
   return (
@@ -45,21 +44,17 @@ export default function BrokenReportModal({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             required
+            maxLength={1000}
             rows={4}
             className="modal-textarea"
           />
         </div>
         <div className="modal-actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={onClose}
-            disabled={actionLoading}
-          >
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={isSaving}>
             {t('cancelBtn')}
           </button>
-          <button type="submit" className="btn-danger btn-flex-inline" disabled={actionLoading}>
-            {actionLoading ? (
+          <button type="submit" className="btn-danger btn-flex-inline" disabled={isSaving}>
+            {isSaving ? (
               <Loader2 className="animate-spin" size={16} />
             ) : (
               <AlertTriangle size={16} />

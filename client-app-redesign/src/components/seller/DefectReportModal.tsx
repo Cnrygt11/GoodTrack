@@ -1,26 +1,23 @@
 import { Camera, X, Loader2 } from 'lucide-react';
 import Modal from '../ui/Modal';
-import { TranslationKey } from '../../services/translations';
+import { useSettings } from '../../context/SettingsContext';
+import type useDefectReport from '../../hooks/useDefectReport';
 
-interface DefectReportModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  t: (key: TranslationKey) => string;
-  defectNote: string;
-  setDefectNote: (v: string) => void;
-  defectImage: string | null;
-  defectImageFileName: string;
-  actionLoading: boolean;
-  onImageChange: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
-  onSubmit: (e: React.FormEvent) => Promise<void>;
-}
+type DefectReportModalProps = ReturnType<typeof useDefectReport>['modal'];
 
 export default function DefectReportModal({
-  isOpen, onClose, t,
-  defectNote, setDefectNote,
-  defectImage, defectImageFileName,
-  actionLoading, onImageChange, onSubmit
+  isOpen,
+  onClose,
+  note,
+  setNote,
+  image,
+  imageName,
+  isSaving,
+  onImageChange,
+  onSubmit,
 }: DefectReportModalProps) {
+  const { t } = useSettings();
+
   return (
     <Modal isOpen={isOpen} onClose={onClose}>
       <div className="modal-header">
@@ -28,10 +25,7 @@ export default function DefectReportModal({
           <X size={20} />
           {t('defectReportTitle')}
         </h3>
-        <button
-          onClick={onClose}
-          className="modal-close-btn"
-        >
+        <button onClick={onClose} className="modal-close-btn">
           <X size={18} />
         </button>
       </div>
@@ -40,9 +34,10 @@ export default function DefectReportModal({
           <label>{t('defectNoteLabel')}</label>
           <textarea
             placeholder={t('defectNotePlaceholder')}
-            value={defectNote}
-            onChange={(e) => setDefectNote(e.target.value)}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
             required
+            maxLength={1000}
             rows={4}
             className="modal-textarea modal-textarea-danger"
           />
@@ -57,7 +52,7 @@ export default function DefectReportModal({
               title={t('clickToUpload')}
               onChange={onImageChange}
             />
-            {!defectImage ? (
+            {!image ? (
               <>
                 <div className="upload-icon">
                   <Camera size={24} />
@@ -66,24 +61,18 @@ export default function DefectReportModal({
               </>
             ) : (
               <>
-                <img className="image-preview" src={defectImage} alt={t('defectPhoto')} />
-                <span className="filename-preview">
-                  {defectImageFileName.substring(0, 20)}...
-                </span>
+                <img className="image-preview" src={image} alt={t('defectPhoto')} />
+                <span className="filename-preview">{imageName}</span>
               </>
             )}
           </div>
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={actionLoading}>
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={isSaving}>
             {t('btnCancel')}
           </button>
-          <button
-            type="submit"
-            className="btn-danger"
-            disabled={actionLoading}
-          >
-            {actionLoading ? <Loader2 className="animate-spin" size={16} /> : <X size={16} />}
+          <button type="submit" className="btn-danger" disabled={isSaving}>
+            {isSaving ? <Loader2 className="animate-spin" size={16} /> : <X size={16} />}
             {t('btnReport')}
           </button>
         </div>

@@ -27,7 +27,7 @@ export default function usePasswordChange() {
   const handleVerifyPassword = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     if (!oldPassword.trim()) {
-      showToast(t('enterCurrentPasswordError'));
+      showToast(t('enterCurrentPasswordError'), true);
       return;
     }
 
@@ -37,7 +37,7 @@ export default function usePasswordChange() {
       setFlowStep('new-password');
       showToast(t('passwordVerifiedMsg'));
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err));
+      showToast(extractErrorMessage(err), true);
     } finally {
       setActionLoading(false);
     }
@@ -46,17 +46,17 @@ export default function usePasswordChange() {
   const handleChangePassword = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPassword || !confirmNewPassword) {
-      showToast(t('fillAllFieldsError'));
+      showToast(t('fillAllFieldsError'), true);
       return;
     }
 
     if (newPassword.length < 6 || newPassword.length > 20) {
-      showToast(t('newPasswordLengthError'));
+      showToast(t('newPasswordLengthError'), true);
       return;
     }
 
     if (newPassword !== confirmNewPassword) {
-      showToast(t('passwordMismatch'));
+      showToast(t('passwordMismatch'), true);
       return;
     }
 
@@ -71,7 +71,7 @@ export default function usePasswordChange() {
       setConfirmNewPassword('');
       setFlowStep('profile');
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err));
+      showToast(extractErrorMessage(err), true);
     } finally {
       setActionLoading(false);
     }

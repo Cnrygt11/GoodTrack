@@ -99,7 +99,7 @@ export default function useSearchMfr() {
     try {
       await directoryQuery.fetchNextPage({ throwOnError: true });
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err) || t('mfrLoadMoreError'));
+      showToast(extractErrorMessage(err) || t('mfrLoadMoreError'), true);
     }
   }, [directoryQuery, showToast, t]);
 
@@ -153,7 +153,7 @@ export default function useSearchMfr() {
       } catch (err: unknown) {
         // Rollback on failure
         queryClient.setQueryData(connectionKeys.sent, prevSent);
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       }
     },
     [showToast, queryClient],
@@ -174,7 +174,7 @@ export default function useSearchMfr() {
       } catch (err: unknown) {
         // Rollback on failure
         queryClient.setQueryData(connectionKeys.sent, prevSent);
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       }
     },
     [showToast, queryClient],

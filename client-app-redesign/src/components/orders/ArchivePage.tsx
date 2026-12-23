@@ -37,7 +37,7 @@ export default function ArchivePage() {
         setTotalCount(result.totalCount ?? result.items.length);
         setPage(nextPage);
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       } finally {
         setLoading(false);
       }

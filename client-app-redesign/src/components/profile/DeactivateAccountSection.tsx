@@ -28,7 +28,7 @@ export default function DeactivateAccountSection() {
 
   const handleDeactivate = async () => {
     if (!password) {
-      showToast(t('deactivatePasswordRequired'));
+      showToast(t('deactivatePasswordRequired'), true);
       return;
     }
     try {
@@ -38,7 +38,7 @@ export default function DeactivateAccountSection() {
       setOpen(false);
       logout(); // oturumu kapat → giriş ekranına yönlenir
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err));
+      showToast(extractErrorMessage(err), true);
     } finally {
       setLoading(false);
     }

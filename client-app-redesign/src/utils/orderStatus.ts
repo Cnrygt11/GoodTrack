@@ -1,10 +1,19 @@
 import { ORDER_STATUS } from './constants';
 
-/**
- * Bir siparişin efektif durumunu türetir. Yeni kayıtlar `status` alanını taşır;
- * eski kayıtlar için boolean bayraklardan (isDefective/completed/isPendingApproval)
- * geri düşülür.
- */
+type OrderRole = 'seller' | 'mfr';
+
+/** Birden çok durumu birlikte gösteren sekmeler (sunucudaki MarkProductsAsReadAsync ile aynı olmalı). */
+const COMBINED_TABS: Record<OrderRole, Record<string, readonly string[]>> = {
+  seller: {
+    [ORDER_STATUS.AWAITING]: [ORDER_STATUS.AWAITING, ORDER_STATUS.CORRECTED],
+    [ORDER_STATUS.DEFECTIVE]: [ORDER_STATUS.DEFECTIVE, ORDER_STATUS.MISSING],
+  },
+  mfr: {
+    [ORDER_STATUS.DEFECTIVE]: [ORDER_STATUS.DEFECTIVE, ORDER_STATUS.MISSING],
+  },
+};
+
+/** Siparişin efektif durumu; `status` alanı olmayan eski kayıtlarda boolean bayraklara bakılır. */
 export function deriveStatus(p: {
   status?: string;
   isDefective?: boolean;
@@ -21,4 +30,14 @@ export function deriveStatus(p: {
           ? ORDER_STATUS.AWAITING
           : ORDER_STATUS.PRODUCTION)
   );
+}
+
+/** Sipariş, verilen rolün bu sekmesinde görünür mü? */
+export function isInTab(
+  order: Parameters<typeof deriveStatus>[0],
+  tab: string,
+  role: OrderRole,
+): boolean {
+  const status = deriveStatus(order);
+  return (COMBINED_TABS[role][tab] ?? [tab]).includes(status);
 }

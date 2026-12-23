@@ -93,7 +93,7 @@ export default function useProfile() {
         setProfilePicture(compressed);
         setProfileThumbnail(thumbnail);
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       }
     },
     [showToast],
@@ -119,7 +119,7 @@ export default function useProfile() {
         );
         setProductImages((prev) => [...prev, ...compressedImages]);
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       }
     },
     [productImages, showToast],
@@ -142,7 +142,7 @@ export default function useProfile() {
           return next;
         });
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       }
     },
     [showToast],
@@ -156,7 +156,7 @@ export default function useProfile() {
           return prev.filter((k) => k !== kw);
         } else {
           if (prev.length >= 3) {
-            showToast(t('keywordLimitError'));
+            showToast(t('keywordLimitError'), true);
             return prev;
           }
           return [...prev, kw];
@@ -174,21 +174,21 @@ export default function useProfile() {
     async (e: React.FormEvent) => {
       e.preventDefault();
       if (!firstName.trim() || !lastName.trim()) {
-        showToast(t('nameRequiredError'));
+        showToast(t('nameRequiredError'), true);
         return;
       }
 
       if (profileRole === 'mfr') {
         if (bio.length > 500) {
-          showToast(t('bioLimitError'));
+          showToast(t('bioLimitError'), true);
           return;
         }
         if (productImages.length > 0 && (productImages.length < 3 || productImages.length > 10)) {
-          showToast(t('imageLimitError'));
+          showToast(t('imageLimitError'), true);
           return;
         }
         if (isVisibleToSellers && productImages.length < 3) {
-          showToast(t('imageLimitError'));
+          showToast(t('imageLimitError'), true);
           return;
         }
       }
@@ -216,7 +216,7 @@ export default function useProfile() {
         showToast(t('saveProfileSuccess'));
         await fetchProfile();
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       } finally {
         setActionLoading(false);
       }

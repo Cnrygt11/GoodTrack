@@ -1,0 +1,18 @@
+.steps {
+  max-width: 460px;
+  margin: 20px auto 0;
+  padding: 0;
+  list-style-position: inside;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.7;
+  text-align: left;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}

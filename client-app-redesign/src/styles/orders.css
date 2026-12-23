@@ -312,6 +312,11 @@
   transition: all 0.2s;
 }
 
+/* Uzun adreste etiket hece ortasından bölünmesin. */
+.order-chip strong {
+  flex: none;
+}
+
 .light-theme .order-chip {
   background: rgba(15, 23, 42, 0.02);
 }
@@ -434,10 +439,20 @@
   left: 14px;
   width: 8px;
   height: 8px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   cursor: pointer;
   z-index: 5;
   animation: pulse 2s infinite;
+}
+
+/* Nokta küçük kalır, dokunma alanı büyür. */
+.moc-unseen-dot::after,
+.seller-order-card-unseen-dot::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
 }
 
 /* Main body */

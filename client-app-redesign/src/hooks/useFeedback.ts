@@ -94,7 +94,7 @@ export default function useFeedback() {
       } catch (err: unknown) {
         const errMsg = extractErrorMessage(err);
         setError(errMsg);
-        showToast(errMsg);
+        showToast(errMsg, true);
       } finally {
         isSubmittingRef.current = false;
         setLoading(false);

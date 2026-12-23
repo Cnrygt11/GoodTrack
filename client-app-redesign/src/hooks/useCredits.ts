@@ -119,7 +119,7 @@ export default function useCredits(): UseCreditsReturn {
         await cancellationMutation.mutateAsync(cancel);
         showToast(t(cancel ? 'planCancelSuccess' : 'planResumeSuccess'));
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
       }
     },
     [cancellationMutation, showToast, t],
@@ -132,7 +132,7 @@ export default function useCredits(): UseCreditsReturn {
         showToast(t('upgradeSuccess'));
         return true;
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
         return false;
       }
     },
@@ -146,7 +146,7 @@ export default function useCredits(): UseCreditsReturn {
         showToast(t('topUpSuccess'));
         return true;
       } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
+        showToast(extractErrorMessage(err), true);
         return false;
       }
     },

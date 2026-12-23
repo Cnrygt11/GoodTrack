@@ -1,521 +1,253 @@
-import { useState, useEffect, useRef, useCallback, FormEvent } from 'react';
-import { useProductsQuery, useProductActions } from './useProductsData';
-import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
-import { useConnectionsQuery } from './useConnectionsData';
-import useCredits from './useCredits';
-import { useToast } from '../context/ToastContext';
-import { useSettings } from '../context/SettingsContext';
-import { useConfirm } from '../context/ConfirmContext';
+import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { ROUTES } from '../constants/routes';
+import { useConfirm } from '../context/ConfirmContext';
+import { useSettings } from '../context/SettingsContext';
+import { useToast } from '../context/ToastContext';
 import {
   api,
-  Product,
-  ExtraFieldValue,
-  CreateProductPayload,
   ApiError,
+  CatalogProduct,
+  ExtraFieldDef,
+  ExtraFieldValue,
+  Product,
 } from '../services/apiClient';
-import { compressImage, makeThumbnail } from '../utils/imageHelper';
+import { ORDER_STATUS } from '../utils/constants';
 import { extractErrorMessage } from '../utils/errorUtils';
-import { SellerTabId } from '../types/orders';
+import { compressImage, makeThumbnail } from '../utils/imageHelper';
+import { queueOrderRefresh } from '../utils/orderRefresh';
+import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
+import { useConnectionsQuery } from './useConnectionsData';
+import { upsertProduct } from './useProductsData';
 
-interface UseSellerOrderFormReturn {
-  // Form fields
-  productCode: string;
-  setProductCode: (v: string) => void;
-  orderText: string;
-  setOrderText: (v: string) => void;
+type ExtraFields = Record<string, ExtraFieldValue>;
+
+interface FormValues {
+  code: string;
+  text: string;
   mfrId: string;
-  setMfrId: (v: string) => void;
-  orderImage: string | null;
-  imageFileName: string;
-  autofillSuccess: boolean;
-  extraValues: Record<string, string>;
-
-  // Edit mode
-  editingProduct: Product | null;
-
-  // Loading flag (shared with actions)
-  actionLoading: boolean;
-  isActionLoadingRef: React.MutableRefObject<boolean>;
-  setActionLoading: (v: boolean) => void;
-
-  // Field modal state
-  isFieldModalOpen: boolean;
-  setIsFieldModalOpen: (v: boolean) => void;
-  newFieldName: string;
-  setNewFieldName: (v: string) => void;
-  newFieldType: string;
-  setNewFieldType: (v: string) => void;
-  newFieldOptions: string;
-  setNewFieldOptions: (v: string) => void;
-
-  // Handlers
-  handleImageChange: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
-  handleClearForm: () => void;
-  handleEditClick: (product: Product, setActiveTab: (tab: SellerTabId) => void) => void;
-  handleExtraValueChange: (fieldId: string, val: string) => void;
-  handleSubmit: (e: FormEvent, setActiveTab: (tab: SellerTabId) => void) => Promise<void>;
-  handleAddFieldSubmit: (e: FormEvent) => Promise<void>;
-  handleRemoveField: (id: string) => Promise<void>;
+  image: string | null;
+  thumbnail: string | null;
+  imageLabel: string;
+  /** Görsel katalogdan geldiyse base64 kopya yerine bu referans gönderilir. */
+  catalogProductId: string | null;
+  extras: Record<string, string>;
 }
 
-/**
- * Manages all state and logic related to the "Create / Edit Order" form.
- * Includes catalog auto-fill, image compression, field management and CRUD handlers.
- */
-export default function useSellerOrderForm(): UseSellerOrderFormReturn {
-  const { products } = useProductsQuery();
-  const {
-    loadProducts,
-    optimisticAddProduct,
-    optimisticUpdateProduct,
-    optimisticRemoveProduct,
-    rollbackProducts,
-  } = useProductActions();
+const EMPTY_FORM: FormValues = {
+  code: '',
+  text: '',
+  mfrId: '',
+  image: null,
+  thumbnail: null,
+  imageLabel: '',
+  catalogProductId: null,
+  extras: {},
+};
+
+const previewOf = (order: Product) => order.image ?? order.thumbnailImage ?? null;
+
+const toValues = (fields: ExtraFields | undefined) =>
+  Object.fromEntries(Object.entries(fields ?? {}).map(([id, field]) => [id, field.value]));
+
+/** Tanımı olmayan alanlar (Etsy varyasyonu, kişiselleştirme, silinmiş alan) siparişteki adıyla korunur. */
+function toExtraFields(
+  defs: ExtraFieldDef[],
+  values: Record<string, string>,
+  current: ExtraFields = {},
+): ExtraFields {
+  const kept = Object.entries(current).map(([id, field]) => [
+    id,
+    { ...field, value: values[id] ?? field.value },
+  ]);
+  const defined = defs.map(({ id, name, type }) => [id, { name, type, value: values[id] ?? '' }]);
+  return Object.fromEntries([...kept, ...defined]);
+}
+
+/** Sipariş oluşturma ve düzenleme formu; kod katalogdaki bir ürünle eşleşince alanları doldurur. */
+export default function useSellerOrderForm(
+  setTab: (tab: 'create' | 'awaiting' | 'broken') => void,
+) {
+  const queryClient = useQueryClient();
   const { connections } = useConnectionsQuery();
   const { catalogProducts } = useCatalogProducts();
-  const { extraFieldDefs, loadExtraFields } = useExtraFieldDefs();
-  const { fetchCredits } = useCredits();
+  const { extraFieldDefs } = useExtraFieldDefs();
   const { showToast } = useToast();
   const { t } = useSettings();
-
   const confirm = useConfirm();
   const navigate = useNavigate();
 
-  // --- Form State ---
-  const [productCode, setProductCode] = useState('');
-  const [orderText, setOrderText] = useState('');
-  const [mfrId, setMfrId] = useState('');
-  const [orderImage, setOrderImage] = useState<string | null>(null);
-  const [orderThumbnail, setOrderThumbnail] = useState<string | null>(null);
-  // Görsel katalogtan geldiğinde base64 kopya yerine bu referans gönderilir (backend katalogtan çözer).
-  const [catalogProductId, setCatalogProductId] = useState<string | null>(null);
-  const [imageFileName, setImageFileName] = useState('');
-  const [extraValues, setExtraValues] = useState<Record<string, string>>({});
-  const [autofillSuccess, setAutofillSuccess] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [values, setValues] = useState<FormValues>(EMPTY_FORM);
+  const [editingOrder, setEditingOrder] = useState<Product | null>(null);
+  const [filledFrom, setFilledFrom] = useState<CatalogProduct | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const isRunning = useRef(false);
 
-  // --- Field Modal State ---
-  const [isFieldModalOpen, setIsFieldModalOpen] = useState(false);
-  const [newFieldName, setNewFieldName] = useState('');
-  const [newFieldType, setNewFieldType] = useState('text');
-  const [newFieldOptions, setNewFieldOptions] = useState('');
+  const update = (patch: Partial<FormValues>) => setValues((prev) => ({ ...prev, ...patch }));
 
-  // --- Loading State (shared with caller) ---
-  const [actionLoading, setActionLoading] = useState(false);
-  const isActionLoadingRef = useRef(false);
+  const match = useMemo(() => {
+    const code = values.code.trim().toLowerCase();
+    if (!code || editingOrder) return null;
+    return catalogProducts.find((p) => p.productCode.trim().toLowerCase() === code) ?? null;
+  }, [values.code, editingOrder, catalogProducts]);
 
-  // --- Catalog Auto-Fill ---
-  useEffect(() => {
-    const code = productCode.trim().toLowerCase();
-    if (!code) {
-      setAutofillSuccess(false);
+  // Doldurma yalnız eşleşen ürün değişince yapılır; katalog yenilenince yazılanların üstüne yazılmaz.
+  if (match?.id !== filledFrom?.id) {
+    setFilledFrom(match);
+    if (match) fillFromCatalog(match);
+    else if (filledFrom) clearCatalogValues(filledFrom);
+  }
+
+  function fillFromCatalog(product: CatalogProduct) {
+    const preview = product.thumbnailImage ?? product.image;
+    update({
+      text: product.text ?? '',
+      mfrId: connections.some((c) => c.id === product.mfrId) ? product.mfrId : '',
+      extras: toValues(product.extras),
+      ...(preview && {
+        image: preview,
+        thumbnail: product.thumbnailImage ?? null,
+        imageLabel: t('catalogImageLabel'),
+        catalogProductId: product.id,
+      }),
+    });
+  }
+
+  function clearCatalogValues(product: CatalogProduct) {
+    setValues((prev) => ({
+      ...EMPTY_FORM,
+      code: prev.code,
+      mfrId: prev.mfrId === product.mfrId ? '' : prev.mfrId,
+      // Kullanıcının kendi yüklediği görsel kalır.
+      ...(prev.catalogProductId === null && {
+        image: prev.image,
+        thumbnail: prev.thumbnail,
+        imageLabel: prev.imageLabel,
+      }),
+    }));
+  }
+
+  const clear = () => {
+    setValues(EMPTY_FORM);
+    setEditingOrder(null);
+    setFilledFrom(null);
+  };
+
+  const startEdit = (order: Product) => {
+    const preview = previewOf(order);
+    setEditingOrder(order);
+    setFilledFrom(null);
+    setValues({
+      code: order.code,
+      text: order.text ?? '',
+      mfrId: order.mfrId,
+      image: preview,
+      thumbnail: order.thumbnailImage ?? null,
+      imageLabel: preview ? t('currentImageLabel') : '',
+      catalogProductId: order.catalogProductId ?? null,
+      extras: toValues(order.extras),
+    });
+    setTab('create');
+  };
+
+  const cancelEdit = () => {
+    setTab(editingOrder?.status === ORDER_STATUS.BROKEN ? 'broken' : 'awaiting');
+    clear();
+  };
+
+  /** Liste yalnız küçük görseli taşır; görsel değişmediyse siparişin tam görseli aynen geri gönderilir. */
+  const resolveImage = async () => {
+    if (values.catalogProductId || values.image === null) return null;
+    if (!editingOrder || values.image !== previewOf(editingOrder)) return values.image;
+    return (await api.getProductById(editingOrder.id)).image;
+  };
+
+  const handleImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const [image, thumbnail] = await Promise.all([compressImage(file), makeThumbnail(file)]);
+      update({ image, thumbnail, imageLabel: file.name, catalogProductId: null });
+    } catch {
+      showToast(t('imageCompressionError'), true);
+    } finally {
+      input.value = ''; // Aynı dosya yeniden seçilebilsin.
+    }
+  };
+
+  const notifySaveError = async (err: unknown) => {
+    if (!(err instanceof ApiError && err.status === 402)) {
+      showToast(extractErrorMessage(err), true);
       return;
     }
-    if (editingProduct) return; // Don't overwrite when editing an existing order
+    showToast(t('creditWarnToast'), true);
+    const goToCredits = await confirm({
+      title: t('creditsLowWarning'),
+      message: t('insufficientCredits'),
+      confirmText: t('goToBilling'),
+      isDestructive: false,
+    });
+    if (goToCredits) navigate(ROUTES.sellerCredits);
+  };
 
-    const match = catalogProducts.find((p) => p.productCode.trim().toLowerCase() === code);
-    if (match) {
-      setMfrId(match.mfrId);
-      const previewImage = match.thumbnailImage ?? match.image;
-      if (previewImage) {
-        // Önizleme için katalog thumbnail'i gösterilir (liste tam görseli taşımaz);
-        // gönderimde base64 yerine katalog referansı (catalogProductId) gider.
-        setOrderImage(previewImage);
-        setOrderThumbnail(match.thumbnailImage ?? null);
-        setCatalogProductId(match.id);
-        setImageFileName(t('catalogImageLabel'));
-      }
-      setOrderText(match.text || '');
-
-      const nextExtras: Record<string, string> = {};
-      extraFieldDefs.forEach((def) => {
-        nextExtras[def.id] = match.extras?.[def.id]?.value || '';
-      });
-      setExtraValues(nextExtras);
-
-      setAutofillSuccess(true);
-    } else {
-      setAutofillSuccess(false);
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (isRunning.current) return;
+    const code = values.code.trim();
+    if (!code || !values.mfrId) {
+      showToast(t(code ? 'selectMfrRequired' : 'productCodeRequired'), true);
+      return;
     }
-  }, [productCode, catalogProducts, editingProduct, extraFieldDefs, t]);
 
-  // --- Handlers ---
-
-  const handleClearForm = useCallback(() => {
-    setProductCode('');
-    setOrderText('');
-    setMfrId('');
-    setOrderImage(null);
-    setOrderThumbnail(null);
-    setCatalogProductId(null);
-    setImageFileName('');
-    setExtraValues({});
-    setAutofillSuccess(false);
-    setEditingProduct(null);
-    const fileInput = document.getElementById('field-image') as HTMLInputElement | null;
-    if (fileInput) fileInput.value = '';
-  }, []);
-
-  const handleEditClick = useCallback(
-    (product: Product, setActiveTab: (tab: SellerTabId) => void) => {
-      setEditingProduct(product);
-      setProductCode(product.code);
-      setOrderText(product.text || '');
-      setMfrId(product.mfrId);
-      // Liste yanıtı tam görseli taşımaz (yalnız thumbnail). Önce eldeki thumbnail'i göster, ardından
-      // tam görseli talep üzerine çekip forma yerleştir (kaydetmede tam çözünürlük korunur).
-      const placeholder = product.image ?? product.thumbnailImage ?? null;
-      setOrderImage(placeholder);
-      setOrderThumbnail(product.thumbnailImage ?? null);
-      setCatalogProductId(product.catalogProductId ?? null);
-      setImageFileName(placeholder ? t('currentImageLabel') : '');
-      const initialExtras: Record<string, string> = {};
-      extraFieldDefs.forEach((def) => {
-        initialExtras[def.id] = product.extras?.[def.id]?.value || '';
-      });
-      setExtraValues(initialExtras);
-      setActiveTab('create');
-
-      if (!product.image && product.id) {
-        api
-          .getProductById(product.id)
-          .then((full) => {
-            setOrderImage(full.image);
-            setOrderThumbnail(full.thumbnailImage ?? null);
-          })
-          .catch(() => {
-            /* thumbnail placeholder yeterli */
-          });
-      }
-    },
-    [extraFieldDefs, t],
-  );
-
-  const handleImageChange = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      setImageFileName(file.name);
-      try {
-        const [compressed, thumbnail] = await Promise.all([
-          compressImage(file),
-          makeThumbnail(file),
-        ]);
-        setOrderImage(compressed);
-        setOrderThumbnail(thumbnail);
-        // Kullanıcı kendi görselini yükledi: katalog referansı düşer, görsel siparişte saklanır.
-        setCatalogProductId(null);
-      } catch (err: unknown) {
-        console.error(err);
-        showToast(t('imageCompressionError'));
-      }
-    },
-    [t, showToast],
-  );
-
-  const handleExtraValueChange = useCallback((fieldId: string, val: string) => {
-    setExtraValues((prev) => ({ ...prev, [fieldId]: val }));
-  }, []);
-
-  /** 402 kredi hatasında yönlendirme diyaloğu, diğer hatalarda standart hata toast'ı. */
-  const notifySubmitError = useCallback(
-    (err: unknown) => {
-      if (err instanceof ApiError && err.status === 402) {
-        showToast(t('creditWarnToast'), true);
-        confirm({
-          title: t('creditsLowWarning'),
-          message: t('insufficientCredits'),
-          confirmText: t('goToBilling'),
-        }).then((go) => {
-          if (go) navigate(ROUTES.sellerCredits);
-        });
-      } else {
-        showToast(extractErrorMessage(err));
-      }
-    },
-    [confirm, navigate, showToast, t],
-  );
-
-  /** Hata sonrası formu verilen değerlerle geri doldurur (rollback'in form ayağı). */
-  const restoreFormState = useCallback(
-    (s: {
-      editing: Product | null;
-      code: string;
-      text: string;
-      mfrId: string;
-      image: string | null;
-      thumbnail: string | null;
-      catalogProductId: string | null;
-      imageLabel: string;
-      extras: Record<string, string>;
-    }) => {
-      setEditingProduct(s.editing);
-      setProductCode(s.code);
-      setOrderText(s.text);
-      setMfrId(s.mfrId);
-      setOrderImage(s.image);
-      setOrderThumbnail(s.thumbnail);
-      setCatalogProductId(s.catalogProductId);
-      setImageFileName(s.image ? s.imageLabel : '');
-      setExtraValues(s.extras);
-    },
-    [],
-  );
-
-  const handleSubmit = useCallback(
-    async (e: FormEvent, setActiveTab: (tab: SellerTabId) => void) => {
-      e.preventDefault();
-      if (isActionLoadingRef.current) return;
-      const code = productCode.trim();
-      if (!code) {
-        showToast(t('productCodeRequired'));
-        return;
-      }
-      if (!mfrId) {
-        showToast(t('selectMfrRequired'));
-        return;
-      }
-
-      const selectedMfr = connections.find((c) => c.id === mfrId);
-      const mfrName = selectedMfr ? selectedMfr.username : t('mfr');
-
-      const formattedExtras: Record<string, ExtraFieldValue> = {};
-      extraFieldDefs.forEach((def) => {
-        formattedExtras[def.id] = {
-          name: def.name,
-          type: def.type,
-          value: extraValues[def.id] || '',
-        };
-      });
-
-      const prevProducts = [...products];
-      const isEdit = Boolean(editingProduct);
-      const tempId = `temp_${Date.now()}`;
-
-      // İyimser güncelleme: kart hemen listede görünür/güncellenir, form kapanır.
-      if (editingProduct) {
-        optimisticUpdateProduct({
-          ...editingProduct,
-          code,
-          image: orderImage,
-          thumbnailImage: orderThumbnail,
-          catalogProductId,
-          text: orderText,
-          extras: formattedExtras,
-          mfrId,
-          mfrName,
-        });
-      } else {
-        optimisticAddProduct({
-          id: tempId,
-          code,
-          image: orderImage,
-          thumbnailImage: orderThumbnail,
-          text: orderText,
-          length: '',
-          extras: formattedExtras,
-          completed: false,
-          cancelRequested: false,
-          status: 'pending',
-          mfrId,
-          mfrName,
-          sellerId: '',
-          sellerName: '',
-          createdAt: new Date().toISOString(),
-          isReadBySeller: true,
-          isReadByMfr: false,
-        });
-      }
-      setActiveTab('list');
-      handleClearForm();
-
-      try {
-        isActionLoadingRef.current = true;
-        setActionLoading(true);
-        // Katalog referanslıysa base64 gönderilmez; backend görseli katalogtan çözer.
-        const imagePayload = catalogProductId ? null : orderImage;
-        if (editingProduct) {
-          const payload: Product = {
-            ...editingProduct,
-            code,
-            image: imagePayload,
-            thumbnailImage: orderThumbnail,
-            catalogProductId,
-            text: orderText,
-            extras: formattedExtras,
-            mfrId,
-            mfrName,
-          };
-          const updated = await api.updateProduct(editingProduct.id, payload);
-          showToast(t('orderUpdatedSuccess'));
-          optimisticUpdateProduct(updated);
-          await loadProducts();
-        } else {
-          const payload: CreateProductPayload = {
-            code,
-            image: imagePayload,
-            thumbnailImage: orderThumbnail,
-            catalogProductId,
-            text: orderText,
-            extras: formattedExtras,
-            completed: false,
-            mfrId,
-            mfrName,
-          };
-          const created = await api.createProduct(payload);
-          showToast(t('orderSentSuccess'));
-          optimisticRemoveProduct(tempId);
-          optimisticAddProduct(created);
-          await loadProducts();
-          await fetchCredits();
-        }
-      } catch (err: unknown) {
-        rollbackProducts(prevProducts);
-        notifySubmitError(err);
-        const initialExtras: Record<string, string> = {};
-        extraFieldDefs.forEach((def) => {
-          initialExtras[def.id] = formattedExtras[def.id]?.value || '';
-        });
-        restoreFormState({
-          editing: editingProduct,
-          code,
-          text: orderText || '',
-          mfrId,
-          image: orderImage,
-          thumbnail: orderThumbnail,
-          catalogProductId,
-          imageLabel: t(isEdit ? 'currentImageLabel' : 'catalogImageLabel'),
-          extras: initialExtras,
-        });
-        setActiveTab('create');
-      } finally {
-        isActionLoadingRef.current = false;
-        setActionLoading(false);
-      }
-    },
-    [
-      productCode,
-      mfrId,
-      connections,
-      extraFieldDefs,
-      extraValues,
-      editingProduct,
-      orderImage,
-      orderThumbnail,
-      catalogProductId,
-      orderText,
-      products,
-      optimisticAddProduct,
-      optimisticUpdateProduct,
-      optimisticRemoveProduct,
-      rollbackProducts,
-      loadProducts,
-      showToast,
-      t,
-      handleClearForm,
-      fetchCredits,
-      notifySubmitError,
-      restoreFormState,
-    ],
-  );
-
-  const handleAddFieldSubmit = useCallback(
-    async (e: FormEvent) => {
-      e.preventDefault();
-      if (isActionLoadingRef.current) return;
-      const name = newFieldName.trim();
-      if (!name) {
-        showToast(t('featureNameRequired'));
-        return;
-      }
-      if (newFieldType === 'select' && !newFieldOptions.trim()) {
-        showToast(t('featureOptionsRequired'));
-        return;
-      }
-
-      const options =
-        newFieldType === 'select'
-          ? newFieldOptions
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : [];
-      try {
-        isActionLoadingRef.current = true;
-        setActionLoading(true);
-        await api.createField({ name, type: newFieldType, options });
-        showToast(t('featureAddSuccess'));
-        await loadExtraFields();
-        setIsFieldModalOpen(false);
-        setNewFieldName('');
-        setNewFieldType('text');
-        setNewFieldOptions('');
-      } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
-      } finally {
-        isActionLoadingRef.current = false;
-        setActionLoading(false);
-      }
-    },
-    [newFieldName, newFieldType, newFieldOptions, loadExtraFields, showToast, t],
-  );
-
-  const handleRemoveField = useCallback(
-    async (id: string) => {
-      const accepted = await confirm({
-        title: t('removeFeatureTitle'),
-        message: t('removeFeatureConfirm'),
-        confirmText: t('removeTitle'),
-        isDestructive: true,
-      });
-      if (!accepted) return;
-      try {
-        await api.deleteField(id);
-        showToast(t('featureDelSuccess'));
-        await loadExtraFields();
-        setExtraValues((prev) => {
-          const next = { ...prev };
-          delete next[id];
-          return next;
-        });
-      } catch (err: unknown) {
-        showToast(extractErrorMessage(err));
-      }
-    },
-    [confirm, loadExtraFields, showToast, t],
-  );
+    isRunning.current = true;
+    setIsSaving(true);
+    try {
+      const payload = {
+        code,
+        image: await resolveImage(),
+        thumbnailImage: values.thumbnail,
+        catalogProductId: values.catalogProductId,
+        text: values.text,
+        extras: toExtraFields(extraFieldDefs, values.extras, editingOrder?.extras),
+        mfrId: values.mfrId,
+        mfrName: connections.find((c) => c.id === values.mfrId)?.username ?? t('mfr'),
+      };
+      const saved = editingOrder
+        ? await api.updateProduct(editingOrder.id, { ...editingOrder, ...payload })
+        : await api.createProduct({ ...payload, completed: false });
+      upsertProduct(queryClient, saved);
+      queueOrderRefresh(queryClient, saved.id);
+      showToast(t(editingOrder ? 'orderUpdatedSuccess' : 'orderSentSuccess'));
+      clear();
+      setTab('awaiting');
+    } catch (err: unknown) {
+      await notifySaveError(err);
+    } finally {
+      isRunning.current = false;
+      setIsSaving(false);
+    }
+  };
 
   return {
-    productCode,
-    setProductCode,
-    orderText,
-    setOrderText,
-    mfrId,
-    setMfrId,
-    orderImage,
-    imageFileName,
-    autofillSuccess,
-    extraValues,
-    editingProduct,
-    actionLoading,
-    isActionLoadingRef,
-    setActionLoading,
-    isFieldModalOpen,
-    setIsFieldModalOpen,
-    newFieldName,
-    setNewFieldName,
-    newFieldType,
-    setNewFieldType,
-    newFieldOptions,
-    setNewFieldOptions,
+    values,
+    update,
+    setExtra: (fieldId: string, value: string) =>
+      setValues((prev) => ({ ...prev, extras: { ...prev.extras, [fieldId]: value } })),
+    isEditing: editingOrder !== null,
+    /** Siparişte olup satıcının alan tanımlarında bulunmayan bilgiler. */
+    orderOnlyFields: Object.entries(editingOrder?.extras ?? {}).filter(
+      ([id]) => !extraFieldDefs.some((def) => def.id === id),
+    ),
+    isAutofilled: match !== null,
+    isSaving,
+    clear,
+    startEdit,
+    cancelEdit,
     handleImageChange,
-    handleClearForm,
-    handleEditClick,
-    handleExtraValueChange,
     handleSubmit,
-    handleAddFieldSubmit,
-    handleRemoveField,
   };
 }
+
+export type SellerOrderForm = ReturnType<typeof useSellerOrderForm>;

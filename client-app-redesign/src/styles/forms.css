@@ -335,6 +335,14 @@ h2 span.mfr-accent {
   background-color: var(--glass-overlay);
 }
 
+a:is(.btn-primary, .btn-secondary, .btn-back) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
 .form-section-divider {
   margin-top: 20px;
   border-top: 1px solid var(--border);

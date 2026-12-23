@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/apiClient';
+import { api, ConnectionRequest, ConnectionUser } from '../services/apiClient';
+import { toDataState } from '../utils/dataState';
 
-/**
- * React Query anahtarları — bağlantılar ve bağlantı istekleri için paylaşılır.
- * Optimistic güncellemeler queryClient.setQueryData ile bu anahtarlar üzerinden yapılır;
- * böylece DataContext'in elle yazılmış 15sn-TTL merge motoruna gerek kalmaz.
- */
+const NO_CONNECTIONS: ConnectionUser[] = [];
+const NO_REQUESTS: ConnectionRequest[] = [];
+
+/** `connections` öteki ikisinin de ön ekidir: yalnız onu tazelemek için `exact: true` verilir. */
 export const connectionKeys = {
   connections: ['connections'] as const,
   incoming: ['connections', 'incoming'] as const,
@@ -20,7 +20,7 @@ export function useConnectionsQuery() {
     queryFn: () => api.getConnections(),
     enabled: !!user,
   });
-  return { connections: query.data ?? [], isLoading: query.isLoading };
+  return { connections: query.data ?? NO_CONNECTIONS, state: toDataState(query) };
 }
 
 export function useIncomingRequestsQuery() {
@@ -30,7 +30,7 @@ export function useIncomingRequestsQuery() {
     queryFn: () => api.getIncomingRequests(),
     enabled: !!user,
   });
-  return { incomingRequests: query.data ?? [], isLoading: query.isLoading };
+  return { incomingRequests: query.data ?? NO_REQUESTS, state: toDataState(query) };
 }
 
 export function useSentRequestsQuery() {
@@ -40,5 +40,5 @@ export function useSentRequestsQuery() {
     queryFn: () => api.getSentRequests(),
     enabled: !!user,
   });
-  return { sentRequests: query.data ?? [], isLoading: query.isLoading };
+  return { sentRequests: query.data ?? NO_REQUESTS, state: toDataState(query) };
 }
