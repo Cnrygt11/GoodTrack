@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using GoodTrack.API.Models;
+
 namespace GoodTrack.API.DTOs.Etsy;
 
 /// <summary>
@@ -14,6 +18,10 @@ public sealed class EtsyOrderSyncResult
     /// <summary>Kredi yetersizliğinden oluşturulamayan sipariş sayısı.</summary>
     public int SkippedInsufficientCredits { get; set; }
 
+    /// <summary>Kredi yetersizliğinden oluşturulamayan siparişler; satıcıya kalıcı uyarı göstermek için saklanır.</summary>
+    [JsonIgnore]
+    public List<SkippedEtsyOrder> SkippedOrders { get; } = new();
+
     /// <summary>Katalogda bulunmadığı veya üreticisi seçilmediği için oluşturulamayan sipariş sayısı.</summary>
     public int SkippedUnassigned { get; set; }
 
@@ -27,6 +35,7 @@ public sealed class EtsyOrderSyncResult
     {
         Created += other.Created;
         SkippedInsufficientCredits += other.SkippedInsufficientCredits;
+        SkippedOrders.AddRange(other.SkippedOrders);
         SkippedUnassigned += other.SkippedUnassigned;
         Cancelled += other.Cancelled;
         Failed += other.Failed;

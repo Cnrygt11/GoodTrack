@@ -65,6 +65,8 @@ public class EtsyWebhookControllerTests : IDisposable
             _productServiceMock.Object,
             _orderWorkflowMock.Object,
             new PostgresCreditsRepository(_context),
+            new PostgresSkippedEtsyOrderRepository(_context),
+            Mock.Of<INotificationService>(),
             Mock.Of<ILogger<EtsyService>>());
 
         _controller = BuildController();

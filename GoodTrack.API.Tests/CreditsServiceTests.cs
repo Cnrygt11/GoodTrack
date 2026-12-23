@@ -87,7 +87,7 @@ public class CreditsServiceTests
             .ReturnsAsync(existingRecord);
 
         // Act
-        await _creditsService.DeductForOrderAsync(userId);
+        await _creditsService.DeductForOrderAsync(new Product { SellerId = userId });
 
         // Assert
         existingRecord.Credits.Should().Be(4); // 5 - CreditCost.OrderCreation (1) = 4
@@ -112,7 +112,7 @@ public class CreditsServiceTests
             .ReturnsAsync(existingRecord);
 
         // Act & Assert
-        var act = () => _creditsService.DeductForOrderAsync(userId);
+        var act = () => _creditsService.DeductForOrderAsync(new Product { SellerId = userId });
         await act.Should().ThrowAsync<InsufficientCreditsException>();
 
         _creditsRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<UserCredit>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -261,7 +261,7 @@ public class CreditsServiceTests
         var record = new UserCredit { UserId = "u", Plan = SubscriptionPlan.Free, Credits = credits, PurchasedCredits = purchased, RenewsAt = DateTime.UtcNow.AddDays(1) };
         _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
 
-        (await _creditsService.DeductForOrderAsync("u")).Should().Be(usesPurchased);
+        (await _creditsService.DeductForOrderAsync(new Product { SellerId = "u" })).Should().Be(usesPurchased);
 
         record.Credits.Should().Be(expectedCredits);
         record.PurchasedCredits.Should().Be(expectedPurchased);
@@ -322,7 +322,7 @@ public class CreditsServiceTests
         };
         _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
 
-        await _creditsService.RefundCreditAsync("u", now.AddDays(orderAgeDays - 1), toPurchased);
+        await _creditsService.RefundCreditAsync(new Product { SellerId = "u", CreatedAt = now.AddDays(orderAgeDays - 1), PaidWithPurchasedCredit = toPurchased });
 
         record.Credits.Should().Be(expectedCredits);
         record.PurchasedCredits.Should().Be(expectedPurchased);
@@ -342,7 +342,7 @@ public class CreditsServiceTests
         };
         _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
 
-        await _creditsService.RefundCreditAsync("u", now.AddDays(-2), toPurchased: false);
+        await _creditsService.RefundCreditAsync(new Product { SellerId = "u", CreatedAt = now.AddDays(-2) });
 
         record.Credits.Should().Be(150);
     }
@@ -353,7 +353,7 @@ public class CreditsServiceTests
         var record = new UserCredit { UserId = "u", Plan = SubscriptionPlan.Pro, Credits = 0, RenewsAt = DateTime.UtcNow.AddHours(-1) };
         _creditsRepositoryMock.Setup(r => r.GetByUserIdAsync("u", It.IsAny<CancellationToken>())).ReturnsAsync(record);
 
-        await _creditsService.DeductForOrderAsync("u");
+        await _creditsService.DeductForOrderAsync(new Product { SellerId = "u" });
 
         record.Credits.Should().Be(149);
         record.RenewsAt.Should().BeAfter(DateTime.UtcNow);

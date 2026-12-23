@@ -44,7 +44,7 @@ public class AdminPlanTests
         balance.Plan.Should().Be(SubscriptionPlan.Enterprise);
         balance.Credits.Should().Be(500);
         balance.RenewsAt.Should().Be(balance.PlanStartedAt.AddMonths(1));
-        await credits.DeductForOrderAsync(seller.Id);
+        await credits.DeductForOrderAsync(new Product { SellerId = seller.Id });
         var renewal = balance.RenewsAt;
         await credits.AssignPlanAsync(seller, "Enterprise");
         balance.Credits.Should().Be(499);

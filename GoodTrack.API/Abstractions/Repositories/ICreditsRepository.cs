@@ -27,6 +27,23 @@ public interface ICreditsRepository
     Task SaveAsync(UserCredit userCredit, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Adds a history entry that is stored by the next <see cref="SaveAsync"/>, together with the balance it describes.
+    /// If that save fails the entry is dropped, so a retry has to add it again.
+    /// </summary>
+    void AddTransaction(CreditTransaction transaction);
+
+    /// <summary>
+    /// Ends the seller's running plan payment period at <paramref name="endedAt"/> because another plan replaces it.
+    /// Stored by the next <see cref="SaveAsync"/>.
+    /// </summary>
+    Task EndPlanPeriodAsync(string userId, DateTime endedAt, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns a page of the user's credit history, newest first, and the total number of entries.</summary>
+    /// <param name="paymentsOnly">True to return only purchases and plan renewals.</param>
+    Task<(List<CreditTransaction> Items, int TotalCount)> GetTransactionsAsync(
+        string userId, bool paymentsOnly, int page, int pageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Discards unsaved changes to the record and reloads its current values from the database.
     /// </summary>
     Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default);

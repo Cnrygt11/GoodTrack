@@ -52,6 +52,28 @@ public class CreditsController : BaseApiController
         return Ok(ApiResponse<UserCredit>.Ok(updatedCredits));
     }
 
+    /// <summary>Kullanım geçmişi: kredi harcamaları, iadeler ve yüklemeler.</summary>
+    [HttpGet("history")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<CreditUsageDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetUsageHistory(CancellationToken cancellationToken, [FromQuery] int page = 1)
+    {
+        if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
+
+        return Ok(ApiResponse<PagedResult<CreditUsageDto>>.Ok(await _creditsService.GetUsageHistoryAsync(userId, page, cancellationToken)));
+    }
+
+    /// <summary>Ödeme geçmişi: satın alınan planlar, yenilemeler ve kredi paketleri.</summary>
+    [HttpGet("payments")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<CreditPaymentDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetPaymentHistory(CancellationToken cancellationToken, [FromQuery] int page = 1)
+    {
+        if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
+
+        return Ok(ApiResponse<PagedResult<CreditPaymentDto>>.Ok(await _creditsService.GetPaymentHistoryAsync(userId, page, cancellationToken)));
+    }
+
     /// <summary>Cancels the paid plan at the end of the current period.</summary>
     [HttpPost("cancel-plan")]
     [ProducesResponseType(typeof(ApiResponse<UserCredit>), StatusCodes.Status200OK)]

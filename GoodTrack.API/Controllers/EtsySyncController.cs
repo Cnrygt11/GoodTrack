@@ -137,6 +137,15 @@ public class EtsySyncController : BaseApiController
         }
     }
 
+    /// <summary>Kredi yetmediği için aktarılamayan ve hâlâ bekleyen sipariş sayısı.</summary>
+    [HttpGet("waiting-orders")]
+    public async Task<IActionResult> GetOrdersWaitingForCredits(CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
+
+        return Ok(ApiResponse<int>.Ok(await _etsyService.CountOrdersWaitingForCreditsAsync(userId, cancellationToken)));
+    }
+
     [HttpGet("older-orders")]
     [EnableRateLimiting("etsy-sync")]
     public Task<IActionResult> PreviewOlderOrders(CancellationToken cancellationToken)

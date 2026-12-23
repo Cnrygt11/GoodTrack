@@ -234,7 +234,7 @@ public sealed class ProductService : IProductService
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                order.PaidWithPurchasedCredit = await _creditsService.DeductForOrderAsync(sellerId);
+                order.PaidWithPurchasedCredit = await _creditsService.DeductForOrderAsync(order);
                 order.Image = await _imageStorageService.StoreImageAsync(order.Image);
                 await _productRepository.SaveAsync(order);
                 await transaction.CommitAsync();
@@ -244,9 +244,9 @@ public sealed class ProductService : IProductService
                 _context.Entry(order).State = EntityState.Detached;
                 order.Id = originalId;
                 // Kredi düşümü veritabanında geri alınır; bellekteki düşülmüş bakiye de bırakılmaz.
-                foreach (var credit in _context.ChangeTracker.Entries<UserCredit>().ToList())
+                foreach (var entry in _context.ChangeTracker.Entries().Where(e => e.Entity is UserCredit or CreditTransaction).ToList())
                 {
-                    credit.State = EntityState.Detached;
+                    entry.State = EntityState.Detached;
                 }
 
                 await transaction.RollbackAsync();

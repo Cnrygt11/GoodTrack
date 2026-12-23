@@ -62,6 +62,7 @@ public static class Messages
 
     public static class Credits
     {
+        public const string Insufficient = "Krediniz yetersiz! Sipariş oluşturmak için planınızı yükseltin veya ek kredi paketi alın.";
         public const string NoPaidPlan = "İptal edilebilecek ücretli bir planınız yok.";
     }
 

@@ -58,6 +58,7 @@ public class CreditConcurrencyTests : IDisposable
 
         record.Credits.Should().Be(5);
         (await _context.UserCredits.CountAsync()).Should().Be(1);
+        (await _context.CreditTransactions.CountAsync()).Should().Be(1);
     }
 
     [Fact]
@@ -91,6 +92,7 @@ public class CreditConcurrencyTests : IDisposable
         await act.Should().ThrowAsync<InvalidOperationException>();
 
         (await credits.GetOrCreateCreditsAsync("u1")).Credits.Should().Be(5);
+        (await _context.CreditTransactions.Select(t => t.Type).ToListAsync()).Should().Equal(CreditTransactionType.Welcome);
     }
 
     [Fact]
@@ -173,6 +175,15 @@ public class CreditConcurrencyTests : IDisposable
 
         public Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
             => inner.ReloadAsync(userCredit, cancellationToken);
+
+        public void AddTransaction(CreditTransaction transaction) => inner.AddTransaction(transaction);
+
+        public Task EndPlanPeriodAsync(string userId, DateTime endedAt, CancellationToken cancellationToken = default)
+            => inner.EndPlanPeriodAsync(userId, endedAt, cancellationToken);
+
+        public Task<(List<CreditTransaction> Items, int TotalCount)> GetTransactionsAsync(
+            string userId, bool paymentsOnly, int page, int pageSize, CancellationToken cancellationToken = default)
+            => inner.GetTransactionsAsync(userId, paymentsOnly, page, pageSize, cancellationToken);
 
         public Task<List<UserCredit>> GetDueForRenewalAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
             => inner.GetDueForRenewalAsync(nowUtc, cancellationToken);

@@ -96,7 +96,7 @@ public sealed class CreditRenewalService : BackgroundService
         // Yeniden yüklenen kaydın vadesi ilerlemişse başka bir işlem yenilemiştir; ikinci kez yenilenmez.
         for (int attempt = 1; attempt <= maxAttempts && record.RenewsAt <= now; attempt++)
         {
-            ApplyRenewal(record, now);
+            creditsRepository.AddTransaction(ApplyRenewal(record, now));
 
             try
             {
@@ -122,10 +122,11 @@ public sealed class CreditRenewalService : BackgroundService
     /// <summary>
     /// Yenileme semantiği (test edilebilir): bakiyenin aylık kısmı planın aylık kredisine
     /// eşitlenir (aylık krediler birikmez), satın alınan krediler üzerine eklenir; RenewsAt vade yakalanana
-    /// kadar birer ay ilerletilir. İptal edilmiş plan önce Free'ye düşürülür.
+    /// kadar birer ay ilerletilir. İptal edilmiş plan önce Free'ye düşürülür. Kredi geçmişine yazılacak hareketi döner.
     /// </summary>
-    internal static void ApplyRenewal(Models.UserCredit record, DateTime nowUtc)
+    internal static Models.CreditTransaction ApplyRenewal(Models.UserCredit record, DateTime nowUtc)
     {
+        int previousBalance = record.Credits;
         if (record.CancelAtPeriodEnd)
         {
             // İptal edilen plan burada biter.
@@ -137,9 +138,17 @@ public sealed class CreditRenewalService : BackgroundService
         var plan = SubscriptionPlanCatalog.ResolveOrFree(record.Plan);
         CreditsService.ResetMonthlyCredits(record, plan);
 
+        var periodStart = record.RenewsAt;
         while (record.RenewsAt <= nowUtc)
         {
+            periodStart = record.RenewsAt;
             record.RenewsAt = record.RenewsAt.AddMonths(1);
         }
+
+        return CreditsService.CreateTransaction(record, CreditTransactionType.Renewal, record.Credits - previousBalance, t =>
+        {
+            t.Plan = plan.Plan;
+            if (plan.Price > 0) CreditsService.SetPayment(t, plan.Price, periodStart, record.RenewsAt);
+        });
     }
 }

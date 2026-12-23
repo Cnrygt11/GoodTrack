@@ -41,7 +41,7 @@ public sealed class PostgresCreditsRepository : ICreditsRepository
             await _context.UserCredits.AddAsync(userCredit, cancellationToken);
             try
             {
-                await _context.SaveChangesAsync(cancellationToken);
+                await SaveWithHistoryAsync(cancellationToken);
             }
             catch (DbUpdateException)
             {
@@ -54,7 +54,59 @@ public sealed class PostgresCreditsRepository : ICreditsRepository
         }
 
         _context.UserCredits.Update(userCredit);
-        await _context.SaveChangesAsync(cancellationToken);
+        await SaveWithHistoryAsync(cancellationToken);
+    }
+
+    private async Task SaveWithHistoryAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Kaydedilemeyen bakiyenin hareketi de bırakılır; yoksa sonraki kayıtta geçmişe yanlış satır yazılır.
+            foreach (var entry in _context.ChangeTracker.Entries<CreditTransaction>().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public void AddTransaction(CreditTransaction transaction) => _context.CreditTransactions.Add(transaction);
+
+    /// <inheritdoc />
+    public async Task EndPlanPeriodAsync(string userId, DateTime endedAt, CancellationToken cancellationToken = default)
+    {
+        var running = await _context.CreditTransactions
+            .Where(t => t.UserId == userId && t.Price != null && t.PeriodEnd > endedAt)
+            .ToListAsync(cancellationToken);
+        foreach (var payment in running)
+        {
+            payment.PeriodEnd = endedAt;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<(List<CreditTransaction> Items, int TotalCount)> GetTransactionsAsync(
+        string userId, bool paymentsOnly, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var query = _context.CreditTransactions.AsNoTracking().Where(t => t.UserId == userId);
+        if (paymentsOnly)
+        {
+            query = query.Where(t => t.Price != null);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(t => t.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
     }
 
     /// <inheritdoc />

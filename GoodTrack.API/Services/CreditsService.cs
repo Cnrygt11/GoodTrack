@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Constants;
+using GoodTrack.API.DTOs.Common;
+using GoodTrack.API.DTOs.Credits;
 using GoodTrack.API.Models;
 
 namespace GoodTrack.API.Services;
@@ -16,6 +18,11 @@ namespace GoodTrack.API.Services;
 /// </summary>
 public sealed class CreditsService : ICreditsService
 {
+    private const int HistoryPageSize = 10;
+
+    /// <summary>Sayfa numarası istemciden gelir; atlanacak satır sayısı taşmasın diye sınırlanır.</summary>
+    private const int MaxHistoryPage = 100_000;
+
     private readonly ICreditsRepository _creditsRepository;
 
     /// <summary>
@@ -37,6 +44,7 @@ public sealed class CreditsService : ICreditsService
         }
 
         record = CreateFreeCredits(userId);
+        AddHistory(record, CreditTransactionType.Welcome, record.Credits, t => t.Plan = record.Plan);
         try
         {
             await _creditsRepository.SaveAsync(record, cancellationToken);
@@ -70,14 +78,14 @@ public sealed class CreditsService : ICreditsService
     }
 
     /// <inheritdoc />
-    public async Task<bool> DeductForOrderAsync(string userId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeductForOrderAsync(Product order, CancellationToken cancellationToken = default)
     {
         // Krediler xmin (RowVersion) ile optimistic-lock'landığından, aynı kullanıcının
         // eşzamanlı sipariş oluşturması çakışmaya yol açabilir. Böyle bir durumda güncel
         // bakiyeyi yeniden okuyup işlemi sınırlı sayıda tekrar deneriz.
         const int maxAttempts = 3;
 
-        var record = await GetOrCreateCreditsAsync(userId, cancellationToken);
+        var record = await GetOrCreateCreditsAsync(order.SellerId, cancellationToken);
 
         for (int attempt = 1; ; attempt++)
         {
@@ -86,7 +94,7 @@ public sealed class CreditsService : ICreditsService
 
             if (record.Credits < CreditCost.OrderCreation)
             {
-                throw new InsufficientCreditsException("Krediniz yetersiz! Lütfen sipariş oluşturabilmek için planınızı yükseltin.");
+                throw new InsufficientCreditsException(Messages.Credits.Insufficient);
             }
 
             // Önce yenilemede zaten sıfırlanacak aylık kredi harcanır; satın alınanlar sona kalır.
@@ -96,6 +104,8 @@ public sealed class CreditsService : ICreditsService
             {
                 record.PurchasedCredits -= CreditCost.OrderCreation;
             }
+
+            AddOrderHistory(record, CreditTransactionType.Order, -CreditCost.OrderCreation, order);
 
             try
             {
@@ -139,7 +149,7 @@ public sealed class CreditsService : ICreditsService
             throw new BusinessRuleException("Alt plana geçiş yapılamaz.");
         }
 
-        await ApplyPlanAsync(record, targetPlan, cancellationToken);
+        await ApplyPlanAsync(record, targetPlan, purchased: true, cancellationToken);
         return record;
     }
 
@@ -158,7 +168,7 @@ public sealed class CreditsService : ICreditsService
 
         if (!record.Plan.Equals(target.Plan, StringComparison.OrdinalIgnoreCase))
         {
-            await ApplyPlanAsync(record, target, cancellationToken);
+            await ApplyPlanAsync(record, target, purchased: false, cancellationToken);
         }
     }
 
@@ -192,23 +202,36 @@ public sealed class CreditsService : ICreditsService
         }
     }
 
-    private static void RenewIfDue(UserCredit record)
+    private void RenewIfDue(UserCredit record)
     {
         var now = DateTime.UtcNow;
         if (record.RenewsAt <= now)
         {
-            CreditRenewalService.ApplyRenewal(record, now);
+            _creditsRepository.AddTransaction(CreditRenewalService.ApplyRenewal(record, now));
         }
     }
 
-    private Task ApplyPlanAsync(UserCredit record, PlanDefinition targetPlan, CancellationToken cancellationToken)
+    private async Task ApplyPlanAsync(UserCredit record, PlanDefinition targetPlan, bool purchased, CancellationToken cancellationToken)
     {
+        int previousBalance = record.Credits;
         record.Plan = targetPlan.Plan;
         record.CancelAtPeriodEnd = false;
         ResetMonthlyCredits(record, targetPlan);
         record.PlanStartedAt = DateTime.UtcNow;
         record.RenewsAt = record.PlanStartedAt.AddMonths(1);
-        return _creditsRepository.SaveAsync(record, cancellationToken);
+
+        await _creditsRepository.EndPlanPeriodAsync(record.UserId, record.PlanStartedAt, cancellationToken);
+        AddHistory(
+            record,
+            purchased ? CreditTransactionType.Plan : CreditTransactionType.PlanAssigned,
+            record.Credits - previousBalance,
+            t =>
+            {
+                t.Plan = targetPlan.Plan;
+                // Yöneticinin atadığı plan satın alma değildir; ödeme geçmişine girmez.
+                if (purchased) SetPayment(t, targetPlan.Price, record.PlanStartedAt, record.RenewsAt);
+            });
+        await _creditsRepository.SaveAsync(record, cancellationToken);
     }
 
     /// <summary>
@@ -233,7 +256,7 @@ public sealed class CreditsService : ICreditsService
             throw new ArgumentException("Kredi miktarı pozitif bir tam sayı olmalıdır.");
         }
 
-        var record = await AddCreditsAsync(user.Id, amount, cancellationToken);
+        var record = await AddCreditsAsync(user.Id, amount, CreditTransactionType.Grant, price: null, cancellationToken);
         return record.Credits;
     }
 
@@ -243,10 +266,10 @@ public sealed class CreditsService : ICreditsService
         var package = SubscriptionPlanCatalog.FindPackage(packageId)
             ?? throw new ArgumentException("Geçersiz kredi paketi seçimi!");
 
-        return AddCreditsAsync(userId, package.Credits, cancellationToken);
+        return AddCreditsAsync(userId, package.Credits, CreditTransactionType.Package, package.Price, cancellationToken);
     }
 
-    private async Task<UserCredit> AddCreditsAsync(string userId, int amount, CancellationToken cancellationToken)
+    private async Task<UserCredit> AddCreditsAsync(string userId, int amount, string type, decimal? price, CancellationToken cancellationToken)
     {
         // Bakiye xmin ile optimistic-lock'lu; eşzamanlı sipariş düşümüyle çakışırsa
         // güncel değeri yükleyip sınırlı sayıda tekrar dene (DeductForOrderAsync ile aynı desen).
@@ -262,6 +285,10 @@ public sealed class CreditsService : ICreditsService
 
             record.Credits += amount;
             record.PurchasedCredits += amount;
+            AddHistory(record, type, amount, t =>
+            {
+                if (price != null) SetPayment(t, price.Value, t.CreatedAt, periodEnd: null);
+            });
 
             try
             {
@@ -285,26 +312,31 @@ public sealed class CreditsService : ICreditsService
     }
 
     /// <inheritdoc />
-    public async Task RefundCreditAsync(string userId, DateTime orderCreatedAt, bool toPurchased, CancellationToken cancellationToken = default)
+    public async Task RefundCreditAsync(Product order, CancellationToken cancellationToken = default)
     {
         // Bakiye xmin ile optimistic-lock'lu; eşzamanlı sipariş düşümüyle çakışırsa güncel değeri
         // yükleyip sınırlı sayıda tekrar dene (DeductForOrderAsync/TopUpAsync ile aynı desen).
         // Retry olmadan çakışma DbUpdateConcurrencyException fırlatır ve iade sessizce kaybolurdu.
         const int maxAttempts = 3;
-        var record = await GetOrCreateCreditsAsync(userId, cancellationToken);
+        bool toPurchased = order.PaidWithPurchasedCredit;
+        var record = await GetOrCreateCreditsAsync(order.SellerId, cancellationToken);
 
         for (int attempt = 1; ; attempt++)
         {
             // Önceki dönemde harcanan aylık kredi, kullanılmasa da yenilemede silinecekti; iade edilirse birikirdi.
-            if (!toPurchased && orderCreatedAt < CurrentPeriodStart(record))
+            if (!toPurchased && order.CreatedAt < CurrentPeriodStart(record))
             {
-                return;
+                AddOrderHistory(record, CreditTransactionType.RefundExpired, 0, order);
             }
-
-            record.Credits += CreditCost.OrderCreation;
-            if (toPurchased)
+            else
             {
-                record.PurchasedCredits += CreditCost.OrderCreation;
+                record.Credits += CreditCost.OrderCreation;
+                if (toPurchased)
+                {
+                    record.PurchasedCredits += CreditCost.OrderCreation;
+                }
+
+                AddOrderHistory(record, CreditTransactionType.Refund, CreditCost.OrderCreation, order);
             }
 
             try
@@ -340,6 +372,65 @@ public sealed class CreditsService : ICreditsService
     {
         var lastRenewal = record.RenewsAt.AddMonths(-1);
         return record.PlanStartedAt > lastRenewal ? record.PlanStartedAt : lastRenewal;
+    }
+
+    private void AddOrderHistory(UserCredit record, string type, int amount, Product order)
+        => AddHistory(record, type, amount, t =>
+        {
+            t.OrderCode = order.Code;
+            t.EtsyReceiptId = order.EtsyReceiptId;
+        });
+
+    private void AddHistory(UserCredit record, string type, int amount, Action<CreditTransaction>? describe = null)
+        => _creditsRepository.AddTransaction(CreateTransaction(record, type, amount, describe));
+
+    /// <summary>Bakiye değiştikten SONRA çağrılır: BalanceAfter kaydın güncel bakiyesidir.</summary>
+    internal static CreditTransaction CreateTransaction(
+        UserCredit record, string type, int amount, Action<CreditTransaction>? describe = null)
+    {
+        var transaction = new CreditTransaction
+        {
+            UserId = record.UserId,
+            Type = type,
+            Amount = amount,
+            BalanceAfter = record.Credits,
+            CreatedAt = DateTime.UtcNow
+        };
+        describe?.Invoke(transaction);
+        return transaction;
+    }
+
+    internal static void SetPayment(CreditTransaction transaction, decimal price, DateTime periodStart, DateTime? periodEnd)
+    {
+        transaction.Price = price;
+        transaction.PeriodStart = periodStart;
+        transaction.PeriodEnd = periodEnd;
+        // Ödeme simülasyonu: hiçbir tutar tahsil edilmiyor. Gerçek ödeme bağlanınca sonuç buradan işlenmeli.
+        transaction.IsTestPayment = true;
+    }
+
+    /// <inheritdoc />
+    public async Task<PagedResult<CreditUsageDto>> GetUsageHistoryAsync(string userId, int page, CancellationToken cancellationToken = default)
+    {
+        page = Math.Clamp(page, 1, MaxHistoryPage);
+        var (items, total) = await _creditsRepository.GetTransactionsAsync(userId, paymentsOnly: false, page, HistoryPageSize, cancellationToken);
+        var rows = items
+            .Select(t => new CreditUsageDto(t.Id, t.Type, t.Amount, t.BalanceAfter, t.OrderCode, t.EtsyReceiptId, t.Plan, t.CreatedAt))
+            .ToList();
+        return new PagedResult<CreditUsageDto>(rows, total, page, HistoryPageSize);
+    }
+
+    /// <inheritdoc />
+    public async Task<PagedResult<CreditPaymentDto>> GetPaymentHistoryAsync(string userId, int page, CancellationToken cancellationToken = default)
+    {
+        page = Math.Clamp(page, 1, MaxHistoryPage);
+        var (items, total) = await _creditsRepository.GetTransactionsAsync(userId, paymentsOnly: true, page, HistoryPageSize, cancellationToken);
+        var rows = items
+            .Select(t => new CreditPaymentDto(
+                t.Id, t.Type, SubscriptionPlanCatalog.FindPlan(t.Plan)?.MonthlyCredits ?? t.Amount, t.Plan,
+                t.Price ?? 0, t.IsTestPayment, t.PeriodStart ?? t.CreatedAt, t.PeriodEnd, t.CreatedAt))
+            .ToList();
+        return new PagedResult<CreditPaymentDto>(rows, total, page, HistoryPageSize);
     }
 
     /// <inheritdoc />

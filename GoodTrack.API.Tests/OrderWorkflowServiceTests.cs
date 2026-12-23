@@ -103,7 +103,7 @@ public class OrderWorkflowServiceTests
         product.Logs.Should().ContainSingle(l => l.Message == "Etsy iptali");
         // İptalin kaynağı fark etmez: üretime girmemiş siparişin iptali kredi iadesi yapar
         // (manuel iptal ve üretici onaylı iptalle tutarlı).
-        _creditsServiceMock.Verify(c => c.RefundCreditAsync("seller-123", product.CreatedAt, false, It.IsAny<CancellationToken>()), Times.Once);
+        _creditsServiceMock.Verify(c => c.RefundCreditAsync(product, It.IsAny<CancellationToken>()), Times.Once);
         _productRepositoryMock.Verify(r => r.SaveAsync(product, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -118,7 +118,7 @@ public class OrderWorkflowServiceTests
         product.Status.Should().Be(OrderStatus.Production); // durum değişmez
         product.CancelRequested.Should().BeTrue();
         product.IsReadByMfr.Should().BeFalse(); // üreticiye bildirilir
-        _creditsServiceMock.Verify(c => c.RefundCreditAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+        _creditsServiceMock.Verify(c => c.RefundCreditAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Never);
         _productRepositoryMock.Verify(r => r.SaveAsync(product, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -154,7 +154,7 @@ public class OrderWorkflowServiceTests
         outcome.Should().Be(ExternalCancellationOutcome.RequiresManualReview);
         product.Status.Should().Be(OrderStatus.Shipped); // durum korunur
         product.Logs.Should().Contain(l => l.Message.Contains("manuel"));
-        _creditsServiceMock.Verify(c => c.RefundCreditAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+        _creditsServiceMock.Verify(c => c.RefundCreditAsync(It.IsAny<Product>(), It.IsAny<CancellationToken>()), Times.Never);
         _productRepositoryMock.Verify(r => r.SaveAsync(product, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -278,7 +278,7 @@ public class OrderWorkflowServiceTests
         await _workflowService.RespondToOrderCancellationAsync("mfr-456", "o1", approve: true);
 
         product.Status.Should().Be(OrderStatus.Cancelled);
-        _creditsServiceMock.Verify(c => c.RefundCreditAsync("seller-123", product.CreatedAt, purchased, It.IsAny<CancellationToken>()), Times.Once);
+        _creditsServiceMock.Verify(c => c.RefundCreditAsync(It.Is<Product>(p => p == product && p.PaidWithPurchasedCredit == purchased), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

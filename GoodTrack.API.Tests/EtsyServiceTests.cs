@@ -30,6 +30,7 @@ public class EtsyServiceTests : IDisposable
     private readonly Mock<IProductService> _productServiceMock = new();
     private readonly Mock<IOrderWorkflowService> _orderWorkflowMock = new();
     private readonly Mock<ICreditsRepository> _creditsRepositoryMock = new();
+    private readonly Mock<INotificationService> _notificationServiceMock = new();
     private readonly EtsyService _service;
 
     public EtsyServiceTests()
@@ -51,6 +52,8 @@ public class EtsyServiceTests : IDisposable
             _productServiceMock.Object,
             _orderWorkflowMock.Object,
             _creditsRepositoryMock.Object,
+            new PostgresSkippedEtsyOrderRepository(_context),
+            _notificationServiceMock.Object,
             Mock.Of<ILogger<EtsyService>>());
 
         SetPlan(SubscriptionPlan.Pro);
@@ -263,6 +266,7 @@ public class EtsyServiceTests : IDisposable
         // Kredi yetersizliği senkronu durdurmaz ve sipariş SESSİZCE kaybolmaz:
         // atlanan sayacı döner, kalan transaction'lar denenmeye devam eder.
         SeedCatalogProduct();
+        SeedSeller();
         SetupReceipt(new EtsyReceipt
         {
             ReceiptId = 9000,
@@ -289,6 +293,85 @@ public class EtsyServiceTests : IDisposable
             It.Is<CreateProductDto>(d => d.EtsyTransactionId == 602),
             It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task OrdersWaitingForCredits_AreCountedUntilImportedOrCancelled()
+    {
+        SeedCatalogProduct();
+        SeedSeller();
+        SetupReceipt(ReceiptWith(601, 602));
+        SetupCreateOrder().ThrowsAsync(new InsufficientCreditsException("Krediniz yetersiz!"));
+
+        // Etsy aynı bildirimi yeniden gönderir; sipariş bir kez sayılır.
+        await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+        await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(2);
+        _notificationServiceMock.Verify(n => n.NotifyUsersAsync(
+            It.Is<IReadOnlyList<string>>(ids => ids.Single() == "u1"), SignalRMethods.ReceiveSkippedEtsyOrder, null, It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        // Kredi yalnız birine yetti.
+        SetupCreateOrder(601).ReturnsAsync(new ProductResponseDto());
+        await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(1);
+
+        await _service.ProcessEtsyOrderCancellationAsync("u1", "shop-1", "9000");
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task OrdersWaitingForCredits_FreePlan_AreNotReported()
+    {
+        SeedSeller();
+        _context.SkippedEtsyOrders.Add(new SkippedEtsyOrder { SellerId = "u1", ShopId = "shop-1", ReceiptId = 1, TransactionId = 1 });
+        await _context.SaveChangesAsync();
+        SetPlan(SubscriptionPlan.Free);
+
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_ForgetsWaitingOrdersNoLongerOpenOnEtsy_AndKeepsTheRest()
+    {
+        SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        SeedCatalogProduct();
+        SeedSeller();
+        _context.SkippedEtsyOrders.AddRange(
+            new SkippedEtsyOrder { SellerId = "u1", ShopId = "shop-1", ReceiptId = 8000, TransactionId = 500 }, // Etsy'de kargolanmış
+            new SkippedEtsyOrder { SellerId = "u1", ShopId = "shop-2", ReceiptId = 7000, TransactionId = 400 }, // başka mağaza
+            new SkippedEtsyOrder { SellerId = "u1", ShopId = "shop-1", ReceiptId = 9000, TransactionId = 601 });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+        _apiClientMock
+            .Setup(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>());
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt> { ReceiptWith(601, 602) });
+        SetupCreateOrder().ThrowsAsync(new InsufficientCreditsException("Krediniz yetersiz!"));
+
+        await _service.SyncRecentOrdersAsync("u1");
+
+        (await _context.SkippedEtsyOrders.Select(s => s.TransactionId).ToListAsync()).Should().BeEquivalentTo(new long[] { 400, 601, 602 });
+    }
+
+    private void SeedSeller()
+    {
+        if (_context.Users.Any(u => u.Id == "u1")) return;
+        _context.Users.Add(new User { Id = "u1", Username = "seller", Email = "s@x", Role = Roles.Seller });
+        _context.SaveChanges();
+    }
+
+    private static EtsyReceipt ReceiptWith(params long[] transactionIds) => new()
+    {
+        ReceiptId = 9000,
+        Name = "Müşteri",
+        Transactions = transactionIds.Select(id => new EtsyTransaction { TransactionId = id, ListingId = 111, Quantity = 1 }).ToList()
+    };
+
+    private Moq.Language.Flow.ISetup<IProductService, Task<ProductResponseDto>> SetupCreateOrder(long? transactionId = null)
+        => _productServiceMock.Setup(s => s.CreateOrderAsync("u1", It.IsAny<string>(),
+            It.Is<CreateProductDto>(d => transactionId == null || d.EtsyTransactionId == transactionId), It.IsAny<CancellationToken>()));
 
     [Fact]
     public async Task ProcessEtsyOrderSync_UsesSkuAsOrderCode_AndOmitsListingTitle()

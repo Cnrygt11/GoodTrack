@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using GoodTrack.API.Constants;
+using GoodTrack.API.DTOs.Common;
+using GoodTrack.API.DTOs.Credits;
 using GoodTrack.API.Models;
 
 namespace GoodTrack.API.Abstractions.Services;
@@ -28,10 +30,10 @@ public interface ICreditsService
     /// <summary>
     /// Deducts credits for a seller when submitting a production order.
     /// </summary>
-    /// <param name="userId">The ID of the user.</param>
+    /// <param name="order">The order being created; its seller pays and its code is kept in the credit history.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>True when a purchased credit was spent; false when a monthly plan credit was.</returns>
-    Task<bool> DeductForOrderAsync(string userId, CancellationToken cancellationToken = default);
+    Task<bool> DeductForOrderAsync(Product order, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Upgrades a user's subscription plan.
@@ -44,13 +46,11 @@ public interface ICreditsService
 
     /// <summary>
     /// Refunds the credit of a cancelled order. A monthly plan credit spent before the current period has expired
-    /// and is not returned, because plan credits do not accumulate.
+    /// and is not returned, because plan credits do not accumulate. Either outcome is written to the credit history.
     /// </summary>
-    /// <param name="userId">The ID of the user.</param>
-    /// <param name="orderCreatedAt">When the order was created (UTC).</param>
-    /// <param name="toPurchased">Whether the order was paid with purchased credits, so the refund goes back there.</param>
+    /// <param name="order">The cancelled order.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    Task RefundCreditAsync(string userId, DateTime orderCreatedAt, bool toPurchased, CancellationToken cancellationToken = default);
+    Task RefundCreditAsync(Product order, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Retrieves all available subscription plans.
@@ -75,6 +75,12 @@ public interface ICreditsService
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The updated UserCredit record.</returns>
     Task<UserCredit> SetPlanCancellationAsync(string userId, bool cancelAtPeriodEnd, CancellationToken cancellationToken = default);
+
+    /// <summary>Kredi hareketleri, en yeni önce. Sayfa 1'den başlar.</summary>
+    Task<PagedResult<CreditUsageDto>> GetUsageHistoryAsync(string userId, int page, CancellationToken cancellationToken = default);
+
+    /// <summary>Satın alınan planlar, plan yenilemeleri ve kredi paketleri, en yeni önce. Sayfa 1'den başlar.</summary>
+    Task<PagedResult<CreditPaymentDto>> GetPaymentHistoryAsync(string userId, int page, CancellationToken cancellationToken = default);
 
     /// <summary>Satın alınabilir kredi paketlerini döner.</summary>
     Task<List<CreditPackage>> GetPackagesAsync(CancellationToken cancellationToken = default);

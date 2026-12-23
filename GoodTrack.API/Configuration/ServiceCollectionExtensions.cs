@@ -97,6 +97,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IFeedbackRepository, PostgresFeedbackRepository>();
         services.AddScoped<ICreditsRepository, PostgresCreditsRepository>();
         services.AddScoped<IEtsyConnectionRepository, PostgresEtsyConnectionRepository>();
+        services.AddScoped<ISkippedEtsyOrderRepository, PostgresSkippedEtsyOrderRepository>();
         services.AddScoped<IEtsyOAuthStateRepository, PostgresEtsyOAuthStateRepository>();
 
         // Etsy token/secret'larının at-rest şifrelenmesi için Data Protection.

@@ -33,6 +33,9 @@ public interface IEtsyService
     /// <summary>Aktif mağazaların bağlantıdan sonraki siparişlerini ve son iptalleri tarar; toplam sonuç sayaçlarını döner.</summary>
     Task<EtsyOrderSyncResult> SyncRecentOrdersAsync(string userId, CancellationToken cancellationToken = default);
 
+    /// <summary>Kredi yetmediği için aktarılamayan ve hâlâ bekleyen sipariş sayısı. Etsy'yi kapsamayan planda 0'dır.</summary>
+    Task<int> CountOrdersWaitingForCreditsAsync(string userId, CancellationToken cancellationToken = default);
+
     /// <summary>Mağaza-başı webhook imza anahtarını günceller; bağlantı yoksa false döner.</summary>
     Task<bool> UpdateWebhookSecretAsync(string userId, string shopId, string? webhookSigningSecret, CancellationToken cancellationToken = default);
 
