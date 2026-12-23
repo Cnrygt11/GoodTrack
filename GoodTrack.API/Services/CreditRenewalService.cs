@@ -13,7 +13,7 @@ namespace GoodTrack.API.Services;
 
 /// <summary>
 /// Aylık kredi yenileme job'ı: vadesi gelen (RenewsAt &lt;= şimdi) kayıtlarda bakiyenin aylık
-/// kısmını planın aylık kredisine TAMAMLAR — <c>Credits = max(aylık kalan, planAylık) + satın alınan</c>.
+/// kısmını planın aylık kredisine eşitler — <c>Credits = planAylık + satın alınan</c>.
 /// Böylece satın alınan krediler olduğu gibi devreder, kullanılmayan aylık krediler birikmez. RenewsAt, vade
 /// yakalanana kadar birer ay ilerletilir (uzun kapalılıkta tek turda güncel vadeye gelir).
 ///
@@ -121,22 +121,21 @@ public sealed class CreditRenewalService : BackgroundService
 
     /// <summary>
     /// Yenileme semantiği (test edilebilir): bakiyenin aylık kısmı planın aylık kredisine
-    /// TAMAMLANIR (aylık krediler birikmez), satın alınan krediler üzerine eklenir; RenewsAt vade yakalanana
+    /// eşitlenir (aylık krediler birikmez), satın alınan krediler üzerine eklenir; RenewsAt vade yakalanana
     /// kadar birer ay ilerletilir. İptal edilmiş plan önce Free'ye düşürülür.
     /// </summary>
     internal static void ApplyRenewal(Models.UserCredit record, DateTime nowUtc)
     {
         if (record.CancelAtPeriodEnd)
         {
-            // İptal edilen plan burada biter: kalan aylık kredisi silinir, satın alınanlar korunur.
+            // İptal edilen plan burada biter.
             record.Plan = SubscriptionPlan.Free;
-            record.Credits = record.PurchasedCredits;
             record.CancelAtPeriodEnd = false;
             record.PlanStartedAt = record.RenewsAt;
         }
 
         var plan = SubscriptionPlanCatalog.ResolveOrFree(record.Plan);
-        CreditsService.TopUpMonthlyCredits(record, plan);
+        CreditsService.ResetMonthlyCredits(record, plan);
 
         while (record.RenewsAt <= nowUtc)
         {

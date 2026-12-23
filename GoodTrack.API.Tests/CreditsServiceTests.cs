@@ -146,18 +146,17 @@ public class CreditsServiceTests
     }
 
     [Fact]
-    public async Task UpgradePlanAsync_HigherExistingBalance_IsPreserved()
+    public async Task UpgradePlanAsync_PurchasedCredits_ArePreserved()
     {
-        // Paket kredisiyle şişmiş bakiye yükseltmede ASLA azalmaz (max semantiği).
         var userId = "user-upgrade-max";
-        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Free, Credits = 300 };
+        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Free, Credits = 300, PurchasedCredits = 297 };
         _creditsRepositoryMock
             .Setup(r => r.GetByUserIdAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingRecord);
 
         var result = await _creditsService.UpgradePlanAsync(userId, SubscriptionPlan.Pro);
 
-        result.Credits.Should().Be(300);
+        result.Credits.Should().Be(447); // Pro 150 + satın alınan 297
         result.Plan.Should().Be(SubscriptionPlan.Pro);
     }
 
@@ -222,15 +221,14 @@ public class CreditsServiceTests
     }
 
     [Fact]
-    public void ApplyRenewal_HigherBalance_IsNotReduced()
+    public void ApplyRenewal_BalanceLeftFromHigherPlan_DropsToCurrentPlan()
     {
-        // Satın alınmış paket kredileri yenilemede silinmez.
         var now = DateTime.UtcNow;
-        var record = new UserCredit { Plan = SubscriptionPlan.Free, Credits = 210, RenewsAt = now.AddMinutes(-1) };
+        var record = new UserCredit { Plan = SubscriptionPlan.Free, Credits = 510, PurchasedCredits = 10, RenewsAt = now.AddMinutes(-1) };
 
         CreditRenewalService.ApplyRenewal(record, now);
 
-        record.Credits.Should().Be(210);
+        record.Credits.Should().Be(15);
     }
 
     [Theory]
