@@ -240,160 +240,56 @@ public sealed class EtsyService : IEtsyService
     public async Task<bool> SyncCatalogAsync(string userId, CancellationToken cancellationToken = default)
         => (await ImportListingsAsync(userId, restoreDeleted: false, cancellationToken)).ChangedRows > 0;
 
+    /// <summary>Etsy'de satışta olan bir ürün. SKU okunamadıysa <c>CodeKnown</c> false olur ve kayıtlı ürün kodu değişmez.</summary>
+    private sealed record ShopListing(long ListingId, string? Title, string? ImageUrl, string ProductCode, bool CodeKnown);
+
     private async Task<(List<CatalogProduct> Products, int ChangedRows)> ImportListingsAsync(string userId, bool restoreDeleted, CancellationToken cancellationToken)
     {
         await EnsureEtsyPlanAsync(userId, cancellationToken);
         var connections = await _connectionRepository.GetActiveForUserAsync(userId, cancellationToken);
-
         EnsureHasActiveConnection(connections);
 
+        // Önce bütün mağazalar okunur: aynı SKU'yu taşıyan ürünler ancak hepsi bir arada görülünce ayırt edilir.
         Exception? failure = null;
-        var importedProducts = new List<CatalogProduct>();
-
-        // Mağazalar arasında ortaktır: kayıt en sonda yapıldığından ikinci mağaza ilkinin eklediklerini yalnız burada görür.
-        var index = await BuildCatalogIndexAsync(userId, cancellationToken);
-        var productsById = new Dictionary<string, CatalogProduct>();
-
+        var listings = new Dictionary<long, ShopListing>();
         foreach (var connection in connections)
         {
             try
             {
-                var refreshed = await RefreshAccessTokenAsync(userId, connection.EtsyShopId, cancellationToken);
-                _logger.LogInformation("Fetching Etsy active listings for Shop: {ShopName}", refreshed.EtsyShopName);
-
-                var credentials = EtsyCredentials.FromConnection(refreshed);
-                var listingsContainer = await _apiClient.GetActiveListingsAsync(refreshed.EtsyShopId, credentials, cancellationToken)
-                    ?? throw new InvalidOperationException("Etsy active listings could not be fetched.");
-
-                var activeIds = listingsContainer.Results?.Select(r => r.ListingId).ToList();
-                if (activeIds != null && activeIds.Count > 0)
+                foreach (var listing in await FetchListingsAsync(userId, connection.EtsyShopId, cancellationToken))
                 {
-                    // Görselleri listing başına ayrı ayrı çekmek yerine (N+1), 100'erlik
-                    // gruplar halinde tek batch çağrısıyla gömülü (Images) getir.
-                    // Inventory artık includes enum'ında desteklenmediğinden SKU bilgisi
-                    // ayrı GET /listings/batch/inventory çağrısıyla çekilir.
-                    var detailedListings = new List<DTOs.Etsy.EtsyListingResult>();
-                    var skuLookup = new Dictionary<long, string?>();
-
-                    foreach (var chunk in activeIds.Chunk(100))
-                    {
-                        var batch = await _apiClient.GetListingsBatchAsync(chunk, credentials, cancellationToken)
-                            ?? throw new InvalidOperationException("Etsy listing details could not be fetched.");
-                        if (batch.Results != null)
-                        {
-                            detailedListings.AddRange(batch.Results);
-                        }
-
-                        // SKU bilgisini ayrık inventory endpoint'inden çek.
-                        // Başarısız olursa (404, ağ hatası vb.) graceful fallback:
-                        // SKU bulunamazsa etsy-{listingId} kullanılır.
-                        var inventoryBatch = await _apiClient.GetListingsInventoryBatchAsync(chunk, credentials, cancellationToken);
-                        if (inventoryBatch?.Results != null)
-                        {
-                            foreach (var inv in inventoryBatch.Results)
-                            {
-                                skuLookup[inv.ListingId] = inv.Products?.FirstOrDefault()?.Sku;
-                            }
-                        }
-                    }
-
-                    var matchedIds = detailedListings
-                        .Select(l => index.Find(l.ListingId, ResolveProductCode(l.ListingId, skuLookup))?.Id)
-                        .OfType<string>()
-                        .Distinct()
-                        .ToList();
-                    foreach (var product in await _catalogRepository.GetTrackedByIdsAsync(userId, matchedIds, cancellationToken))
-                    {
-                        productsById[product.Id] = product;
-                    }
-
-                    // Ürünlerden SONRA okunur: tur sırasında silinen ürünün kaydı da görülür ve ürün geri gelmez.
-                    var hiddenListings = await _catalogRepository.GetHiddenEtsyListingsAsync(userId, cancellationToken);
-
-                    foreach (var etsyListing in detailedListings)
-                    {
-                        var targetProductCode = ResolveProductCode(etsyListing.ListingId, skuLookup);
-                        var imageUrl = etsyListing.Images?.FirstOrDefault()?.Url570xN;
-
-                        var match = index.Find(etsyListing.ListingId, targetProductCode);
-
-                        if (match != null && productsById.TryGetValue(match.Id, out var existingProduct))
-                        {
-                            // SKU bilgisi alınamadıysa (Etsy envanter hatası) kayıtlı kod korunur.
-                            if (skuLookup.ContainsKey(etsyListing.ListingId))
-                            {
-                                if (index.TryClaimCode(existingProduct, targetProductCode))
-                                {
-                                    existingProduct.ProductCode = targetProductCode;
-                                }
-                                else
-                                {
-                                    _logger.LogInformation(
-                                        "SKU of Etsy listing {ListingId} already belongs to another catalog product of seller {UserId}; product code kept.",
-                                        etsyListing.ListingId, userId);
-                                }
-                            }
-
-                            existingProduct.Text = etsyListing.Title;
-
-                            // Görseli indirip base64 olarak saklamak yerine doğrudan Etsy CDN URL'sini
-                            // tutuyoruz: DB yükü ~0 ve kopya barındırmadığımız için Etsy Terms açısından
-                            // da daha uygun. Listing görseli değişmiş olabileceğinden her senkronda güncel
-                            // URL'yi yansıtırız (indirme maliyeti yok).
-                            if (!string.IsNullOrEmpty(imageUrl))
-                            {
-                                existingProduct.Image = imageUrl;
-                                // Etsy görseli zaten CDN URL; thumbnail olarak da aynı URL kullanılır.
-                                existingProduct.ThumbnailImage = imageUrl;
-                            }
-
-                            TagWithListingId(existingProduct, etsyListing.ListingId);
-
-                            // Entity izlenen sorgudan geldi; mutasyonlar SaveChangesAsync ile kalıcılaşır.
-                            importedProducts.Add(existingProduct);
-                            continue;
-                        }
-
-                        var hidden = hiddenListings
-                            .Where(h => h.ListingId == etsyListing.ListingId || h.ProductCode == targetProductCode)
-                            .ToList();
-                        if (hidden.Count > 0 && !restoreDeleted)
-                        {
-                            continue;
-                        }
-
-                        foreach (var restored in hidden)
-                        {
-                            _catalogRepository.Unhide(restored);
-                            hiddenListings.Remove(restored);
-                        }
-
-                        var newProduct = new CatalogProduct
-                        {
-                            Id = Guid.NewGuid().ToString(),
-                            SellerId = userId,
-                            ProductCode = targetProductCode,
-                            Image = imageUrl ?? string.Empty,
-                            ThumbnailImage = imageUrl,
-                            Text = etsyListing.Title,
-                            CreatedAt = DateTime.UtcNow.ToString("o"),
-                            Extras = new Dictionary<string, ExtraValue>
-                            {
-                                { ListingIdField, new ExtraValue { Name = "Etsy Listing ID", Type = "text", Value = etsyListing.ListingId.ToString() } }
-                            }
-                        };
-
-                        await _catalogRepository.AddAsync(newProduct, cancellationToken);
-                        index.Add(newProduct);
-                        productsById[newProduct.Id] = newProduct;
-                        importedProducts.Add(newProduct);
-                    }
+                    listings[listing.ListingId] = listing;
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Failed to import listings for shop {ShopId}", connection.EtsyShopId);
                 failure = ex;
+            }
+        }
+
+        var index = await BuildCatalogIndexAsync(userId, cancellationToken);
+        var matches = index.Match(listings.Values.Select(l => (l.ListingId, l.ProductCode)).ToList());
+        var existingProducts = (await _catalogRepository.GetTrackedByIdsAsync(userId, matches.Values.Select(p => p.Id).ToList(), cancellationToken))
+            .ToDictionary(p => p.Id);
+
+        // Ürünlerden SONRA okunur: tur sırasında silinen ürünün kaydı da görülür ve ürün geri gelmez.
+        var hiddenListings = await _catalogRepository.GetHiddenEtsyListingsAsync(userId, cancellationToken);
+
+        var importedProducts = new List<CatalogProduct>();
+        foreach (var listing in listings.Values)
+        {
+            if (matches.TryGetValue(listing.ListingId, out var match) && existingProducts.TryGetValue(match.Id, out var existing))
+            {
+                UpdateFromListing(existing, listing, index);
+                importedProducts.Add(existing);
+            }
+            else if ((failure == null || !index.HasCode(listing.ProductCode)) && TryRestoreHidden(listing, hiddenListings, restoreDeleted))
+            {
+                // Okunamayan mağaza varken bu SKU'nun kime ait olduğu bilinemez; öyle bir ürün sonraki eşitlemeyi bekler.
+                var added = CreateFromListing(userId, listing, index);
+                await _catalogRepository.AddAsync(added, cancellationToken);
+                importedProducts.Add(added);
             }
         }
 
@@ -404,26 +300,128 @@ public sealed class EtsyService : IEtsyService
         return (importedProducts, changedRows);
     }
 
+    /// <summary>Mağazanın satıştaki ürünleri. Görsel ve SKU, ürün başına ayrı istek yerine yüzlük gruplarla okunur.</summary>
+    private async Task<List<ShopListing>> FetchListingsAsync(string userId, string shopId, CancellationToken cancellationToken)
+    {
+        var connection = await RefreshAccessTokenAsync(userId, shopId, cancellationToken);
+        _logger.LogInformation("Fetching Etsy active listings for Shop: {ShopName}", connection.EtsyShopName);
+
+        var credentials = EtsyCredentials.FromConnection(connection);
+        var active = await _apiClient.GetActiveListingsAsync(shopId, credentials, cancellationToken)
+            ?? throw new InvalidOperationException("Etsy active listings could not be fetched.");
+
+        var listings = new List<ShopListing>();
+        foreach (var chunk in (active.Results ?? new List<EtsyListingResult>()).Select(r => r.ListingId).Chunk(100))
+        {
+            var details = await _apiClient.GetListingsBatchAsync(chunk, credentials, cancellationToken)
+                ?? throw new InvalidOperationException("Etsy listing details could not be fetched.");
+
+            // SKU ayrı uçtan gelir. Okunamazsa (404, ağ hatası) ürünler yine alınır, yalnız kodları bilinmez.
+            var inventory = await _apiClient.GetListingsInventoryBatchAsync(chunk, credentials, cancellationToken);
+            var skus = new Dictionary<long, string?>();
+            foreach (var item in inventory?.Results ?? new List<EtsyBatchInventoryResult>())
+            {
+                skus[item.ListingId] = item.Products?.FirstOrDefault()?.Sku;
+            }
+
+            foreach (var detail in details.Results ?? new List<EtsyListingResult>())
+            {
+                bool codeKnown = skus.TryGetValue(detail.ListingId, out var sku);
+                listings.Add(new ShopListing(
+                    detail.ListingId,
+                    detail.Title,
+                    detail.Images?.FirstOrDefault()?.Url570xN,
+                    string.IsNullOrEmpty(sku) ? CatalogMatchIndex.FallbackCode(detail.ListingId) : sku,
+                    codeKnown));
+            }
+        }
+
+        return listings;
+    }
+
+    /// <summary>Ürün izlenen sorgudan gelir; değişiklikler turun sonundaki kayıtla kalıcılaşır.</summary>
+    private void UpdateFromListing(CatalogProduct product, ShopListing listing, CatalogMatchIndex index)
+    {
+        if (listing.CodeKnown)
+        {
+            if (index.TryClaimCode(product, listing.ProductCode))
+            {
+                product.ProductCode = listing.ProductCode;
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "SKU of Etsy listing {ListingId} already belongs to another catalog product of seller {UserId}; product code kept.",
+                    listing.ListingId, product.SellerId);
+            }
+        }
+
+        product.Text = listing.Title;
+
+        // Görsel indirilmez, Etsy'nin adresi saklanır: veritabanı büyümez ve kopya barındırılmaz (Etsy koşulları).
+        // Satıcı görseli değiştirmiş olabileceğinden adres her eşitlemede yenilenir.
+        if (!string.IsNullOrEmpty(listing.ImageUrl))
+        {
+            product.Image = listing.ImageUrl;
+            product.ThumbnailImage = listing.ImageUrl;
+        }
+
+        TagWithListingId(product, listing.ListingId);
+    }
+
+    /// <summary>Kodu başka bir ürün kullanıyorsa (iki ilanda aynı SKU) ürün, ilana özel "etsy-{id}" koduyla eklenir.</summary>
+    private static CatalogProduct CreateFromListing(string userId, ShopListing listing, CatalogMatchIndex index)
+    {
+        var product = new CatalogProduct
+        {
+            Id = Guid.NewGuid().ToString(),
+            SellerId = userId,
+            ProductCode = index.HasCode(listing.ProductCode) ? CatalogMatchIndex.FallbackCode(listing.ListingId) : listing.ProductCode,
+            Image = listing.ImageUrl ?? string.Empty,
+            ThumbnailImage = listing.ImageUrl,
+            Text = listing.Title,
+            CreatedAt = DateTime.UtcNow.ToString("o")
+        };
+        TagWithListingId(product, listing.ListingId);
+        index.Add(product);
+        return product;
+    }
+
+    /// <summary>
+    /// Satıcının sildiği ürünü yalnız "Şimdi Eşitle" geri getirir. Ürün hiç silinmemişse veya geri getirildiyse true döner.
+    /// </summary>
+    private bool TryRestoreHidden(ShopListing listing, List<HiddenEtsyListing> hiddenListings, bool restoreDeleted)
+    {
+        var hidden = hiddenListings.FindAll(h => h.ListingId == listing.ListingId || h.ProductCode == listing.ProductCode);
+        if (hidden.Count > 0 && !restoreDeleted)
+        {
+            return false;
+        }
+
+        foreach (var restored in hidden)
+        {
+            _catalogRepository.Unhide(restored);
+            hiddenListings.Remove(restored);
+        }
+
+        return true;
+    }
+
     private async Task<CatalogMatchIndex> BuildCatalogIndexAsync(string userId, CancellationToken cancellationToken)
         => CatalogMatchIndex.Build(await _catalogRepository.GetMatchKeysBySellerAsync(userId, cancellationToken));
-
-    private static string ResolveProductCode(long listingId, IReadOnlyDictionary<long, string?> skuLookup)
-        => skuLookup.TryGetValue(listingId, out var sku) && !string.IsNullOrEmpty(sku) ? sku : $"etsy-{listingId}";
-
-    private const string ListingIdField = "etsy_listing_id";
 
     /// <summary>Yalnız değer farklıysa yeni sözlük atanır: jsonb değişikliği referansla algılanır, aynı değer boşuna yazılmaz.</summary>
     private static void TagWithListingId(CatalogProduct product, long listingId)
     {
         var value = listingId.ToString();
-        if (product.Extras != null && product.Extras.TryGetValue(ListingIdField, out var current) && current.Value == value)
+        if (product.Extras != null && product.Extras.TryGetValue(CatalogMatchIndex.ListingIdField, out var current) && current.Value == value)
         {
             return;
         }
 
         product.Extras = new Dictionary<string, ExtraValue>(product.Extras ?? new Dictionary<string, ExtraValue>())
         {
-            [ListingIdField] = new ExtraValue { Name = "Etsy Listing ID", Type = "text", Value = value }
+            [CatalogMatchIndex.ListingIdField] = new ExtraValue { Name = "Etsy Listing ID", Type = "text", Value = value }
         };
     }
 
@@ -444,7 +442,8 @@ public sealed class EtsyService : IEtsyService
         var credentials = EtsyCredentials.FromConnection(connection);
         var receipt = await _apiClient.GetReceiptAsync(shopId, receiptId, credentials, cancellationToken);
         var catalog = await BuildCatalogIndexAsync(userId, cancellationToken);
-        result = await CreateOrdersFromReceiptAsync(userId, shopId, receiptId, receipt, catalog, cancellationToken);
+        var imported = await GetImportedTransactionsAsync(userId, new[] { receipt }, cancellationToken);
+        result = await CreateOrdersFromReceiptAsync(userId, shopId, receiptId, receipt, catalog, imported, cancellationToken);
 
         if (receipt != null)
         {
@@ -461,7 +460,7 @@ public sealed class EtsyService : IEtsyService
         return result;
     }
 
-    private async Task<EtsyOrderSyncResult> CreateOrdersFromReceiptAsync(string userId, string shopId, string receiptId, EtsyReceipt? receipt, CatalogMatchIndex catalog, CancellationToken cancellationToken)
+    private async Task<EtsyOrderSyncResult> CreateOrdersFromReceiptAsync(string userId, string shopId, string receiptId, EtsyReceipt? receipt, CatalogMatchIndex catalog, HashSet<long> imported, CancellationToken cancellationToken)
     {
         var result = new EtsyOrderSyncResult();
 
@@ -471,8 +470,8 @@ public sealed class EtsyService : IEtsyService
             return result;
         }
 
-        var sellerUser = await _userRepository.GetByIdAsync(userId, cancellationToken);
-        var sellerUsername = sellerUser?.Username ?? "Etsy Satıcı";
+        var seller = (await _userRepository.GetActiveSummariesAsync(new[] { userId }, cancellationToken)).SingleOrDefault();
+        var sellerUsername = seller?.Username ?? "Etsy Satıcı";
 
         foreach (var transaction in receipt.Transactions)
         {
@@ -492,7 +491,7 @@ public sealed class EtsyService : IEtsyService
             // Duplicate önleme transaction bazlıdır: aynı receipt içinde aynı ürünün farklı ekstra
             // özelliklerle alınması Etsy'de ayrı transaction'lara bölünür → ayrı siparişler oluşur.
             var transactionKey = TransactionKey(transaction);
-            if (await _productRepository.ExistsByEtsyTransactionAsync(userId, transactionKey, cancellationToken))
+            if (imported.Contains(transactionKey))
             {
                 _logger.LogInformation("Order for Etsy transaction {TransactionId} already exists. Skipping.", transactionKey);
                 continue;
@@ -563,12 +562,20 @@ public sealed class EtsyService : IEtsyService
             {
                 // Yukarıdaki kontrol ile kayıt arasında aynı siparişi başka bir eşitleme oluşturmuş olabilir;
                 // unique index ikinci kaydı reddeder ve kredi düşümü geri alınır. Başka bir DB hatası yutulmaz.
-                if (!await _productRepository.ExistsByEtsyTransactionAsync(userId, transactionKey, cancellationToken))
+                if ((await _productRepository.GetExistingEtsyTransactionsAsync(userId, new[] { transactionKey }, cancellationToken)).Count == 0)
                 {
                     throw;
                 }
 
                 _logger.LogInformation("Order for Etsy transaction {TransactionId} was created concurrently. Skipping.", transactionKey);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException)
+            {
+                // Üreticinin bağlantısı kesilmiş veya hesabı kapanmış: ürün üreticisiz sayılır, siparişteki diğer ürünler işlenir.
+                result.SkippedUnassigned++;
+                _logger.LogWarning(
+                    "Etsy transaction {TransactionId} of receipt {ReceiptId} was skipped: {Reason}",
+                    transactionKey, receipt.ReceiptId, ex.Message);
             }
             catch (InsufficientCreditsException)
             {
@@ -609,6 +616,13 @@ public sealed class EtsyService : IEtsyService
 
         return catalogProduct;
     }
+
+    /// <summary>Verilen Etsy siparişlerindeki satırlardan GoodTrack'e daha önce aktarılmış olanlar.</summary>
+    private Task<HashSet<long>> GetImportedTransactionsAsync(string userId, IEnumerable<EtsyReceipt?> receipts, CancellationToken cancellationToken)
+        => _productRepository.GetExistingEtsyTransactionsAsync(
+            userId,
+            receipts.SelectMany(r => r?.Transactions ?? new List<EtsyTransaction>()).Select(TransactionKey).Distinct().ToList(),
+            cancellationToken);
 
     /// <summary>transaction_id yoksa geriye dönük uyum için listing_id'ye düşülür.</summary>
     private static long TransactionKey(EtsyTransaction transaction)
@@ -723,15 +737,15 @@ public sealed class EtsyService : IEtsyService
         await ForEachShopAsync(userId, async (shop, credentials) =>
         {
             var catalog = await BuildCatalogIndexAsync(userId, cancellationToken);
-            var transactions = (await GetOlderReceiptsAsync(shop, credentials, cancellationToken))
-                .SelectMany(r => r.Transactions ?? new List<EtsyTransaction>());
-            foreach (var transaction in transactions)
+            var receipts = await GetOlderReceiptsAsync(shop, credentials, cancellationToken);
+            var imported = await GetImportedTransactionsAsync(userId, receipts, cancellationToken);
+            foreach (var transaction in receipts.SelectMany(r => r.Transactions ?? new List<EtsyTransaction>()))
             {
                 if (FindAssignableProduct(catalog, transaction) == null)
                 {
                     preview.Unassigned++;
                 }
-                else if (!await _productRepository.ExistsByEtsyTransactionAsync(userId, TransactionKey(transaction), cancellationToken))
+                else if (!imported.Contains(TransactionKey(transaction)))
                 {
                     preview.Importable++;
                 }
@@ -765,11 +779,12 @@ public sealed class EtsyService : IEtsyService
     private async Task CreateOrdersAsync(string userId, string shopId, List<EtsyReceipt> receipts, EtsyOrderSyncResult total, CancellationToken cancellationToken)
     {
         var catalog = await BuildCatalogIndexAsync(userId, cancellationToken);
+        var imported = await GetImportedTransactionsAsync(userId, receipts, cancellationToken);
         foreach (var receipt in receipts)
         {
             try
             {
-                total.Add(await CreateOrdersFromReceiptAsync(userId, shopId, receipt.ReceiptId.ToString(), receipt, catalog, cancellationToken));
+                total.Add(await CreateOrdersFromReceiptAsync(userId, shopId, receipt.ReceiptId.ToString(), receipt, catalog, imported, cancellationToken));
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {

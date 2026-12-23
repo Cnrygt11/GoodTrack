@@ -14,10 +14,12 @@ namespace GoodTrack.API.Services;
 /// </summary>
 internal sealed class CatalogMatchIndex
 {
-    private const string EtsyListingIdField = "etsy_listing_id";
+    /// <summary>Ürünün Etsy listing numarasını taşıyan Extras alanı.</summary>
+    public const string ListingIdField = "etsy_listing_id";
+
     private const string FallbackCodePrefix = "etsy-";
 
-    /// <summary>Extras["etsy_listing_id"] değerine göre (listing id → katalogdaki ilk ürün).</summary>
+    /// <summary>Listing etiketine göre (listing id → katalogdaki ilk ürün).</summary>
     private readonly Dictionary<string, CatalogProduct> _byListingId = new();
 
     /// <summary>ProductCode'a göre (kod → katalogdaki ilk ürün).</summary>
@@ -38,7 +40,7 @@ internal sealed class CatalogMatchIndex
     public void Add(CatalogProduct product)
     {
         if (product.Extras != null &&
-            product.Extras.TryGetValue(EtsyListingIdField, out var listingIdValue) &&
+            product.Extras.TryGetValue(ListingIdField, out var listingIdValue) &&
             !string.IsNullOrEmpty(listingIdValue.Value))
         {
             _byListingId.TryAdd(listingIdValue.Value, product);
@@ -54,7 +56,7 @@ internal sealed class CatalogMatchIndex
     public static long? GetListingId(CatalogProduct product)
     {
         if (product.Extras != null &&
-            product.Extras.TryGetValue(EtsyListingIdField, out var tag) &&
+            product.Extras.TryGetValue(ListingIdField, out var tag) &&
             long.TryParse(tag.Value, out var taggedId))
         {
             return taggedId;
@@ -66,9 +68,40 @@ internal sealed class CatalogMatchIndex
             : null;
     }
 
-    /// <summary>Listing'in katalog karşılığı: listing etiketi, "etsy-{id}" kodu, son olarak ürün kodu (SKU).</summary>
-    public CatalogProduct? Find(long listingId, string productCode)
-        => FindByListing(listingId) ?? _byProductCode.GetValueOrDefault(productCode);
+    /// <summary>SKU'su olmayan veya SKU'su başka üründe kullanılan listing'in ürün kodu.</summary>
+    public static string FallbackCode(long listingId) => $"{FallbackCodePrefix}{listingId}";
+
+    public bool HasCode(string productCode) => _byProductCode.ContainsKey(productCode);
+
+    /// <summary>
+    /// Listing'leri katalog ürünleriyle eşleştirir; karşılığı olmayan listing sonuçta yer almaz. En kesin bilgi önce
+    /// kullanılır: listing etiketi, "etsy-{id}" kodu, son olarak SKU. Bir ürün yalnız bir listing'e verilir, çünkü
+    /// Etsy'de iki ürüne aynı SKU verilebilir.
+    /// </summary>
+    public Dictionary<long, CatalogProduct> Match(IReadOnlyCollection<(long ListingId, string ProductCode)> listings)
+    {
+        var lookups = new Func<(long ListingId, string ProductCode), CatalogProduct?>[]
+        {
+            l => _byListingId.GetValueOrDefault(l.ListingId.ToString()),
+            l => _byProductCode.GetValueOrDefault(FallbackCode(l.ListingId)),
+            l => _byProductCode.GetValueOrDefault(l.ProductCode)
+        };
+
+        var matches = new Dictionary<long, CatalogProduct>();
+        var takenProductIds = new HashSet<string>();
+        foreach (var lookup in lookups)
+        {
+            foreach (var listing in listings)
+            {
+                if (!matches.ContainsKey(listing.ListingId) && lookup(listing) is { } product && takenProductIds.Add(product.Id))
+                {
+                    matches[listing.ListingId] = product;
+                }
+            }
+        }
+
+        return matches;
+    }
 
     /// <summary>
     /// Siparişteki satırın katalog karşılığı. Varyantın kendi SKU'suyla açılmış ürün önce gelir; o SKU başka bir
@@ -90,5 +123,5 @@ internal sealed class CatalogMatchIndex
         => _byProductCode.TryAdd(productCode, product) || _byProductCode[productCode].Id == product.Id;
 
     private CatalogProduct? FindByListing(long listingId)
-        => _byListingId.GetValueOrDefault(listingId.ToString()) ?? _byProductCode.GetValueOrDefault($"{FallbackCodePrefix}{listingId}");
+        => _byListingId.GetValueOrDefault(listingId.ToString()) ?? _byProductCode.GetValueOrDefault(FallbackCode(listingId));
 }

@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Constants;
 using GoodTrack.API.Models;
@@ -21,21 +20,15 @@ namespace GoodTrack.API.Controllers;
 [EnableRateLimiting("api-general")]
 public class ManufacturersController : BaseApiController
 {
-    private readonly IConnectionService _connectionService;
     private readonly IProfileService _profileService;
     private readonly ICreditsService _creditsService;
-    private readonly ILogger<ManufacturersController> _logger;
 
     public ManufacturersController(
-        IConnectionService connectionService,
         IProfileService profileService,
-        ICreditsService creditsService,
-        ILogger<ManufacturersController> logger)
+        ICreditsService creditsService)
     {
-        _connectionService = connectionService;
         _profileService = profileService;
         _creditsService = creditsService;
-        _logger = logger;
     }
 
     /// <summary>
@@ -54,28 +47,6 @@ public class ManufacturersController : BaseApiController
 
         var credits = await _creditsService.GetOrCreateCreditsAsync(userId, cancellationToken);
         return credits.Plan.Equals(SubscriptionPlan.Free, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
-    {
-        bool isFreePlan = await IsCallerFreePlanSellerAsync(cancellationToken);
-
-        _logger.LogInformation("Fetching list of all registered manufacturer accounts");
-        var manufacturers = await _connectionService.GetAvailableManufacturersAsync();
-
-        if (isFreePlan)
-        {
-            var masked = manufacturers.Select(m => new UserDto
-            {
-                Id = m.Id,
-                Username = "mfr_" + (m.Username.Length > 4 ? m.Username.Substring(0, 3) : "hidden") + "•••",
-                Role = m.Role
-            }).ToList();
-            return Ok(new ApiResponse<List<UserDto>>(masked));
-        }
-
-        return Ok(new ApiResponse<List<UserDto>>(manufacturers));
     }
 
     /// <summary>

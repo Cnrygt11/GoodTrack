@@ -102,11 +102,13 @@ public sealed class PostgresProductRepository : IProductRepository
         return (items, totalCount);
     }
 
-    public Task<bool> ExistsByEtsyTransactionAsync(string sellerId, long transactionKey, CancellationToken cancellationToken = default)
+    public Task<HashSet<long>> GetExistingEtsyTransactionsAsync(string sellerId, IReadOnlyCollection<long> transactionKeys, CancellationToken cancellationToken = default)
     {
         return _context.Products
             .AsNoTracking()
-            .AnyAsync(p => p.SellerId == sellerId && p.EtsyTransactionId == transactionKey, cancellationToken);
+            .Where(p => p.SellerId == sellerId && p.EtsyTransactionId != null && transactionKeys.Contains(p.EtsyTransactionId.Value))
+            .Select(p => p.EtsyTransactionId!.Value)
+            .ToHashSetAsync(cancellationToken);
     }
 
     public Task<List<string>> GetIdsByEtsyReceiptAsync(string sellerId, long receiptId, CancellationToken cancellationToken = default)

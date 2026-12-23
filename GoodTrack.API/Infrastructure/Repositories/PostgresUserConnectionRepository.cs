@@ -47,7 +47,16 @@ public sealed class PostgresUserConnectionRepository : IUserConnectionRepository
             _context.Set<UserConnection>().Update(connection);
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Eklenemeyen kayıt izlenmeye devam ederse sonraki her SaveChanges onu yeniden eklemeyi dener.
+            _context.Entry(connection).State = EntityState.Detached;
+            throw;
+        }
     }
 
     public async Task DeleteAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)

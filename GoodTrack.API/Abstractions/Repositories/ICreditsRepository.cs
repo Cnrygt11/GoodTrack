@@ -44,6 +44,12 @@ public interface ICreditsRepository
         string userId, bool paymentsOnly, int page, int pageSize, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Makes other requests that spend this user's credits wait until the current transaction ends, then reloads the
+    /// balance. Call it inside a transaction.
+    /// </summary>
+    Task LockAsync(UserCredit userCredit, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Discards unsaved changes to the record and reloads its current values from the database.
     /// </summary>
     Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default);

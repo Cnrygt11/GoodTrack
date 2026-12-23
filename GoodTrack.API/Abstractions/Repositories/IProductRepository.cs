@@ -39,8 +39,9 @@ public interface IProductRepository
     /// </summary>
     Task<(List<ProductResponseDto> Items, int TotalCount)> GetArchivedSummariesPageAsync(
         string userId, bool asSeller, int page, int pageSize, CancellationToken cancellationToken = default);
-    /// <summary>Aynı Etsy transaction'ı için sipariş zaten oluşturulmuş mu (duplicate önleme)?</summary>
-    Task<bool> ExistsByEtsyTransactionAsync(string sellerId, long transactionKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Verilen Etsy transaction'larından siparişi zaten oluşturulmuş olanlar (duplicate önleme).</summary>
+    Task<HashSet<long>> GetExistingEtsyTransactionsAsync(string sellerId, IReadOnlyCollection<long> transactionKeys, CancellationToken cancellationToken = default);
 
     /// <summary>Bir Etsy receipt'inden oluşturulmuş siparişlerin id'lerini döner (harici iptal akışı).</summary>
     Task<List<string>> GetIdsByEtsyReceiptAsync(string sellerId, long receiptId, CancellationToken cancellationToken = default);

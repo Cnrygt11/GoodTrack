@@ -20,6 +20,7 @@ public static class Messages
         public const string UserNotFound = "Kullanıcı bulunamadı.";
         public const string InvalidCredentials = "Geçersiz kullanıcı adı veya şifre!";
         public const string WrongPassword = "Şifre hatalı.";
+        public const string UsernameInUse = "Bu kullanıcı adı zaten alınmış!";
         public const string EmailInUse = "Bu e-posta adresi zaten kullanımda!";
         public const string InvalidEmailFormat = "Geçersiz veya şüpheli e-posta formatı!";
         public const string PasswordResetRequested = "Bu e-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.";

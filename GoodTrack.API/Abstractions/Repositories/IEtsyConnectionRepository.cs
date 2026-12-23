@@ -15,8 +15,8 @@ public interface IEtsyConnectionRepository
     Task<List<EtsyConnection>> GetAllForUserAsync(string userId, CancellationToken cancellationToken = default);
     Task<List<EtsyConnection>> GetActiveForUserAsync(string userId, CancellationToken cancellationToken = default);
 
-    /// <summary>Shop id'ye sahip AKTİF bağlantıyı döner (webhook'un satıcıyı bulması için).</summary>
-    Task<EtsyConnection?> GetActiveByShopIdAsync(string shopId, CancellationToken cancellationToken = default);
+    /// <summary>Mağazanın AKTİF bağlantıları (webhook için). Aynı mağazayı birden çok GoodTrack hesabı bağlamış olabilir.</summary>
+    Task<List<EtsyConnection>> GetActiveByShopIdAsync(string shopId, CancellationToken cancellationToken = default);
 
     /// <summary>Aktif Etsy bağlantısı olan aktif kullanıcıların id'leri (otomatik eşitleme için).</summary>
     Task<List<string>> GetUserIdsWithActiveConnectionAsync(CancellationToken cancellationToken = default);

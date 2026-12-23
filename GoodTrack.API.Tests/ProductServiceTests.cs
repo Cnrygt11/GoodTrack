@@ -11,6 +11,7 @@ using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Constants;
+using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.DTOs.Product;
 using GoodTrack.API.Infrastructure;
 using GoodTrack.API.Infrastructure.Repositories;
@@ -102,15 +103,13 @@ public class ProductServiceTests : IDisposable
         await _creditsRepository.SaveAsync(userCredit);
 
         // Setup manufacturer validation mocks
-        var mfrUser = new User
+        var mfrUser = new UserDto
         {
             Id = mfrId,
             Username = "mfr_one",
             Role = Roles.Mfr
         };
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mfrUser);
+        SetupManufacturer(mfrUser);
 
         _userConnectionRepositoryMock
             .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
@@ -178,15 +177,13 @@ public class ProductServiceTests : IDisposable
         await _creditsRepository.SaveAsync(userCredit);
 
         // Setup manufacturer validation mocks
-        var mfrUser = new User
+        var mfrUser = new UserDto
         {
             Id = mfrId,
             Username = "mfr_two",
             Role = Roles.Mfr
         };
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mfrUser);
+        SetupManufacturer(mfrUser);
 
         _userConnectionRepositoryMock
             .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
@@ -236,10 +233,8 @@ public class ProductServiceTests : IDisposable
         var userCredit = new UserCredit { UserId = sellerId, Plan = SubscriptionPlan.Free, Credits = 5 };
         await _creditsRepository.SaveAsync(userCredit);
 
-        var mfrUser = new User { Id = mfrId, Username = "mfr_three", Role = Roles.Mfr };
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mfrUser);
+        var mfrUser = new UserDto { Id = mfrId, Username = "mfr_three", Role = Roles.Mfr };
+        SetupManufacturer(mfrUser);
 
         _userConnectionRepositoryMock
             .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
@@ -272,9 +267,7 @@ public class ProductServiceTests : IDisposable
         var userCredit = new UserCredit { UserId = sellerId, Plan = SubscriptionPlan.Free, Credits = 5 };
         await _creditsRepository.SaveAsync(userCredit);
 
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
+        SetupManufacturer(null);
 
         var dto = new CreateProductDto
         {
@@ -410,8 +403,7 @@ public class ProductServiceTests : IDisposable
     {
         _context.Products.Add(new Product { Id = "e1", Code = "OLD", SellerId = "s1", ManufacturerId = "m1", ManufacturerName = "Gerçek Ad", Status = status, CreatedAt = DateTime.UtcNow });
         await _context.SaveChangesAsync();
-        _userRepositoryMock.Setup(r => r.GetByIdAsync("m1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new User { Id = "m1", Username = "Gerçek Ad", Role = Roles.Mfr });
+        SetupManufacturer(new UserDto { Id = "m1", Username = "Gerçek Ad", Role = Roles.Mfr });
         _userConnectionRepositoryMock.Setup(r => r.AreConnectedAsync("s1", "m1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var dto = new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", ManufacturerName = "Sahte Ad" };
 
@@ -427,5 +419,54 @@ public class ProductServiceTests : IDisposable
         var saved = await _context.Products.AsNoTracking().SingleAsync(p => p.Id == "e1");
         saved.Code.Should().Be("NEW");
         saved.ManufacturerName.Should().Be("Gerçek Ad");
+    }
+
+    [Fact]
+    public async Task UpdateOrder_CatalogProductDeletedSince_SavesAndKeepsPicture()
+    {
+        SetupConnectedManufacturer();
+        _context.Products.Add(new Product
+        {
+            Id = "e1",
+            Code = "OLD",
+            SellerId = "s1",
+            ManufacturerId = "m1",
+            Status = OrderStatus.Broken,
+            CreatedAt = DateTime.UtcNow,
+            CatalogProductId = "deleted",
+            ThumbnailImage = "https://img/1.jpg"
+        });
+        await _context.SaveChangesAsync();
+
+        await _productService.UpdateProductAsync("s1", "e1", new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", CatalogProductId = "deleted" });
+
+        var saved = await _context.Products.AsNoTracking().SingleAsync(p => p.Id == "e1");
+        saved.Code.Should().Be("NEW");
+        saved.ThumbnailImage.Should().Be("https://img/1.jpg");
+    }
+
+    [Fact]
+    public async Task UpdateOrder_NewCatalogReferenceThatDoesNotExist_IsRejected()
+    {
+        SetupConnectedManufacturer();
+        _context.Products.Add(new Product { Id = "e1", Code = "OLD", SellerId = "s1", ManufacturerId = "m1", Status = OrderStatus.Awaiting, CreatedAt = DateTime.UtcNow });
+        await _context.SaveChangesAsync();
+
+        var act = () => _productService.UpdateProductAsync("s1", "e1", new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", CatalogProductId = "unknown" });
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    /// <summary>Açık hesaplar arasında yalnız bu üretici vardır; null ise üretici bulunamaz.</summary>
+    private void SetupManufacturer(UserDto? manufacturer)
+        => _userRepositoryMock
+            .Setup(r => r.GetActiveSummariesAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<string> ids, CancellationToken _) =>
+                manufacturer != null && ids.Contains(manufacturer.Id) ? new List<UserDto> { manufacturer } : new List<UserDto>());
+
+    private void SetupConnectedManufacturer()
+    {
+        SetupManufacturer(new UserDto { Id = "m1", Username = "Usta", Role = Roles.Mfr });
+        _userConnectionRepositoryMock.Setup(r => r.AreConnectedAsync("s1", "m1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
     }
 }

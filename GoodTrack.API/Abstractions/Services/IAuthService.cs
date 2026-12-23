@@ -6,7 +6,7 @@ namespace GoodTrack.API.Abstractions.Services;
 public interface IAuthService
 {
     Task<LoginResponse> LoginAsync(LoginRequest request);
-    Task RegisterAsync(RegisterRequest request, string baseUrl);
+    Task RegisterAsync(RegisterRequest request);
     Task<bool> VerifyPasswordAsync(string userId, string password);
     Task<LoginResponse> ChangePasswordAsync(string userId, string oldPassword, string newPassword, string confirmNewPassword);
     Task<LoginResponse> RefreshTokenAsync(TokenRefreshRequest request);

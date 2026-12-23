@@ -80,12 +80,12 @@ public sealed class CreditsService : ICreditsService
     /// <inheritdoc />
     public async Task<bool> DeductForOrderAsync(Product order, CancellationToken cancellationToken = default)
     {
-        // Krediler xmin (RowVersion) ile optimistic-lock'landığından, aynı kullanıcının
-        // eşzamanlı sipariş oluşturması çakışmaya yol açabilir. Böyle bir durumda güncel
-        // bakiyeyi yeniden okuyup işlemi sınırlı sayıda tekrar deneriz.
+        // Aynı satıcının siparişleri (ör. Etsy'den aynı anda gelen bildirimler) kilitte sıraya girer. Kilit almayan
+        // işlemler (iade, kredi satın alma) araya girebilir; o zaman güncel bakiyeyle yeniden denenir (xmin).
         const int maxAttempts = 3;
 
         var record = await GetOrCreateCreditsAsync(order.SellerId, cancellationToken);
+        await _creditsRepository.LockAsync(record, cancellationToken);
 
         for (int attempt = 1; ; attempt++)
         {

@@ -1092,4 +1092,121 @@ public class EtsyServiceTests : IDisposable
         result.SkippedUnassigned.Should().Be(1);
         result.Created.Should().Be(0);
     }
+
+    /// <summary>Tek mağazanın Etsy'deki güncel ürünleri: numara, başlık, SKU.</summary>
+    private void SetupListings(params (long Id, string Title, string Sku)[] listings)
+    {
+        SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        var results = listings.Select(l => new EtsyListingResult
+        {
+            ListingId = l.Id,
+            Title = l.Title,
+            Images = new() { new EtsyListingImageResult { Url570xN = $"https://img/{l.Id}.jpg" } }
+        }).ToList();
+        _apiClientMock
+            .Setup(c => c.GetActiveListingsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EtsyListingsContainer { Results = results });
+        _apiClientMock
+            .Setup(c => c.GetListingsBatchAsync(It.IsAny<IEnumerable<long>>(), It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EtsyListingsContainer { Results = results });
+        _apiClientMock
+            .Setup(c => c.GetListingsInventoryBatchAsync(It.IsAny<IEnumerable<long>>(), It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EtsyBatchInventoryContainer
+            {
+                Results = listings.Select(l => new EtsyBatchInventoryResult
+                {
+                    ListingId = l.Id,
+                    Products = new() { new EtsyInventoryProduct { Sku = l.Sku } }
+                }).ToList()
+            });
+    }
+
+    [Fact]
+    public async Task SyncCatalog_TwoActiveListingsWithSameSku_KeepsBothProducts()
+    {
+        SetupListings((701, "Kolye A", "AYNI"), (702, "Kolye B", "AYNI"));
+
+        await _service.SyncCatalogAsync("u1");
+        _context.ChangeTracker.Clear();
+        (await _service.SyncCatalogAsync("u1")).Should().BeFalse("ikinci tur ürünleri birbirine karıştırmamalı");
+
+        _context.CatalogProducts.Select(p => new { p.ProductCode, p.Text, p.Image }).Should().BeEquivalentTo(new[]
+        {
+            new { ProductCode = "AYNI", Text = (string?)"Kolye A", Image = "https://img/701.jpg" },
+            new { ProductCode = "etsy-702", Text = (string?)"Kolye B", Image = "https://img/702.jpg" },
+        });
+    }
+
+    [Fact]
+    public async Task ProcessEtsyOrderSync_ProductsWithSameSku_UsesTheOrderedListing()
+    {
+        SetupListings((701, "Kolye A", "AYNI"), (702, "Kolye B", "AYNI"));
+        await _service.SyncCatalogAsync("u1");
+        foreach (var product in _context.CatalogProducts) product.ManufacturerId = "m1";
+        await _context.SaveChangesAsync();
+        SetupReceipt(new EtsyReceipt
+        {
+            ReceiptId = 9000,
+            Transactions = new List<EtsyTransaction>
+            {
+                new() { TransactionId = 1, ListingId = 701, Quantity = 1, Sku = "AYNI" },
+                new() { TransactionId = 2, ListingId = 702, Quantity = 1, Sku = "AYNI" }
+            }
+        });
+
+        await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        foreach (var (transactionId, title) in new[] { (1L, "Kolye A"), (2L, "Kolye B") })
+        {
+            var productId = _context.CatalogProducts.Single(p => p.Text == title).Id;
+            _productServiceMock.Verify(s => s.CreateOrderAsync(
+                "u1", It.IsAny<string>(),
+                It.Is<CreateProductDto>(d => d.EtsyTransactionId == transactionId && d.CatalogProductId == productId),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+    }
+
+    [Fact]
+    public async Task SyncCatalog_ListingRecreatedWithSameSku_KeepsProductAndManufacturer()
+    {
+        // Satıcı ilanı silip aynı SKU ile yeniden açtığında üretici ataması kaybolmaz.
+        SeedCatalogProduct("cat-1", "SKU-A", etsyListingId: "111");
+        _context.CatalogProducts.Single().ManufacturerId = "m1";
+        _context.SaveChanges();
+        SetupListings((222, "Yeni ilan", "SKU-A"));
+
+        await _service.SyncCatalogAsync("u1");
+
+        _context.ChangeTracker.Clear();
+        var product = _context.CatalogProducts.Single();
+        product.Id.Should().Be("cat-1");
+        product.ManufacturerId.Should().Be("m1");
+        product.Extras!["etsy_listing_id"].Value.Should().Be("222");
+    }
+
+    [Theory]
+    [InlineData(typeof(UnauthorizedAccessException))] // bağlantı kesilmiş
+    [InlineData(typeof(ArgumentException))] // üretici hesabı kapanmış
+    public async Task ProcessEtsyOrderSync_ManufacturerNoLongerAvailable_CountsAsUnassignedAndContinues(Type error)
+    {
+        SeedCatalogProduct();
+        SetupReceipt(new EtsyReceipt
+        {
+            ReceiptId = 9000,
+            Transactions = new List<EtsyTransaction>
+            {
+                new() { TransactionId = 601, ListingId = 111, Quantity = 1 },
+                new() { TransactionId = 602, ListingId = 111, Quantity = 1 },
+            }
+        });
+        _productServiceMock
+            .Setup(s => s.CreateOrderAsync("u1", It.IsAny<string>(),
+                It.Is<CreateProductDto>(d => d.EtsyTransactionId == 601), It.IsAny<CancellationToken>()))
+            .ThrowsAsync((Exception)Activator.CreateInstance(error, "üretici")!);
+
+        var result = await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        result.SkippedUnassigned.Should().Be(1);
+        result.Created.Should().Be(1);
+    }
 }

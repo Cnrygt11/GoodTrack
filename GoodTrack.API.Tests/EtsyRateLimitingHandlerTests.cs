@@ -160,4 +160,17 @@ public class EtsyRateLimitingHandlerTests
         await client.GetAsync("b");
         EtsyRateLimitingHandler.HasQuotaForAutomaticCalls.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task TooManyRequests_LongRetryAfter_IsReturnedInsteadOfHoldingTheRequest()
+    {
+        var inner = new StubInnerHandler(_ => Status(HttpStatusCode.TooManyRequests, retryAfter: TimeSpan.FromHours(3)));
+        var client = BuildClient(inner);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        var response = await client.GetAsync("v3/application/shops/1/receipts", timeout.Token);
+
+        response.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        inner.CallCount.Should().Be(1);
+    }
 }

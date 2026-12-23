@@ -1,7 +1,6 @@
-using System.Collections.Generic;
-
 namespace GoodTrack.API.DTOs.Auth;
 
+/// <summary>Yönetim panelindeki kullanıcı satırı. Yalnız ekranda gösterilen alanlar taşınır; profil görseli okunmaz.</summary>
 public class UserAdminDto
 {
     public string Id { get; set; } = string.Empty;
@@ -22,23 +21,7 @@ public class UserAdminDto
 
     public string PhoneNumber { get; set; } = string.Empty;
 
-    public string ProfilePicture { get; set; } = string.Empty;
-
-    public string Address { get; set; } = string.Empty;
-
-    public string City { get; set; } = string.Empty;
-
-    public string Bio { get; set; } = string.Empty;
-
-    public List<string> ProductImages { get; set; } = new();
-
-    public List<string> Keywords { get; set; } = new();
-
-    public bool IsVisibleToSellers { get; set; }
-
     public string CreatedAt { get; set; } = string.Empty;
-
-    public List<string> AssociatedUserIds { get; set; } = new();
 
     public bool IsActive { get; set; }
 }

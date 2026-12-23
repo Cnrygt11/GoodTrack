@@ -17,6 +17,8 @@ using Microsoft.Extensions.Configuration;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Controllers;
+using GoodTrack.API.DTOs.Etsy;
+using GoodTrack.API.DTOs.Product;
 using GoodTrack.API.Infrastructure;
 using GoodTrack.API.Infrastructure.Repositories;
 using GoodTrack.API.Models;
@@ -94,7 +96,7 @@ public class EtsyWebhookControllerTests : IDisposable
     {
         if (!_context.Users.Any(u => u.Id == userId))
         {
-            _context.Users.Add(new User { Id = userId, Username = "seller", Role = "seller" });
+            _context.Users.Add(new User { Id = userId, Username = userId, Email = userId + "@example.com", Role = "seller" });
             _context.SaveChanges();
         }
 
@@ -325,5 +327,33 @@ public class EtsyWebhookControllerTests : IDisposable
         _orderWorkflowMock.Verify(
             s => s.ApplyExternalCancellationAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleWebhook_ShopConnectedByTwoAccounts_CreatesTheOrderForThePaidOne()
+    {
+        // Aynı mağazayı önce ücretsiz, sonra Pro bir hesap bağlamış: sipariş ilk hesaba takılıp kaybolmaz.
+        SeedActiveConnection(userId: "free");
+        SeedActiveConnection(userId: "pro");
+        _context.UserCredits.Add(new UserCredit { Id = "c1", UserId = "pro", Plan = "Pro", Credits = 10, RenewsAt = DateTime.UtcNow.AddDays(5) });
+        _context.CatalogProducts.Add(new CatalogProduct
+        {
+            Id = "cat-1",
+            SellerId = "pro",
+            ProductCode = "etsy-111",
+            ManufacturerId = "m1",
+            CreatedAt = DateTime.UtcNow.ToString("o")
+        });
+        await _context.SaveChangesAsync();
+        _apiClientMock
+            .Setup(c => c.GetReceiptAsync("shop-1", "999", It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EtsyReceipt { ReceiptId = 999, Transactions = new() { new EtsyTransaction { TransactionId = 1, ListingId = 111, Quantity = 1 } } });
+        SetRequest(CanceledPayload().Replace("order.canceled", "order.paid"));
+
+        var result = await _controller.HandleWebhook(CancellationToken.None);
+
+        result.Should().BeOfType<OkResult>();
+        _productServiceMock.Verify(p => p.CreateOrderAsync("pro", It.IsAny<string>(), It.IsAny<CreateProductDto>(), It.IsAny<CancellationToken>()), Times.Once);
+        _productServiceMock.VerifyNoOtherCalls();
     }
 }

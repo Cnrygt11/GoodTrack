@@ -105,6 +105,15 @@ public sealed class PostgresCatalogRepository : ICatalogRepository
             .ToListAsync(cancellationToken);
     }
 
+    public Task ClearManufacturerAsync(string userId, string otherUserId, CancellationToken cancellationToken = default)
+    {
+        return _context.CatalogProducts
+            .Where(c => (c.SellerId == userId && c.ManufacturerId == otherUserId) || (c.SellerId == otherUserId && c.ManufacturerId == userId))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(c => c.ManufacturerId, string.Empty)
+                .SetProperty(c => c.ManufacturerName, string.Empty), cancellationToken);
+    }
+
     public async Task AddAsync(CatalogProduct product, CancellationToken cancellationToken = default)
     {
         await _context.CatalogProducts.AddAsync(product, cancellationToken);

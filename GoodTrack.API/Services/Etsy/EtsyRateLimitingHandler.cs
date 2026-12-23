@@ -38,6 +38,9 @@ public sealed class EtsyRateLimitingHandler : DelegatingHandler
 
     private const int MaxRetries = 3;
 
+    /// <summary>Etsy daha uzun bekleme isterse (ör. günlük kota) istek askıda tutulmaz, yanıt olduğu gibi döner.</summary>
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(10);
+
     /// <summary>Günlük sert kota (Etsy'nin ~10.000 limitinin altında güvenlik payı).</summary>
     private const int DailyRequestCap = 9500;
 
@@ -97,6 +100,11 @@ public sealed class EtsyRateLimitingHandler : DelegatingHandler
                 }
 
                 var delay = GetRetryDelay(response, attempt);
+                if (delay > MaxRetryDelay)
+                {
+                    return response;
+                }
+
                 _logger.LogWarning(
                     "Etsy request to {Path} returned {Status}. Retry {Attempt}/{Max} after {Delay}ms.",
                     request.RequestUri?.PathAndQuery, (int)response.StatusCode, attempt + 1, MaxRetries, delay.TotalMilliseconds);

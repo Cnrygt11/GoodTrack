@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.DTOs.Common;
 using GoodTrack.API.DTOs.Etsy;
+using GoodTrack.API.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace GoodTrack.API.Controllers;
@@ -43,11 +44,11 @@ public class EtsyAuthController : BaseApiController
     /// <summary>
     /// <paramref name="url"/>'in origin'i izin verilen listede mi? Beyaz liste, CORS ile aynı
     /// kaynaktan okunur (<c>Cors:AllowedOrigins</c> config + <c>CORS_ALLOWED_ORIGINS</c> env).
-    /// Liste boşsa (geliştirme) yalnız localhost'a izin verilir.
+    /// Arayüz API'nin kendi adresinden de sunulduğu için o adres her zaman kabul edilir.
     /// </summary>
     private bool IsAllowedRedirectTarget(string url)
     {
-        var allowed = new List<string>();
+        var allowed = new List<string> { $"{Request.Scheme}://{Request.Host}" };
         var configOrigins = _configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
         if (configOrigins != null) allowed.AddRange(configOrigins);
 
@@ -101,35 +102,33 @@ public class EtsyAuthController : BaseApiController
         return Ok(new ApiResponse<object>(new { oauthUrl }));
     }
 
+    /// <summary>
+    /// Etsy izin sayfası tarayıcıyı buraya geri gönderir. Sonuç ne olursa olsun satıcı uygulamadaki entegrasyon
+    /// ekranına döner; başarısızlıkta ekran, nedeni <c>reason</c> değerinden anlatır.
+    /// </summary>
     [AllowAnonymous]
     [HttpGet("callback")]
-    public async Task<IActionResult> Callback([FromQuery] string code, [FromQuery] string state, CancellationToken cancellationToken)
+    public async Task<IActionResult> Callback([FromQuery] string? code, [FromQuery] string? state, [FromQuery] string? error, CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Received Etsy OAuth callback. State: {State}", state);
-
-        if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
-        {
-            return BadRequest("Eksik OAuth geri dönüş parametreleri. / Missing OAuth callback parameters.");
-        }
-
         // State'i tek kullanımlık olarak tüket. Kullanıcı, code_verifier, callback ve
         // frontend adresi tek bir kayıttan gelir (eskiden iki ayrı in-memory sözlükteydi).
-        var pending = await _etsyService.ConsumeOAuthStateAsync(state, cancellationToken);
+        var pending = string.IsNullOrEmpty(state) ? null : await _etsyService.ConsumeOAuthStateAsync(state, cancellationToken);
         if (pending == null)
         {
-            _logger.LogError("Invalid or expired Etsy OAuth state: {State}", state);
-            return BadRequest("Geçersiz veya süresi dolmuş istek. Etsy bağlantısını yeniden başlatın. / Invalid or expired request. Please start the Etsy connection again.");
+            _logger.LogWarning("Etsy OAuth callback arrived with an unknown or expired state.");
+            return RedirectWithFailure(DefaultFrontendPath, FailureExpired);
         }
 
-        var (keystring, sharedSecret) = GetPlatformCredentials();
-        if (string.IsNullOrEmpty(keystring) || string.IsNullOrEmpty(sharedSecret))
+        if (string.IsNullOrEmpty(code))
         {
-            _logger.LogError("Etsy platform credentials are not configured; cannot complete OAuth callback.");
-            return BuildRedirect(pending.FrontendUrl, "etsy_connected=false&error=" + Uri.EscapeDataString("Etsy API anahtarları yapılandırılmamış."));
+            var denied = error == "access_denied";
+            _logger.LogInformation("Etsy OAuth returned without a code for user {UserId}. Denied by the seller: {Denied}", pending.UserId, denied);
+            return RedirectWithFailure(pending.FrontendUrl, denied ? FailureDenied : FailureOther);
         }
 
         try
         {
+            var (keystring, sharedSecret) = GetPlatformCredentials();
             var connection = await _etsyService.ExchangeCodeForTokensAsync(
                 pending.UserId,
                 keystring,
@@ -139,23 +138,33 @@ public class EtsyAuthController : BaseApiController
                 pending.CallbackUrl,
                 cancellationToken);
 
-            _logger.LogInformation("Etsy connection successful. Redirecting user to frontend: {Url}", pending.FrontendUrl);
-
-            return BuildRedirect(pending.FrontendUrl,
-                $"etsy_connected=true&shop_name={Uri.EscapeDataString(connection.EtsyShopName)}");
+            return Redirect(AppendQuery(pending.FrontendUrl, $"etsy_connected=true&shop_name={Uri.EscapeDataString(connection.EtsyShopName)}"));
+        }
+        catch (BusinessRuleException ex)
+        {
+            _logger.LogWarning("Etsy connection of user {UserId} was refused: {Message}", pending.UserId, ex.Message);
+            return RedirectWithFailure(pending.FrontendUrl, FailureOther, ex.Message);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to complete Etsy OAuth connection.");
-
-            return BuildRedirect(pending.FrontendUrl,
-                $"etsy_connected=false&error={Uri.EscapeDataString(ex.Message)}");
+            // Ayrıntı yalnız günlükte kalır; adres çubuğunda ve ekranda teknik metin görünmez.
+            _logger.LogError(ex, "Failed to complete Etsy OAuth connection for user {UserId}.", pending.UserId);
+            return RedirectWithFailure(pending.FrontendUrl, FailureOther);
         }
     }
 
-    private RedirectResult BuildRedirect(string frontendUrl, string query)
+    /// <summary>State bilinmediğinde dönülecek ekran; arayüz API ile aynı adresten de sunulur.</summary>
+    private const string DefaultFrontendPath = "/seller/profile?tab=integrations";
+
+    private const string FailureDenied = "denied";
+    private const string FailureExpired = "expired";
+    private const string FailureOther = "failed";
+
+    private RedirectResult RedirectWithFailure(string frontendUrl, string reason, string? message = null)
     {
-        var separator = frontendUrl.Contains('?') ? "&" : "?";
-        return Redirect($"{frontendUrl}{separator}{query}");
+        var query = $"etsy_connected=false&reason={reason}";
+        return Redirect(AppendQuery(frontendUrl, message == null ? query : $"{query}&error={Uri.EscapeDataString(message)}"));
     }
+
+    private static string AppendQuery(string url, string query) => url + (url.Contains('?') ? "&" : "?") + query;
 }

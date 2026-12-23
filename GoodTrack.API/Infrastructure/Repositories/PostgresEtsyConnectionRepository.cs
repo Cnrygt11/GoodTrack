@@ -36,10 +36,11 @@ public sealed class PostgresEtsyConnectionRepository : IEtsyConnectionRepository
             .ToListAsync(cancellationToken);
     }
 
-    public Task<EtsyConnection?> GetActiveByShopIdAsync(string shopId, CancellationToken cancellationToken = default)
+    public Task<List<EtsyConnection>> GetActiveByShopIdAsync(string shopId, CancellationToken cancellationToken = default)
     {
         return _context.EtsyConnections
-            .FirstOrDefaultAsync(c => c.EtsyShopId == shopId && c.IsActive, cancellationToken);
+            .Where(c => c.EtsyShopId == shopId && c.IsActive)
+            .ToListAsync(cancellationToken);
     }
 
     public Task<List<string>> GetUserIdsWithActiveConnectionAsync(CancellationToken cancellationToken = default)

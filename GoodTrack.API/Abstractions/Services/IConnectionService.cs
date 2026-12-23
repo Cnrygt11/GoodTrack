@@ -8,7 +8,6 @@ public interface IConnectionService
 {
     Task<List<UserDto>> GetConnectionsAsync(string userId);
     Task RemoveConnectionAsync(string userId, string targetId);
-    Task<List<UserDto>> GetAvailableManufacturersAsync();
     Task SendConnectionRequestAsync(string senderId, string senderUsername, string senderRole, string targetUsername);
     Task<List<ConnectionRequestDto>> GetIncomingRequestsAsync(string receiverId);
     Task<List<ConnectionRequestDto>> GetSentRequestsAsync(string senderId);
