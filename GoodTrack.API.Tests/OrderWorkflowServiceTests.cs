@@ -291,4 +291,17 @@ public class OrderWorkflowServiceTests
         product.CancelRequested.Should().BeFalse();
         product.Logs.Should().ContainSingle(l => l.Message.Contains("iptal talebi kapatıldı"));
     }
+
+    [Fact]
+    public async Task ApplyExternalCancellation_SameCancellationSeenAgain_IsNotAppliedTwice()
+    {
+        var product = SetupOrder("o1", OrderStatus.Production);
+        await _workflowService.ApplyExternalCancellationAsync("seller-123", "o1", "Etsy iptali");
+        product.CancelRequested = false; // üretici iptal talebini reddetti
+
+        var outcome = await _workflowService.ApplyExternalCancellationAsync("seller-123", "o1", "Etsy iptali");
+
+        outcome.Should().Be(ExternalCancellationOutcome.AlreadyProcessed);
+        product.CancelRequested.Should().BeFalse();
+    }
 }

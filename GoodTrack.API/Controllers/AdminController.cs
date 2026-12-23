@@ -23,6 +23,7 @@ public class AdminController : BaseApiController
     private readonly IFeedbackRepository _feedbackRepository;
     private readonly ICreditsService _creditsService;
     private readonly IAuthService _authService;
+    private readonly IUserDeletionService _userDeletionService;
     private readonly ILogger<AdminController> _logger;
 
     public AdminController(
@@ -30,12 +31,14 @@ public class AdminController : BaseApiController
         IFeedbackRepository feedbackRepository,
         ICreditsService creditsService,
         IAuthService authService,
+        IUserDeletionService userDeletionService,
         ILogger<AdminController> logger)
     {
         _userRepository = userRepository;
         _feedbackRepository = feedbackRepository;
         _creditsService = creditsService;
         _authService = authService;
+        _userDeletionService = userDeletionService;
         _logger = logger;
     }
 
@@ -88,7 +91,7 @@ public class AdminController : BaseApiController
     }
 
     [HttpDelete("users/{id}")]
-    public async Task<IActionResult> DeleteUser(string id)
+    public async Task<IActionResult> DeleteUser(string id, CancellationToken cancellationToken)
     {
         var currentAdminId = GetCurrentUserId();
         _logger.LogWarning("Admin {AdminId} is deleting user {UserId}.", currentAdminId, id);
@@ -98,14 +101,8 @@ public class AdminController : BaseApiController
             return BadRequest(ApiResponse.Fail("Kendi yönetici hesabınızı silemezsiniz."));
         }
 
-        var user = await _userRepository.GetByIdAsync(id);
-        if (user == null)
-        {
-            return NotFound(ApiResponse.Fail("Silinmek istenen kullanıcı bulunamadı."));
-        }
-
-        await _userRepository.DeleteUserAsync(id);
-        return Ok(ApiResponse.Ok($"'{user.Username}' kullanıcısı başarıyla silindi."));
+        var username = await _userDeletionService.DeleteAsync(id, cancellationToken);
+        return Ok(ApiResponse.Ok($"'{username}' kullanıcısı başarıyla silindi."));
     }
 
     [HttpGet("feedbacks")]

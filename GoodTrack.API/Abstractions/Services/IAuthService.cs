@@ -8,9 +8,9 @@ public interface IAuthService
     Task<LoginResponse> LoginAsync(LoginRequest request);
     Task RegisterAsync(RegisterRequest request, string baseUrl);
     Task<bool> VerifyPasswordAsync(string userId, string password);
-    Task ChangePasswordAsync(string userId, string oldPassword, string newPassword, string confirmNewPassword);
+    Task<LoginResponse> ChangePasswordAsync(string userId, string oldPassword, string newPassword, string confirmNewPassword);
     Task<LoginResponse> RefreshTokenAsync(TokenRefreshRequest request);
-    Task LogoutAsync(string userId);
+    Task LogoutAsync(string userId, string? refreshToken = null);
 
     /// <summary>
     /// Mevcut bir hesabı yönetici yapar ve kullanıcı adını döner. Yönetici rolünün tek kaynağıdır;

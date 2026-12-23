@@ -102,4 +102,21 @@ public class AuditLoggingTests : IDisposable
         var remaining = await _context.AuditLogs.AsNoTracking().Select(a => a.Id).ToListAsync();
         remaining.Should().ContainSingle().Which.Should().Be("recent");
     }
+
+    [Fact]
+    public async Task Audit_NeverStoresCredentialsOrContactDetails()
+    {
+        var user = new User { Id = "u1", Username = "ayse", Email = "a@example.com", PasswordHash = "HASHVALUE", RefreshToken = "TOKENVALUE", PhoneNumber = "5551112233" };
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        user.PasswordHash = "NEWHASHVALUE";
+        await _context.SaveChangesAsync();
+
+        var audits = await _context.AuditLogs.AsNoTracking().ToListAsync();
+
+        audits.Should().HaveCount(2);
+        var text = string.Join("|", audits.Select(a => a.OldValues + a.NewValues));
+        text.Should().NotContainAny("HASHVALUE", "TOKENVALUE", "a@example.com", "5551112233");
+        text.Should().Contain("[redacted]").And.Contain("ayse");
+    }
 }

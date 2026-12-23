@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -17,6 +18,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
+using GoodTrack.API.Constants;
 using GoodTrack.API.DTOs.Common;
 using GoodTrack.API.Infrastructure;
 using GoodTrack.API.Infrastructure.Repositories;
@@ -132,6 +134,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IFeedbackService, FeedbackService>();
         services.AddScoped<INotificationService, SignalRNotificationService>();
         services.AddScoped<IEmailService, MailKitEmailService>();
+        services.AddSingleton<IEmailQueue, EmailQueue>();
+        services.AddHostedService<EmailDispatchService>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
+        services.AddScoped<IUserDeletionService, UserDeletionService>();
 
         // Etsy integration: typed HttpClient + OAuth + orchestration service.
         // Outbound throttle + 429/5xx retry katmanı (Etsy 10 QPS / 10k QPD limitine uyum).
@@ -209,6 +215,23 @@ public static class ServiceCollectionExtensions
                         context.Token = accessToken;
                     }
                     return Task.CompletedTask;
+                },
+
+                // İmzası geçerli token da hesabın güncel durumuyla karşılaştırılır: silinen, deaktive edilen,
+                // rolü veya şifresi değişen kullanıcının eski token'ı hemen geçersiz kalır.
+                OnTokenValidated = async context =>
+                {
+                    var userId = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    var role = context.Principal?.FindFirst(ClaimTypes.Role)?.Value;
+                    // Bu claim'den önce verilmiş token'lar 0. sürüm sayılır; yayın sırasında kimse oturumdan atılmaz.
+                    _ = int.TryParse(context.Principal?.FindFirst(AuthTokenDefaults.TokenVersionClaim)?.Value, out var tokenVersion);
+
+                    var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                    if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(role)
+                        || !await users.IsSessionValidAsync(userId, role, tokenVersion, context.HttpContext.RequestAborted))
+                    {
+                        context.Fail("Session is no longer valid.");
+                    }
                 }
             };
         });
@@ -217,6 +240,19 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+    private const int AuthAttemptsPerMinute = 5;
+    private const int RefreshesPerMinute = 30;
+    private const int AuthAttemptsPerHopPerMinute = 100;
+
+    private static RateLimitPartition<string> PerMinute(string key, int permits)
+        => RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permits,
+            Window = TimeSpan.FromMinutes(1),
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            QueueLimit = 0
+        });
 
     /// <summary>
     /// Rate limiting politikaları. "auth-strict" IP bazlıdır (login'de kullanıcı kimliği yoktur);
@@ -241,16 +277,22 @@ public static class ServiceCollectionExtensions
                     cancellationToken);
             };
 
-            options.AddPolicy("auth-strict", httpContext =>
+            options.AddPolicy(RateLimitPolicies.AuthStrict, httpContext =>
+                PerMinute(RateLimitPartitioners.ResolveClientIp(httpContext), AuthAttemptsPerMinute));
+
+            options.AddPolicy(RateLimitPolicies.AuthRefresh, httpContext =>
+                PerMinute(RateLimitPartitioners.ResolveClientIp(httpContext), RefreshesPerMinute));
+
+            options.AddPolicy(RateLimitPolicies.AuthUser, httpContext =>
+                PerMinute(RateLimitPartitioners.ResolveUserOrIpPartitionKey(httpContext), AuthAttemptsPerMinute));
+
+            // İstemci IP başlığı sahte olsa bile kimliksiz denemeler sınırsız kalmaz: en yakın hop başına üst sınır.
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
             {
-                var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? httpContext.Request.Headers.Host.ToString();
-                return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 5,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                    QueueLimit = 0
-                });
+                var policy = httpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
+                return policy == RateLimitPolicies.AuthStrict
+                    ? PerMinute(RateLimitPartitioners.ResolveHopIp(httpContext), AuthAttemptsPerHopPerMinute)
+                    : RateLimitPartition.GetNoLimiter(string.Empty);
             });
 
             // Sliding window: Etsy senkronu 20-30 siparişi tek seferde oluşturabilir ve her biri

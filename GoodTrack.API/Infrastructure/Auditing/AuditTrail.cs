@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using GoodTrack.API.Models;
@@ -29,10 +30,39 @@ public static class AuditTrail
         nameof(User.ProductImages),
     };
 
+    /// <summary>
+    /// Audit'e değeri ASLA yazılmayacak alanlar: kimlik bilgileri, token/secret'lar ve kişisel veriler.
+    /// EF property değerleri converter'dan ÖNCEKİ (şifresiz) hâldir; maskelenmezse veritabanında
+    /// şifreli duran secret'lar audit_logs'a açık metin olarak sızar ve 30 günlük PII temizliği delinir.
+    /// </summary>
+    private static readonly HashSet<string> SensitiveAuditColumns = new()
+    {
+        nameof(User.PasswordHash),
+        nameof(User.PasswordResetTokenHash),
+        nameof(User.VerificationToken),
+        nameof(User.RefreshToken),
+        nameof(User.Email),
+        nameof(User.PhoneNumber),
+        nameof(User.FirstName),
+        nameof(User.LastName),
+        nameof(User.Address),
+        nameof(Product.CustomerName),
+        nameof(Product.ShippingAddress),
+        nameof(EtsyConnection.AccessToken),
+        nameof(EtsyConnection.ApiKeySharedSecret),
+        nameof(EtsyConnection.WebhookSigningSecret),
+        nameof(EtsyOAuthState.CodeVerifier),
+    };
+
+    /// <summary>Hiç audit'lenmeyen teknik tablolar (anahtar halkası, tek kullanımlık OAuth state'i).</summary>
+    private static bool IsExcluded(object entity) => entity is AuditLog or DataProtectionKey or EtsyOAuthState;
+
     /// <summary>Ağır alan listesinde olmayan ama yine de büyük olan değerler için güvenlik eşiği.</summary>
     private const int MaxAuditValueLength = 2048;
 
     private const string OmittedAuditValue = "[omitted]";
+
+    private const string RedactedAuditValue = "[redacted]";
 
     /// <summary>
     /// Audit'e yazılacak değeri sanitize eder: ağır sütunlar ve eşiği aşan uzun string'ler için
@@ -41,6 +71,7 @@ public static class AuditTrail
     private static object SanitizeAuditValue(string propertyName, object? value)
     {
         if (value is null) return "NULL";
+        if (SensitiveAuditColumns.Contains(propertyName)) return RedactedAuditValue;
         if (HeavyAuditColumns.Contains(propertyName)) return OmittedAuditValue;
         if (value is string s && s.Length > MaxAuditValueLength) return OmittedAuditValue;
         return value;
@@ -54,7 +85,7 @@ public static class AuditTrail
 
         foreach (var entry in changeTracker.Entries())
         {
-            if (entry.Entity is AuditLog || entry.State == EntityState.Detached || entry.State == EntityState.Unchanged)
+            if (IsExcluded(entry.Entity) || entry.State == EntityState.Detached || entry.State == EntityState.Unchanged)
                 continue;
 
             var auditEntry = new AuditEntry

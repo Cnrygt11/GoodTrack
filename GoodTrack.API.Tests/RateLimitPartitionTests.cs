@@ -70,4 +70,17 @@ public class RateLimitPartitionTests
         RateLimitPartitioners.ResolveUserOrIpPartitionKey(authenticated)
             .Should().NotBe(RateLimitPartitioners.ResolveUserOrIpPartitionKey(anonymous));
     }
+
+    [Fact]
+    public void ClientIp_PrefersCloudflareHeader_AndFallsBackToHopWhenInvalid()
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("198.51.100.7");
+        context.Request.Headers["CF-Connecting-IP"] = "203.0.113.10";
+        RateLimitPartitioners.ResolveClientIp(context).Should().Be("203.0.113.10");
+        RateLimitPartitioners.ResolveHopIp(context).Should().Be("198.51.100.7");
+
+        context.Request.Headers["CF-Connecting-IP"] = "not-an-ip";
+        RateLimitPartitioners.ResolveClientIp(context).Should().Be("198.51.100.7");
+    }
 }

@@ -28,5 +28,7 @@ public enum ExternalCancellationOutcome
     /// <summary>Sipariş zaten iptal edilmişti; işlem yapılmadı.</summary>
     AlreadyCancelled,
     /// <summary>Sipariş üretim sürecinde ilerlemişti; otomatik iptal edilemedi, manuel inceleme gerekir.</summary>
-    RequiresManualReview
+    RequiresManualReview,
+    /// <summary>Bu dış iptal siparişe daha önce işlenmişti; tekrar uygulanmadı.</summary>
+    AlreadyProcessed
 }

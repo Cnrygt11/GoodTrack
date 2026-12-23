@@ -100,6 +100,7 @@ public class ProfileController : BaseApiController
     /// </summary>
     [HttpPost("deactivate")]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> DeactivateAccount([FromBody] DeactivateAccountDto dto)
     {
@@ -112,7 +113,8 @@ public class ProfileController : BaseApiController
         }
         catch (UnauthorizedAccessException)
         {
-            return Unauthorized(ApiResponse.Fail(Messages.Auth.WrongPassword));
+            // 401 DEĞİL: oturum geçerli, yalnız girilen şifre yanlış. İstemci 401'i oturum sonu sayar.
+            return BadRequest(ApiResponse.Fail(Messages.Auth.WrongPassword));
         }
     }
 }

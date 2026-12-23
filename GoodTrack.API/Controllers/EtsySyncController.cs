@@ -133,7 +133,7 @@ public class EtsySyncController : BaseApiController
         catch (Exception ex)
         {
             _logger.LogError(ex, "Listings sync failed for user {UserId}", userId);
-            return BadRequest(ApiResponse.Fail($"Ürün eşitleme başarısız oldu: {ex.Message}"));
+            return BadRequest(ApiResponse.Fail(Messages.Etsy.ListingsUnavailable));
         }
     }
 
@@ -149,15 +149,8 @@ public class EtsySyncController : BaseApiController
         {
             var result = await _etsyService.SyncRecentOrdersAsync(userId, cancellationToken);
 
-            // Kredi yetersizliğinden atlanan siparişler kullanıcıya açıkça bildirilir;
-            // atlananlar kaybolmaz, kredi yüklendikten sonra yeniden eşitleme onları oluşturur.
-            string message = result.SkippedInsufficientCredits > 0
-                ? $"{result.Created} sipariş aktarıldı; {result.SkippedInsufficientCredits} sipariş krediniz yetersiz olduğu için aktarılamadı. Kredi yükleyip tekrar eşitleyebilirsiniz."
-                : "Etsy üzerindeki son ödenmiş siparişleriniz başarıyla tarandı ve panele aktarıldı.";
-
-            return Ok(new ApiResponse<object>(
-                new { created = result.Created, skippedInsufficientCredits = result.SkippedInsufficientCredits },
-                message));
+            // Metni istemci sayaçlardan kurar (iki dilli); atlanan siparişler kaybolmaz, sonraki eşitleme yeniden dener.
+            return Ok(new ApiResponse<EtsyOrderSyncResult>(result));
         }
         catch (BusinessRuleException ex)
         {
@@ -166,7 +159,7 @@ public class EtsySyncController : BaseApiController
         catch (Exception ex)
         {
             _logger.LogError(ex, "Orders sync failed for user {UserId}", userId);
-            return BadRequest(ApiResponse.Fail($"Sipariş eşitleme başarısız oldu: {ex.Message}"));
+            return BadRequest(ApiResponse.Fail(Messages.Etsy.OrdersUnavailable));
         }
     }
 

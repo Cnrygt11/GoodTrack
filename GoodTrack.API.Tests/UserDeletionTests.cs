@@ -13,9 +13,8 @@ using GoodTrack.API.Models;
 namespace GoodTrack.API.Tests;
 
 /// <summary>
-/// Bir kullanıcı fiziksel silindiğinde (admin) ilişkili tüm verinin temizlendiğini,
-/// ilgisiz verinin korunduğunu doğrular. FK cascade'i olmayan Product/CatalogProduct/
-/// UserConnection uygulama seviyesinde; EtsyConnection ise DB FK cascade ile silinir.
+/// Bir kullanıcı silindiğinde (admin) kişisel verisinin ve bağlantılarının temizlendiğini,
+/// karşı tarafın siparişlerinin ve ilgisiz verinin korunduğunu doğrular.
 /// </summary>
 public class UserDeletionTests : IDisposable
 {
@@ -60,31 +59,89 @@ public class UserDeletionTests : IDisposable
 
         _context.EtsyConnections.Add(new EtsyConnection
         {
-            UserId = "u1", EtsyShopId = "shop-1", EtsyShopName = "Shop", ApiKeyKeystring = "k",
-            ApiKeySharedSecret = "s", AccessToken = "a", RefreshToken = "r",
-            TokenExpiresAt = DateTime.UtcNow.AddHours(1), IsActive = true
+            UserId = "u1",
+            EtsyShopId = "shop-1",
+            EtsyShopName = "Shop",
+            ApiKeyKeystring = "k",
+            ApiKeySharedSecret = "s",
+            AccessToken = "a",
+            RefreshToken = "r",
+            TokenExpiresAt = DateTime.UtcNow.AddHours(1),
+            IsActive = true
         });
 
         _context.SaveChanges();
     }
 
     [Fact]
-    public async Task DeleteUser_RemovesAllRelatedData_KeepsUnrelated()
+    public async Task DeleteUser_WithOrders_AnonymizesUser_AndKeepsOrders()
     {
         Seed();
 
         await _repository.DeleteUserAsync("u1");
 
-        // İlişkili veriler silindi (u1 satıcı VEYA üretici)
-        _context.Products.Select(p => p.Id).Should().BeEquivalentTo(new[] { "p-other" });
+        // Siparişler karşı taraf için korunur
+        _context.ChangeTracker.Clear();
+        _context.Products.Select(p => p.Id).Should().BeEquivalentTo(new[] { "p-seller", "p-mfr", "p-other" });
         _context.CatalogProducts.Select(c => c.Id).Should().BeEquivalentTo(new[] { "cat-other" });
         _context.UserConnections.Select(uc => uc.Id).Should().BeEquivalentTo(new[] { "uc-other" });
 
-        // FK cascade ile Etsy bağlantısı da gitti
         _context.EtsyConnections.Any(c => c.UserId == "u1").Should().BeFalse();
 
-        // Kullanıcının kendisi silindi; diğerleri duruyor
-        _context.Users.Select(u => u.Id).Should().BeEquivalentTo(new[] { "m1", "other" });
+        // Satır siparişler için kalır, kimlik bilgisi kalmaz ve hesapla giriş yapılamaz
+        var user = _context.Users.Single(u => u.Id == "u1");
+        user.Username.Should().NotBe("seller1");
+        user.Email.Should().NotBe("u1@x.com");
+        user.IsActive.Should().BeFalse();
+        (await _repository.GetByUsernameAsync("seller1")).Should().BeNull();
+        (await _repository.IsSessionValidAsync("u1", "seller", 0)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task DeleteUser_Manufacturer_KeepsSellersCatalogWithoutAssignment()
+    {
+        Seed();
+
+        await _repository.DeleteUserAsync("m1");
+
+        _context.ChangeTracker.Clear();
+        _context.CatalogProducts.Should().HaveCount(2);
+        _context.CatalogProducts.ToList().Should().OnlyContain(c => string.IsNullOrEmpty(c.ManufacturerId));
+        _context.Products.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task DeleteUser_WithoutOrders_RemovesRow()
+    {
+        _context.Users.Add(new User { Id = "x", Username = "x", Email = "x@x.com", Role = "seller" });
+        await _context.SaveChangesAsync();
+
+        await _repository.DeleteUserAsync("x");
+
+        _context.Users.Any(u => u.Id == "x").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("u1", true)]
+    [InlineData("m1", true)]
+    [InlineData("ghost", false)]
+    public async Task HasOpenOrders_CoversSellerAndManufacturer(string userId, bool expected)
+    {
+        Seed();
+
+        (await _repository.HasOpenOrdersAsync(userId)).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("u1", "seller", 0, true)]
+    [InlineData("u1", "seller", 1, false)]
+    [InlineData("u1", "admin", 0, false)]
+    [InlineData("ghost", "seller", 0, false)]
+    public async Task IsSessionValid_ComparesTokenWithDatabase(string userId, string role, int version, bool expected)
+    {
+        Seed();
+
+        (await _repository.IsSessionValidAsync(userId, role, version)).Should().Be(expected);
     }
 
     [Fact]

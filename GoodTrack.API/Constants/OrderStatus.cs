@@ -17,4 +17,7 @@ public static class OrderStatus
     public const string ToShip = "to_ship";
     public const string Shipped = "shipped";
     public const string Cancelled = "cancelled";
+
+    /// <summary>Satıcı sipariş içeriğini yalnız üretim başlamadan önceki bu durumlarda değiştirebilir.</summary>
+    public static bool IsEditableBySeller(string status) => status is Awaiting or Corrected or Broken;
 }

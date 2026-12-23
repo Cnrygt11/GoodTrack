@@ -1,15 +1,18 @@
 using GoodTrack.API.Constants;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Configuration;
 using GoodTrack.API.Abstractions.Services;
+using GoodTrack.API.Configuration;
 using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.DTOs.Common;
 
@@ -18,12 +21,14 @@ namespace GoodTrack.API.Controllers;
 public class AuthController : BaseApiController
 {
     private readonly IAuthService _authService;
+    private readonly IPasswordResetService _passwordResetService;
     private readonly ILogger<AuthController> _logger;
     private readonly IConfiguration _configuration;
 
-    public AuthController(IAuthService authService, ILogger<AuthController> logger, IConfiguration configuration)
+    public AuthController(IAuthService authService, IPasswordResetService passwordResetService, ILogger<AuthController> logger, IConfiguration configuration)
     {
         _authService = authService;
+        _passwordResetService = passwordResetService;
         _logger = logger;
         _configuration = configuration;
     }
@@ -31,7 +36,7 @@ public class AuthController : BaseApiController
     /// <summary>
     /// Registers a new user.
     /// </summary>
-    [EnableRateLimiting("auth-strict")]
+    [EnableRateLimiting(RateLimitPolicies.AuthStrict)]
     [HttpPost("register")]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
@@ -47,7 +52,7 @@ public class AuthController : BaseApiController
     /// <summary>
     /// Authenticates user and returns JWT token.
     /// </summary>
-    [EnableRateLimiting("auth-strict")]
+    [EnableRateLimiting(RateLimitPolicies.AuthStrict)]
     [HttpPost("login")]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
@@ -63,7 +68,7 @@ public class AuthController : BaseApiController
     /// Verifies current password of the logged in user.
     /// </summary>
     [Authorize]
-    [EnableRateLimiting("auth-strict")]
+    [EnableRateLimiting(RateLimitPolicies.AuthUser)]
     [HttpPost("verify-password")]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
@@ -80,19 +85,20 @@ public class AuthController : BaseApiController
         var isValid = await _authService.VerifyPasswordAsync(userId, request.Password);
         if (!isValid)
         {
-            return Unauthorized(ApiResponse.Fail("Eski şifre hatalı!"));
+            // 401 DEĞİL: oturum geçerli, yalnız girilen değer yanlış. İstemci 401'i oturum sonu sayar.
+            return BadRequest(ApiResponse.Fail("Eski şifre hatalı!"));
         }
 
         return Ok(ApiResponse.Ok("Şifre doğrulandı."));
     }
 
     /// <summary>
-    /// Changes password of the logged in user.
+    /// Changes password of the logged in user. Tüm eski oturumlar kapanır; mevcut cihaz için yeni token'lar döner.
     /// </summary>
     [Authorize]
-    [EnableRateLimiting("auth-strict")]
+    [EnableRateLimiting(RateLimitPolicies.AuthUser)]
     [HttpPost("change-password")]
-    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
@@ -104,14 +110,14 @@ public class AuthController : BaseApiController
             return BadRequest(ApiResponse.Fail(Messages.Common.MissingRequestData));
         }
 
-        await _authService.ChangePasswordAsync(userId, request.OldPassword, request.NewPassword, request.ConfirmNewPassword);
-        return Ok(ApiResponse.Ok("Şifreniz başarıyla güncellendi."));
+        var session = await _authService.ChangePasswordAsync(userId, request.OldPassword, request.NewPassword, request.ConfirmNewPassword);
+        return Ok(new ApiResponse<LoginResponse>(session, "Şifreniz başarıyla güncellendi."));
     }
 
     /// <summary>
     /// Refreshes JWT token with a valid refresh token.
     /// </summary>
-    [EnableRateLimiting("auth-strict")]
+    [EnableRateLimiting(RateLimitPolicies.AuthRefresh)]
     [HttpPost("refresh")]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
@@ -149,11 +155,35 @@ public class AuthController : BaseApiController
     [HttpPost("logout")]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] LogoutRequest? request)
     {
         if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
 
-        await _authService.LogoutAsync(userId);
+        await _authService.LogoutAsync(userId, request?.RefreshToken);
         return Ok(ApiResponse.Ok("Başarıyla çıkış yapıldı."));
+    }
+
+    /// <summary>
+    /// Şifre sıfırlama bağlantısı ister. Yanıt, adresin kayıtlı olup olmadığını belli etmez.
+    /// </summary>
+    [EnableRateLimiting(RateLimitPolicies.AuthStrict)]
+    [HttpPost("forgot-password")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken cancellationToken)
+    {
+        await _passwordResetService.RequestAsync(request.Email, cancellationToken);
+        return Ok(ApiResponse.Ok(Messages.Auth.PasswordResetRequested));
+    }
+
+    /// <summary>E-postadaki tek kullanımlık token ile yeni şifre belirler; bütün oturumlar kapanır.</summary>
+    [EnableRateLimiting(RateLimitPolicies.AuthStrict)]
+    [HttpPost("reset-password")]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        await _passwordResetService.ResetAsync(request.Token, request.NewPassword, request.ConfirmNewPassword, cancellationToken);
+        return Ok(ApiResponse.Ok("Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz."));
     }
 }

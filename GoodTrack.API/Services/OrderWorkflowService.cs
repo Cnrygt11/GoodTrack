@@ -329,6 +329,8 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         {
             // Durum bu arada değişti (ör. üretici üretime aldı). Dış platform iptali tekrar
             // bildirmeyeceğinden, yeniden yüklenen siparişin güncel durumuna göre bir kez daha uygulanır.
+            var stale = await _productRepository.GetByIdAsync(orderId);
+            if (stale != null) await _productRepository.ReloadAsync(stale);
             return await ApplyExternalCancellationOnceAsync(sellerId, orderId, reason);
         }
     }
@@ -343,6 +345,14 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             throw new UnauthorizedAccessException(Messages.Order.NoPermission);
 
         string currentStatus = ResolveCurrentStatus(product);
+
+        // Aynı dış iptal bir kez uygulanır: her eşitleme aynı iptali yeniden bildirir; üreticinin
+        // reddettiği talep tekrar açılmamalı, bilgilendirme kaydı da çoğalmamalıdır.
+        if (product.ExternalCancelledAt != null)
+        {
+            return ExternalCancellationOutcome.AlreadyProcessed;
+        }
+
         var cancelReason = string.IsNullOrWhiteSpace(reason) ? "Sipariş dış platformda iptal edildi." : reason;
 
         // Zaten iptal edilmiş → idempotent no-op (webhook tekrar teslimatı güvenli).
@@ -350,6 +360,13 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         {
             return ExternalCancellationOutcome.AlreadyCancelled;
         }
+
+        if (currentStatus == OrderStatus.Production && product.CancelRequested)
+        {
+            return ExternalCancellationOutcome.CancellationAlreadyRequested;
+        }
+
+        product.ExternalCancelledAt = DateTime.UtcNow;
 
         // Üretim öncesi (bekliyor/düzeltildi/bozuk) → doğrudan iptal. Kredi iadesi YAPILIR:
         // iptalin kaynağı (manuel/Etsy) fark etmeksizin tüm iptal yolları iade eder
@@ -373,11 +390,6 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         // Üretimde → doğrudan iptal edilemez; üreticiye iptal talebi gönderilir.
         if (currentStatus == OrderStatus.Production)
         {
-            if (product.CancelRequested)
-            {
-                return ExternalCancellationOutcome.CancellationAlreadyRequested;
-            }
-
             product.CancelRequested = true;
             AppendLog(product, sellerId, product.SellerName,
                 $"{cancelReason} Sipariş üretimde olduğu için üreticiye iptal talebi gönderildi.");
@@ -417,7 +429,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         }
     }
 
-    private static string ResolveCurrentStatus(Product product)
+    internal static string ResolveCurrentStatus(Product product)
     {
         if (!string.IsNullOrEmpty(product.Status)) return product.Status;
         return product.IsDefective ? OrderStatus.Defective

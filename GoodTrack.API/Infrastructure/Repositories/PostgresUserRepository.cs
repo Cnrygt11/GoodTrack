@@ -184,6 +184,7 @@ public sealed class PostgresUserRepository : IUserRepository
         // A seller may not have opened the credits page yet. Do not create records on read.
         var free = SubscriptionPlanCatalog.ResolveOrFree(SubscriptionPlan.Free);
         var users = from u in _context.Users.AsNoTracking()
+                    where u.DeletedAt == null
                     join c in _context.UserCredits on u.Id equals c.UserId into balances
                     from credit in balances.DefaultIfEmpty()
                     select new UserAdminDto
@@ -209,6 +210,33 @@ public sealed class PostgresUserRepository : IUserRepository
         return users.ToListAsync(cancellationToken);
     }
 
+    public Task<User?> GetByPasswordResetTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
+    {
+        return _context.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.PasswordResetTokenHash == tokenHash, cancellationToken);
+    }
+
+    public Task<bool> IsSessionValidAsync(string userId, string role, int tokenVersion, CancellationToken cancellationToken = default)
+    {
+        return _context.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Id == userId
+                && u.Role == role
+                && u.TokenVersion == tokenVersion
+                && u.IsActive
+                && u.DeactivatedAt == null, cancellationToken);
+    }
+
+    public Task<bool> HasOpenOrdersAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        // to_ship üretici için tamamlanmıştır; kalan tek adım satıcının kargolamasıdır.
+        return _context.Products
+            .AsNoTracking()
+            .AnyAsync(p => p.ArchivedAt == null
+                && (p.SellerId == userId || (p.ManufacturerId == userId && p.Status != OrderStatus.ToShip)), cancellationToken);
+    }
+
     public async Task DeleteUserAsync(string id, CancellationToken cancellationToken = default)
     {
         var user = await _context.Users.FindAsync(new object?[] { id }, cancellationToken);
@@ -217,26 +245,106 @@ public sealed class PostgresUserRepository : IUserRepository
             return;
         }
 
-        // Kullanıcı fiziksel silindiğinde, User'a FK cascade'i OLMAYAN ilişkili kayıtları
-        // uygulama seviyesinde temizle (orphan bırakma). Kullanıcı hem satıcı hem üretici
-        // olabileceğinden her iki alan da kontrol edilir. EtsyConnection / EtsyOAuthState /
-        // UserCredit zaten FK cascade ile silinir.
-        var products = await _context.Products
+        // User'a FK cascade'i OLMAYAN kişisel kayıtlar uygulama seviyesinde temizlenir (orphan bırakma).
+        _context.CatalogProducts.RemoveRange(
+            await _context.CatalogProducts.Where(c => c.SellerId == id).ToListAsync(cancellationToken));
+        _context.UserConnections.RemoveRange(
+            await _context.UserConnections.Where(uc => uc.SellerId == id || uc.ManufacturerId == id).ToListAsync(cancellationToken));
+        _context.ConnectionRequests.RemoveRange(
+            await _context.ConnectionRequests.Where(r => r.SenderId == id || r.ReceiverId == id).ToListAsync(cancellationToken));
+        _context.ExtraFieldDefs.RemoveRange(
+            await _context.ExtraFieldDefs.Where(f => f.CreatedBy == id).ToListAsync(cancellationToken));
+        _context.Feedbacks.RemoveRange(
+            await _context.Feedbacks.Where(f => f.UserId == id).ToListAsync(cancellationToken));
+
+        // Başka satıcının kataloğu silinmez; yalnız üretici ataması boşalır, satıcı yenisini seçer.
+        var assignedCatalog = await _context.CatalogProducts
+            .Where(c => c.ManufacturerId == id && c.SellerId != id)
+            .ToListAsync(cancellationToken);
+        foreach (var item in assignedCatalog)
+        {
+            item.ManufacturerId = string.Empty;
+            item.ManufacturerName = string.Empty;
+        }
+
+        var orders = await _context.Products
             .Where(p => p.SellerId == id || p.ManufacturerId == id)
             .ToListAsync(cancellationToken);
-        _context.Products.RemoveRange(products);
+        if (orders.Count == 0)
+        {
+            _context.Users.Remove(user); // EtsyConnection / EtsyOAuthState / UserCredit FK cascade ile silinir.
+        }
+        else
+        {
+            var alias = DeletedUserAlias(id);
+            foreach (var order in orders)
+            {
+                AnonymizeOrder(order, id, alias);
+            }
 
-        var catalog = await _context.CatalogProducts
-            .Where(c => c.SellerId == id || c.ManufacturerId == id)
-            .ToListAsync(cancellationToken);
-        _context.CatalogProducts.RemoveRange(catalog);
+            AnonymizeUser(user, alias);
+            _context.EtsyConnections.RemoveRange(
+                await _context.EtsyConnections.Where(c => c.UserId == id).ToListAsync(cancellationToken));
+            _context.EtsyOAuthStates.RemoveRange(
+                await _context.EtsyOAuthStates.Where(s => s.UserId == id).ToListAsync(cancellationToken));
+            _context.UserCredits.RemoveRange(
+                await _context.UserCredits.Where(c => c.UserId == id).ToListAsync(cancellationToken));
+        }
 
-        var connections = await _context.UserConnections
-            .Where(uc => uc.SellerId == id || uc.ManufacturerId == id)
-            .ToListAsync(cancellationToken);
-        _context.UserConnections.RemoveRange(connections);
-
-        _context.Users.Remove(user);
         await _context.SaveChangesAsync(cancellationToken); // tek transaction (atomik)
+    }
+
+    /// <summary>Kayıt kuralı en çok 15 karakter ve tire yasağı içerdiğinden takma ad gerçek bir kullanıcı adıyla çakışamaz.</summary>
+    private static string DeletedUserAlias(string id) => $"silinen-{id}";
+
+    private static void AnonymizeOrder(Product order, string userId, string alias)
+    {
+        if (order.SellerId == userId)
+        {
+            order.SellerName = alias;
+            order.CustomerName = null;
+            order.ShippingAddress = null;
+        }
+
+        if (order.ManufacturerId == userId)
+        {
+            order.ManufacturerName = alias;
+        }
+
+        // Yeni liste atanır: jsonb değişikliği referans değişimiyle algılanır.
+        order.Logs = order.Logs?.Select(log => new OrderLog
+        {
+            Timestamp = log.Timestamp,
+            Status = log.Status,
+            Message = log.Message,
+            UserId = log.UserId,
+            UserName = log.UserId == userId ? alias : log.UserName
+        }).ToList() ?? new List<OrderLog>();
+    }
+
+    private static void AnonymizeUser(User user, string alias)
+    {
+        user.Username = alias;
+        user.Email = $"{alias}@deleted.invalid";
+        user.PasswordHash = string.Empty;
+        user.FirstName = string.Empty;
+        user.LastName = string.Empty;
+        user.PhoneNumber = string.Empty;
+        user.ProfilePicture = string.Empty;
+        user.ProfileThumbnail = string.Empty;
+        user.Address = string.Empty;
+        user.City = string.Empty;
+        user.Bio = string.Empty;
+        user.ProductImages = new List<string>();
+        user.Keywords = new List<string>();
+        user.IsVisibleToSellers = false;
+        user.IsActive = false;
+        user.DeletedAt = DateTime.UtcNow;
+        user.DeactivatedAt ??= user.DeletedAt;
+        user.RefreshToken = string.Empty;
+        user.RefreshTokenExpiryTime = null;
+        user.PasswordResetTokenHash = null;
+        user.PasswordResetExpiresAt = null;
+        user.TokenVersion++;
     }
 }

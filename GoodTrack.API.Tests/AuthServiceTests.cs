@@ -267,4 +267,49 @@ public class AuthServiceTests
 
         Environment.SetEnvironmentVariable("JWT_KEY", null);
     }
+
+    private User SetupUser(string refreshToken)
+    {
+        var user = new User
+        {
+            Id = "u1",
+            Username = "ayse",
+            Role = Roles.Seller,
+            PasswordHash = "hash",
+            RefreshToken = AuthService.HashToken(refreshToken)
+        };
+        _userRepositoryMock.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        return user;
+    }
+
+    [Fact]
+    public async Task Logout_WithTokenOfAnotherDevice_KeepsCurrentSession()
+    {
+        var user = SetupUser("new-device");
+
+        await _authService.LogoutAsync("u1", "old-device");
+        user.RefreshToken.Should().NotBeEmpty();
+
+        await _authService.LogoutAsync("u1", "new-device");
+        user.RefreshToken.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ChangePassword_InvalidatesOldTokensAndReturnsNewSession()
+    {
+        var user = SetupUser("current");
+        var oldRefreshHash = user.RefreshToken;
+        _configurationMock.Setup(c => c["Jwt:Key"]).Returns("test_jwt_key_with_at_least_32_characters");
+        _configurationMock.Setup(c => c["Jwt:Issuer"]).Returns("issuer");
+        _configurationMock.Setup(c => c["Jwt:Audience"]).Returns("audience");
+        _passwordHasherMock.Setup(h => h.VerifyHashedPassword(user, "hash", "OldPass123!")).Returns(PasswordVerificationResult.Success);
+        _passwordHasherMock.Setup(h => h.HashPassword(user, "NewPass123!")).Returns("new-hash");
+
+        var session = await _authService.ChangePasswordAsync("u1", "OldPass123!", "NewPass123!", "NewPass123!");
+
+        user.TokenVersion.Should().Be(1);
+        user.PasswordHash.Should().Be("new-hash");
+        user.RefreshToken.Should().NotBe(oldRefreshHash).And.Be(AuthService.HashToken(session.RefreshToken));
+        session.Token.Should().NotBeNullOrEmpty();
+    }
 }

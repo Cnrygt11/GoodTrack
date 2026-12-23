@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 using GoodTrack.API.DTOs.Etsy;
+using GoodTrack.API.Models;
 using GoodTrack.API.Services.Etsy;
 
 namespace GoodTrack.API.Tests;
@@ -281,4 +282,55 @@ public class EtsyApiClientTests
     }
 
     private static string Offset(Uri uri) => HttpUtility.ParseQueryString(uri.Query)["offset"] ?? "";
+
+    [Fact]
+    public async Task GetUnshippedPaidReceipts_FiltersByEtsyFlagsAndReadsAllPages()
+    {
+        static string Page(int count) => $"{{\"count\":{count},\"results\":[{string.Join(",", Enumerable.Range(1, count).Select(i => $"{{\"receipt_id\":{i}}}"))}]}}";
+        var handler = new StubHandler(new Func<HttpRequestMessage, HttpResponseMessage>[]
+        {
+            _ => Json(Page(100)),
+            _ => Json(Page(3)),
+        });
+
+        var receipts = await BuildClient(handler).GetUnshippedPaidReceiptsAsync("1", Credentials, DateTimeOffset.FromUnixTimeSeconds(1000));
+
+        receipts.Should().HaveCount(103);
+        var query = HttpUtility.ParseQueryString(handler.Requests[1].Query);
+        query["was_paid"].Should().Be("true");
+        query["was_shipped"].Should().Be("false");
+        query["was_canceled"].Should().Be("false");
+        query["min_created"].Should().Be("1000");
+        query["offset"].Should().Be("100");
+        query["status"].Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetCanceledReceipts_EtsyError_Throws()
+    {
+        var handler = new StubHandler(new Func<HttpRequestMessage, HttpResponseMessage>[]
+        {
+            _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("down") },
+        });
+
+        var act = () => BuildClient(handler).GetCanceledReceiptsAsync("1", Credentials, DateTimeOffset.UtcNow);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}", true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "down", false)]
+    public async Task RefreshToken_OnlyInvalidGrantMeansAccessRevoked(HttpStatusCode status, string body, bool revoked)
+    {
+        var handler = new StubHandler(new Func<HttpRequestMessage, HttpResponseMessage>[]
+        {
+            _ => new HttpResponseMessage(status) { Content = new StringContent(body) },
+        });
+
+        var act = () => BuildClient(handler).RefreshTokenAsync("k", "s", "r");
+
+        var error = (await act.Should().ThrowAsync<Exception>()).Which;
+        (error is EtsyAccessRevokedException).Should().Be(revoked);
+    }
 }

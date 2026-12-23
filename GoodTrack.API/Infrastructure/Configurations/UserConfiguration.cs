@@ -36,6 +36,8 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.VerificationToken).HasMaxLength(200);
         builder.Property(u => u.VerificationTokenExpiresAt).HasMaxLength(50);
         builder.Property(u => u.RefreshToken).HasMaxLength(500);
+        builder.Property(u => u.TokenVersion).HasDefaultValue(0);
+        builder.Property(u => u.PasswordResetTokenHash).HasMaxLength(64);
 
         if (!_isSqlite)
         {
@@ -46,5 +48,6 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasIndex(u => u.Username).IsUnique();
         builder.HasIndex(u => u.Email).IsUnique();
+        builder.HasIndex(u => u.PasswordResetTokenHash);
     }
 }

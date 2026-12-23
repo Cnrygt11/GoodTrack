@@ -137,7 +137,7 @@ public class EtsyServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task RefreshAccessToken_ApiFails_DeactivatesConnectionAndRethrows()
+    public async Task RefreshAccessToken_AccessRevoked_DeactivatesConnectionAndRethrows()
     {
         var connection = Connection(DateTime.UtcNow.AddMinutes(-1));
         _connectionRepositoryMock
@@ -145,10 +145,10 @@ public class EtsyServiceTests : IDisposable
             .ReturnsAsync(connection);
         _apiClientMock
             .Setup(c => c.RefreshTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Etsy token refresh failed"));
+            .ThrowsAsync(new EtsyAccessRevokedException());
 
         var act = () => _service.RefreshAccessTokenAsync("u1", "shop-1");
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        await act.Should().ThrowAsync<EtsyAccessRevokedException>();
 
         connection.IsActive.Should().BeFalse();
         _connectionRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -748,5 +748,68 @@ public class EtsyServiceTests : IDisposable
         var result = await _service.GetConnectionsAsync("u1");
 
         result.Should().BeSameAs(expected);
+    }
+
+    private EtsyConnection SetupActiveConnection(DateTime expiresAt)
+    {
+        var connection = Connection(expiresAt);
+        _connectionRepositoryMock
+            .Setup(r => r.GetActiveForUserAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyConnection> { connection });
+        _connectionRepositoryMock
+            .Setup(r => r.GetAsync("u1", "shop-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(connection);
+        return connection;
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_TemporaryEtsyOutage_ReportsFailureAndKeepsConnection()
+    {
+        var connection = SetupActiveConnection(DateTime.UtcNow.AddMinutes(-1));
+        _apiClientMock
+            .Setup(c => c.RefreshTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new System.Net.Http.HttpRequestException("503"));
+
+        var act = () => _service.SyncRecentOrdersAsync("u1");
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).WithMessage(Messages.Etsy.OrdersUnavailable);
+        connection.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_NoActiveConnection_IsReported()
+    {
+        _connectionRepositoryMock
+            .Setup(r => r.GetActiveForUserAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyConnection>());
+
+        var act = () => _service.SyncRecentOrdersAsync("u1");
+
+        (await act.Should().ThrowAsync<BusinessRuleException>()).WithMessage(Messages.Etsy.NoActiveConnection);
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_CountsUnassignedOrdersAndAppliesCancellations()
+    {
+        SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        SeedOrder("o1", etsyReceiptId: 111);
+        _apiClientMock
+            .Setup(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt> { new() { ReceiptId = 111 } });
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>
+            {
+                new() { ReceiptId = 222, Transactions = new() { new EtsyTransaction { TransactionId = 5, ListingId = 9 } } }
+            });
+        _orderWorkflowMock
+            .Setup(w => w.ApplyExternalCancellationAsync("u1", "o1", It.IsAny<string>()))
+            .ReturnsAsync(ExternalCancellationOutcome.Cancelled);
+
+        var result = await _service.SyncRecentOrdersAsync("u1");
+
+        result.Cancelled.Should().Be(1);
+        result.SkippedUnassigned.Should().Be(1);
+        result.Created.Should().Be(0);
     }
 }

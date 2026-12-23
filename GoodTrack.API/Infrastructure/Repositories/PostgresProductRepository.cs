@@ -118,6 +118,9 @@ public sealed class PostgresProductRepository : IProductRepository
             .ToListAsync(cancellationToken);
     }
 
+    public Task ReloadAsync(Product product, CancellationToken cancellationToken = default)
+        => _context.Entry(product).ReloadAsync(cancellationToken);
+
     public async Task SaveAsync(Product product, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(product.Id))

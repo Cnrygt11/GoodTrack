@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
@@ -81,6 +82,12 @@ public sealed class AuthService : IAuthService
             _logger.LogInformation("User {UserId} reactivated their account on login.", user.Id);
         }
 
+        return await IssueSessionAsync(user);
+    }
+
+    /// <summary>Yeni access/refresh token çifti üretir ve kullanıcıyı (bekleyen değişiklikleriyle) kaydeder.</summary>
+    private async Task<LoginResponse> IssueSessionAsync(User user)
+    {
         var token = GenerateJwtToken(user);
         var refreshToken = GenerateRefreshToken();
 
@@ -190,7 +197,7 @@ public sealed class AuthService : IAuthService
         return verificationResult != PasswordVerificationResult.Failed;
     }
 
-    public async Task ChangePasswordAsync(string userId, string oldPassword, string newPassword, string confirmNewPassword)
+    public async Task<LoginResponse> ChangePasswordAsync(string userId, string oldPassword, string newPassword, string confirmNewPassword)
     {
         if (string.IsNullOrWhiteSpace(oldPassword) || string.IsNullOrWhiteSpace(newPassword) || string.IsNullOrWhiteSpace(confirmNewPassword))
         {
@@ -217,7 +224,11 @@ public sealed class AuthService : IAuthService
         }
 
         user.PasswordHash = _passwordHasher.HashPassword(user, newPassword);
-        await _userRepository.SaveAsync(user);
+        // Önceki tüm access token'lar geçersiz kalır; bekleyen sıfırlama bağlantısı da iptal olur.
+        user.TokenVersion++;
+        user.PasswordResetTokenHash = null;
+        user.PasswordResetExpiresAt = null;
+        return await IssueSessionAsync(user);
     }
 
     public async Task<LoginResponse> RefreshTokenAsync(TokenRefreshRequest request)
@@ -260,29 +271,26 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException("Refresh token süresi dolmuş / Refresh token has expired");
         }
 
-        var newAccessToken = GenerateJwtToken(user);
-        var newRefreshToken = GenerateRefreshToken();
-
-        user.RefreshToken = HashToken(newRefreshToken);
-        user.RefreshTokenExpiryTime = DateTime.UtcNow.Add(AuthTokenDefaults.RefreshTokenLifetime);
-        await _userRepository.SaveAsync(user);
-
-        return new LoginResponse
+        if (!user.IsActive || user.DeactivatedAt != null)
         {
-            Token = newAccessToken,
-            RefreshToken = newRefreshToken,
-            Username = user.Username,
-            Role = user.Role,
-            UserId = user.Id
-        };
+            throw new UnauthorizedAccessException(Messages.Auth.Unauthorized);
+        }
+
+        return await IssueSessionAsync(user);
     }
 
-    public async Task LogoutAsync(string userId)
+    public async Task LogoutAsync(string userId, string? refreshToken = null)
     {
         var user = await _userRepository.GetByIdAsync(userId);
         if (user == null)
         {
             throw new KeyNotFoundException(Messages.Auth.UserNotFound);
+        }
+
+        // Başka bir cihaz sonradan giriş yaptıysa kayıtlı token artık onundur; o oturuma dokunulmaz.
+        if (!string.IsNullOrEmpty(refreshToken) && user.RefreshToken != HashToken(refreshToken))
+        {
+            return;
         }
 
         user.RefreshToken = string.Empty;
@@ -309,6 +317,7 @@ public sealed class AuthService : IAuthService
         }
 
         user.Role = Roles.Admin;
+        user.TokenVersion++;
         // Eski rolü taşıyan oturum yenilenemesin; yeni rol bir sonraki girişte geçerli olur.
         user.RefreshToken = string.Empty;
         user.RefreshTokenExpiryTime = null;
@@ -331,7 +340,8 @@ public sealed class AuthService : IAuthService
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id),
                 new Claim(ClaimTypes.Name, user.Username),
-                new Claim(ClaimTypes.Role, user.Role)
+                new Claim(ClaimTypes.Role, user.Role),
+                new Claim(AuthTokenDefaults.TokenVersionClaim, user.TokenVersion.ToString(CultureInfo.InvariantCulture))
             }),
             Expires = DateTime.UtcNow.Add(AuthTokenDefaults.AccessTokenLifetime),
             Issuer = issuer,
@@ -353,7 +363,7 @@ public sealed class AuthService : IAuthService
         return Convert.ToBase64String(randomNumber);
     }
 
-    private static string HashToken(string token)
+    internal static string HashToken(string token)
     {
         if (string.IsNullOrEmpty(token)) return string.Empty;
         var bytes = System.Text.Encoding.UTF8.GetBytes(token);
@@ -361,7 +371,7 @@ public sealed class AuthService : IAuthService
         return Convert.ToHexString(hash);
     }
 
-    private static void ValidatePasswordStrength(string password, string paramName)
+    internal static void ValidatePasswordStrength(string password, string paramName)
     {
         if (string.IsNullOrEmpty(password))
         {

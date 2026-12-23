@@ -19,7 +19,7 @@ public interface IEtsyService
     Task<List<CatalogProduct>> FetchAndImportEtsyListingsAsync(string userId, CancellationToken cancellationToken = default);
     /// <summary>Tek receipt'i işler; oluşturulan/kredi yetersizliğinden atlanan sipariş sayılarını döner.</summary>
     Task<EtsyOrderSyncResult> ProcessEtsyOrderSyncAsync(string userId, string shopId, string receiptId, CancellationToken cancellationToken = default);
-    Task ProcessEtsyOrderCancellationAsync(string userId, string shopId, string receiptId, CancellationToken cancellationToken = default);
+    Task<EtsyOrderSyncResult> ProcessEtsyOrderCancellationAsync(string userId, string shopId, string receiptId, CancellationToken cancellationToken = default);
 
     /// <summary>Tüm aktif mağazaların son siparişlerini tarar; toplam sonuç sayaçlarını döner.</summary>
     Task<EtsyOrderSyncResult> SyncRecentOrdersAsync(string userId, CancellationToken cancellationToken = default);

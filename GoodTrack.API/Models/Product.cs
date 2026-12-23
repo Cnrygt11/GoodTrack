@@ -100,6 +100,10 @@ public class Product
 
     public bool CancelRequested { get; set; }
 
+    /// <summary>Dış platform (Etsy) iptalinin bu siparişe işlendiği an; aynı iptalin tekrar uygulanmasını önler.</summary>
+    [JsonIgnore]
+    public DateTime? ExternalCancelledAt { get; set; }
+
     /// <summary>
     /// Sipariş, aylık plan kredisi yerine satın alınmış krediyle mi ödendi? İptalde iade
     /// aynı kaynağa yapılır.

@@ -72,6 +72,16 @@ dotnet user-secrets set "Etsy:Keystring" "<etsy-keystring>"
 dotnet user-secrets set "Etsy:SharedSecret" "<etsy-shared-secret>"
 ```
 
+#### Şifre sıfırlama e-postası
+
+Aşağıdaki ayarlar tanımlı değilse şifre sıfırlama "kullanılamıyor" yanıtı verir. Production'da `:` yerine `__` kullanın (ör. `App__PublicUrl`).
+
+| Ayar | Açıklama |
+| --- | --- |
+| `App:PublicUrl` | E-postadaki bağlantının kök adresi, ör. `https://your-app.example.com` |
+| `EmailSettings:SmtpServer`, `EmailSettings:Port` | SMTP sunucusu. Render ücretsiz planda 25, 465 ve 587 portlarını engeller |
+| `EmailSettings:SenderEmail`, `EmailSettings:SenderPassword` | Gönderen adres ve şifresi |
+
 #### İlk yönetici hesabı
 
 Kayıt ekranından yönetici hesabı açılamaz. Yeni yöneticileri mevcut bir yönetici, Yönetici Paneli'nden atar. Hiç yönetici yoksa önce normal bir hesap açın, ardından veritabanında bir kez şunu çalıştırın ve yeniden giriş yapın:
@@ -88,7 +98,8 @@ dotnet run
 ```
 
 * API varsayılan olarak `http://localhost:5244` adresinde çalışır.
-* Migration'lar başlangıçta uygulanır; DB sağlığı `GET /health` üzerinden doğrulanır.
+* Migration'lar otomatik uygulanmaz. Uygulanmamış migration varsa API başlamaz ve eksikleri günlüğe yazar. Uygulamak için: `dotnet ef database update --project GoodTrack.API`
+* DB sağlığı `GET /health` üzerinden doğrulanır.
 * Geliştirme ortamında OpenAPI şeması `http://localhost:5244/openapi/v1.json` adresinden erişilebilir.
 
 ### 3. Frontend'i Çalıştırma
@@ -101,6 +112,14 @@ npm run dev
 
 * İstemci tarayıcıda `http://localhost:5173` adresinde açılır.
 * Yerel geliştirmede Etsy OAuth için istemcinin API adresini bilmesi gerekir (`VITE_API_URL` ortam değişkeni).
+
+---
+
+## 🚢 Canlıya Çıkış
+
+1. CI'ın geçtiğini doğrulayın.
+2. Yeni migration varsa önce canlı veritabanına uygulayın, sonra kodu yayınlayın. Aksi halde yeni sürüm başlamaz.
+3. Yeni tablo ekleyen her migration'da `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` çalıştırın; Supabase Veri API'si tabloyu dışarı açabilir.
 
 ---
 
