@@ -80,34 +80,18 @@ export function getStatusConfig(
 }
 
 /**
- * Returns the left accent bar color + card background glow for a given status.
- * Used by seller-side order cards.
- */
-export function getSellerCardAccent(status: string): { left: string; glow: string } {
-  if (status === ORDER_STATUS.DEFECTIVE || status === ORDER_STATUS.MISSING || status === ORDER_STATUS.BROKEN)
-    return { left: '#ef4444', glow: 'rgba(239,68,68,0.08)' };
-  if (status === ORDER_STATUS.COMPLETED || status === ORDER_STATUS.DELIVERED)
-    return { left: '#22c55e', glow: 'rgba(34,197,94,0.05)' };
-  if (status === ORDER_STATUS.TO_SHIP)
-    return { left: '#a855f7', glow: 'rgba(168,85,247,0.06)' };
-  if (status === ORDER_STATUS.SHIPPED || status === ORDER_STATUS.CANCELLED)
-    return { left: '#4b5563', glow: 'transparent' };
-  return { left: 'var(--accent-seller)', glow: 'var(--accent-seller-glow)' };
-}
-
-/**
  * Returns the left accent bar color for a given status.
  * Used by mfr-side order cards.
  */
 export function getMfrCardAccentColor(status: string): string {
-  if (status === ORDER_STATUS.DEFECTIVE || status === ORDER_STATUS.MISSING || status === ORDER_STATUS.BROKEN) return '#ef4444';
+  if (status === ORDER_STATUS.DEFECTIVE || status === ORDER_STATUS.MISSING || status === ORDER_STATUS.BROKEN) return 'var(--danger)';
   if (
     status === ORDER_STATUS.COMPLETED ||
     status === ORDER_STATUS.DELIVERED ||
     status === ORDER_STATUS.TO_SHIP ||
     status === ORDER_STATUS.SHIPPED
   )
-    return '#22c55e';
+    return 'var(--success)';
   if (status === ORDER_STATUS.CANCELLED) return '#4b5563';
   return 'var(--accent-mfr)';
 }

@@ -9,7 +9,7 @@ import LandingPage from '../components/home/LandingPage';
 import SellerPage from '../components/seller/SellerPage';
 import MfrPage from '../components/mfr/MfrPage';
 import MyAccountPage from '../components/profile/MyAccountPage';
-import SearchMfrPage from '../components/seller/SearchMfrPage';
+import SearchMfrPage from '../components/directory/SearchMfrPage';
 import OrderDetailPage from '../components/orders/OrderDetailPage';
 import ArchivePage from '../components/orders/ArchivePage';
 import ConnectionsPage from '../components/connections/ConnectionsPage';

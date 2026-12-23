@@ -25,43 +25,23 @@ public sealed class PostgresUserRepository : IUserRepository
         return await _context.Users.FindAsync(new object?[] { id }, cancellationToken);
     }
 
-    public async Task<List<User>> GetByIdsAsync(IEnumerable<string> ids, CancellationToken cancellationToken = default)
+    public Task<List<UserDto>> GetActiveSummariesAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
-        var idList = ids?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList() ?? new List<string>();
-        if (idList.Count == 0)
-        {
-            return new List<User>();
-        }
-
-        return await _context.Users
+        return _context.Users
             .AsNoTracking()
-            .Where(u => idList.Contains(u.Id))
+            .Where(u => ids.Contains(u.Id) && u.DeactivatedAt == null)
+            .Select(u => new UserDto { Id = u.Id, Username = u.Username, Role = u.Role })
             .ToListAsync(cancellationToken);
     }
 
     public async Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken = default)
     {
-        return await _context.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Username == username, cancellationToken);
+        return await _context.Users.FirstOrDefaultAsync(u => u.Username == username, cancellationToken);
     }
 
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
-        return await _context.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
-    }
-
-    public async Task<List<UserDto>> GetManufacturerSummariesAsync(CancellationToken cancellationToken = default)
-    {
-        // Projeksiyon: yalnız Id/Username/Role seçilir; base64 ProfilePicture/ProductImages sütunları
-        // DB'den hiç okunmaz.
-        return await _context.Users
-            .AsNoTracking()
-            .Where(u => u.Role == Roles.Mfr && u.IsVisibleToSellers && u.DeactivatedAt == null)
-            .Select(u => new UserDto { Id = u.Id, Username = u.Username, Role = u.Role })
-            .ToListAsync(cancellationToken);
+        return await _context.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
     }
 
     public async Task<(List<UserProfileDto> Items, int TotalCount)> SearchManufacturersAsync(
@@ -81,12 +61,10 @@ public sealed class PostgresUserRepository : IUserRepository
 
         if (!string.IsNullOrWhiteSpace(city))
         {
-            var cities = city.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim().ToLower()).ToList();
+            var cities = city.Split(',', StringSplitOptions.RemoveEmptyEntries).SelectMany(c => CitySpellings(c.Trim())).Distinct().ToList();
             if (cities.Any())
             {
-                // Filtre şehirleri lowercase; karşılaştırmada u.City de lowercase'e çevrilir ki kayıt
-                // kasadan bağımsız eşleşsin ("İstanbul" ↔ "istanbul"). EF bunu SQL lower()'a çevirir.
-                query = query.Where(u => cities.Contains(u.City.ToLower()));
+                query = query.Where(u => cities.Contains(u.City) || cities.Contains(u.City.ToLower()));
             }
         }
 
@@ -101,15 +79,15 @@ public sealed class PostgresUserRepository : IUserRepository
 
         if (!string.IsNullOrWhiteSpace(name))
         {
-            // İsim/kullanıcı-adı araması: kasa-duyarsız kısmi eşleşme. .ToLower().Contains her iki
-            // sağlayıcıda da çevrilir (Postgres lower()+position, SQLite lower()+instr).
+            // İsim/kullanıcı-adı araması: kasa-duyarsız kısmi eşleşme. "I/İ/ı" harfleri her iki tarafta "i" sayılır;
+            // veritabanının lower() işlevi bunları Türkçeye göre çevirmez ve "İrem" bulunamazdı.
             // ÖLÇEK NOTU: Bu kalıp indekslenemez → sequential scan. Yüzlerce üretici ölçeğinde sorun
             // değil; binlerce kayda çıkılırsa pg_trgm extension + GIN indeksi (Postgres-only, ayrı
             // migration) değerlendirilmeli.
-            var term = name.Trim().ToLower();
+            var term = name.Trim().Replace("İ", "i").Replace("I", "i").Replace("ı", "i").ToLowerInvariant();
             query = query.Where(u =>
-                (u.FirstName + " " + u.LastName).ToLower().Contains(term) ||
-                u.Username.ToLower().Contains(term));
+                (u.FirstName + " " + u.LastName).Replace("İ", "i").Replace("I", "i").Replace("ı", "i").ToLower().Contains(term) ||
+                u.Username.Contains(term));
         }
 
         if (mustHaveGallery)
@@ -164,6 +142,17 @@ public sealed class PostgresUserRepository : IUserRepository
         return (items, totalCount);
     }
 
+    /// <summary>
+    /// Şehrin kayıtlarda bulunabilecek yazılışları. Önceki sürümler şehri küçük harfle sakladı ve "İ" ile "I",
+    /// sunucunun diline göre farklı çevrildi.
+    /// </summary>
+    private static string[] CitySpellings(string city) => new[]
+    {
+        city,
+        city.ToLowerInvariant(),
+        city.Replace('İ', 'i').Replace('I', 'ı').ToLowerInvariant()
+    };
+
     public async Task SaveAsync(User user, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(user.Id))
@@ -171,8 +160,9 @@ public sealed class PostgresUserRepository : IUserRepository
             user.Id = Guid.NewGuid().ToString();
             await _context.Users.AddAsync(user, cancellationToken);
         }
-        else
+        else if (_context.Entry(user).State == EntityState.Detached)
         {
+            // İzlenen kayıtta yalnız değişen sütunlar yazılır; Update() profil ve ürün görsellerini de yeniden yazardı.
             _context.Users.Update(user);
         }
 
@@ -196,12 +186,6 @@ public sealed class PostgresUserRepository : IUserRepository
                         LastName = u.LastName,
                         Email = u.Email,
                         PhoneNumber = u.PhoneNumber,
-                        ProfilePicture = u.ProfilePicture,
-                        Address = u.Address,
-                        City = u.City,
-                        Bio = u.Bio,
-                        Keywords = u.Keywords,
-                        IsVisibleToSellers = u.IsVisibleToSellers,
                         CreatedAt = u.CreatedAt,
                         IsActive = u.IsActive,
                         Plan = u.Role == Roles.Seller ? (credit == null ? free.Plan : credit.Plan) : null,
@@ -212,9 +196,7 @@ public sealed class PostgresUserRepository : IUserRepository
 
     public Task<User?> GetByPasswordResetTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
     {
-        return _context.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.PasswordResetTokenHash == tokenHash, cancellationToken);
+        return _context.Users.FirstOrDefaultAsync(u => u.PasswordResetTokenHash == tokenHash, cancellationToken);
     }
 
     public Task<bool> IsSessionValidAsync(string userId, string role, int tokenVersion, CancellationToken cancellationToken = default)

@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   Package,
   CheckCircle2,
@@ -12,45 +11,46 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { Product } from '../../services/apiClient';
-import { MfrTab } from '../../hooks/useMfrOrders';
 import { getStatusConfig, getMfrCardAccentColor } from '../../utils/statusConfig';
 import { formatOrderDate, formatOrderTime } from '../../utils/dateFormat';
 import { useOrderLightbox } from '../../hooks/useOrderLightbox';
+import OrderActionButton from '../orders/OrderActionButton';
 import Lightbox from '../ui/Lightbox';
 import { translateFieldName, translateUserName } from '../../services/translations';
 import { useSettings } from '../../context/SettingsContext';
 import { ORDER_STATUS } from '../../utils/constants';
 import { deriveStatus } from '../../utils/orderStatus';
 
-const ACTION_BAR_STATUSES = [
-  ORDER_STATUS.AWAITING as string,
-  ORDER_STATUS.CORRECTED as string,
-  ORDER_STATUS.PRODUCTION as string,
-  ORDER_STATUS.COMPLETED as string,
-  ORDER_STATUS.DEFECTIVE as string,
-  ORDER_STATUS.MISSING as string,
-  ORDER_STATUS.SHIPPED as string,
-  ORDER_STATUS.CANCELLED as string,
-  ORDER_STATUS.TO_SHIP as string,
+/** Üreticiden işlem beklenen durumlar. */
+const ACTION_BAR_STATUSES: string[] = [
+  ORDER_STATUS.AWAITING,
+  ORDER_STATUS.CORRECTED,
+  ORDER_STATUS.PRODUCTION,
+  ORDER_STATUS.COMPLETED,
+  ORDER_STATUS.DEFECTIVE,
+  ORDER_STATUS.MISSING,
 ];
 
 interface MfrOrderCardProps {
   product: Product;
-  activeTab: MfrTab;
   isUnseen: boolean;
-  onUpdateStatus: (productId: string, status: string) => Promise<void>;
-  onMarkAsSeen: (productId: string, tab: MfrTab) => void;
+  onMarkSeen: (orderId: string) => void;
+  /** Bu siparişte bir işlem sürüyor; düğmeleri beklemeye alınır. */
+  isBusy: boolean;
+  onUpdateStatus: (orderId: string, status: string) => void;
+  onReportBroken: (orderId: string) => void;
   onOpenDefectDetails: (product: Product) => void;
   onOpenTimeline: (product: Product) => void;
-  onRespondCancel?: (productId: string, approve: boolean) => Promise<void>;
+  onRespondCancel: (orderId: string, approve: boolean) => void;
 }
 
 export default function MfrOrderCard({
   product: p,
-  activeTab,
   isUnseen,
+  onMarkSeen,
+  isBusy,
   onUpdateStatus,
-  onMarkAsSeen,
+  onReportBroken,
   onOpenDefectDetails,
   onOpenTimeline,
   onRespondCancel,
@@ -78,14 +78,13 @@ export default function MfrOrderCard({
 
       {/* Unseen dot — color is dynamic */}
       {isUnseen && (
-        <div
+        <button
+          type="button"
           className="moc-unseen-dot"
           style={{ background: sc.color, boxShadow: `0 0 8px ${sc.color}` }}
           title={t('unseenDotTitle')}
-          onClick={(e) => {
-            e.stopPropagation();
-            onMarkAsSeen(p.id, activeTab);
-          }}
+          aria-label={t('unseenDotTitle')}
+          onClick={() => onMarkSeen(p.id)}
         />
       )}
 
@@ -138,13 +137,13 @@ export default function MfrOrderCard({
           <div className="moc-chips">
             {p.text && (
               <span className="order-chip">
-                <Tag size={10} style={{ color: 'var(--accent-mfr)' }} />
+                <Tag size={10} />
                 <strong>{t('textLabel')}:</strong> {p.text}
               </span>
             )}
             {p.length && (
               <span className="order-chip">
-                <Ruler size={10} style={{ color: 'var(--accent-mfr)' }} />
+                <Ruler size={10} />
                 <strong>{t('lengthLabel')}:</strong> {p.length} {t('inchSuffix')}
               </span>
             )}
@@ -167,7 +166,7 @@ export default function MfrOrderCard({
           {/* Dates + Timeline link */}
           <div className="moc-meta-row">
             <span className="moc-date-span">
-              <Calendar size={11} style={{ opacity: 0.7 }} />
+              <Calendar size={11} />
               {t('sentDateLabel')}:{' '}
               <strong>
                 {dateStr} {timeStr}
@@ -185,16 +184,10 @@ export default function MfrOrderCard({
                 </strong>
               </span>
             )}
-            {!(
-              status === 'shipped' ||
-              status === 'cancelled' ||
-              status === ORDER_STATUS.TO_SHIP
-            ) && (
-              <button type="button" className="timeline-link" onClick={() => onOpenTimeline(p)}>
-                <Info size={11} />
-                {t('btnViewTimeline')}
-              </button>
-            )}
+            <button type="button" className="timeline-link" onClick={() => onOpenTimeline(p)}>
+              <Info size={11} />
+              {t('btnViewTimeline')}
+            </button>
           </div>
         </div>
       </div>
@@ -209,80 +202,82 @@ export default function MfrOrderCard({
                 {t('sellerRequestedCancellation')}
               </div>
               <div className="moc-cancel-buttons">
-                <MfrBtn color="#22c55e" onClick={() => onRespondCancel?.(p.id, true)}>
+                <OrderActionButton
+                  kind="correct"
+                  disabled={isBusy}
+                  onClick={() => onRespondCancel(p.id, true)}
+                >
                   {t('cancelReqApprove')}
-                </MfrBtn>
-                <MfrBtn color="#ef4444" onClick={() => onRespondCancel?.(p.id, false)}>
+                </OrderActionButton>
+                <OrderActionButton
+                  kind="defective"
+                  disabled={isBusy}
+                  onClick={() => onRespondCancel(p.id, false)}
+                >
                   {t('cancelReqReject')}
-                </MfrBtn>
+                </OrderActionButton>
               </div>
             </div>
           ) : (
             <>
               {(status === ORDER_STATUS.AWAITING || status === ORDER_STATUS.CORRECTED) && (
                 <>
-                  <MfrBtn
-                    color="var(--accent-mfr)"
-                    dark
+                  <OrderActionButton
+                    kind="start"
+                    disabled={isBusy}
                     onClick={() => onUpdateStatus(p.id, ORDER_STATUS.PRODUCTION)}
                   >
                     {t('btnApproveProduction')}
-                  </MfrBtn>
-                  <MfrBtn color="#ef4444" onClick={() => onUpdateStatus(p.id, ORDER_STATUS.BROKEN)}>
+                  </OrderActionButton>
+                  <OrderActionButton
+                    kind="defective"
+                    disabled={isBusy}
+                    onClick={() => onReportBroken(p.id)}
+                  >
                     {t('btnMarkBroken')}
-                  </MfrBtn>
+                  </OrderActionButton>
                 </>
               )}
               {status === ORDER_STATUS.PRODUCTION && (
-                <MfrBtn
-                  color="#22c55e"
+                <OrderActionButton
+                  kind="correct"
+                  disabled={isBusy}
                   onClick={() => onUpdateStatus(p.id, ORDER_STATUS.COMPLETED)}
-                  fullWidth
+                  isWide
                 >
                   {t('btnFinishProduction')}
-                </MfrBtn>
+                </OrderActionButton>
               )}
               {status === ORDER_STATUS.COMPLETED && (
-                <MfrBtn
-                  color="#00bcd4"
+                <OrderActionButton
+                  kind="deliver"
+                  disabled={isBusy}
                   onClick={() => onUpdateStatus(p.id, ORDER_STATUS.DELIVERED)}
-                  fullWidth
+                  isWide
                 >
                   {t('btnDeliver')}
-                </MfrBtn>
+                </OrderActionButton>
               )}
               {(status === ORDER_STATUS.DEFECTIVE || status === ORDER_STATUS.MISSING) && (
                 <>
-                  <MfrBtn color="var(--surface2)" bordered onClick={() => onOpenDefectDetails(p)}>
+                  <OrderActionButton kind="plain" onClick={() => onOpenDefectDetails(p)}>
                     {t('btnDetails')}
-                  </MfrBtn>
-                  <MfrBtn
-                    color="var(--accent-mfr)"
-                    dark
+                  </OrderActionButton>
+                  <OrderActionButton
+                    kind="start"
+                    disabled={isBusy}
                     onClick={() => onUpdateStatus(p.id, ORDER_STATUS.PRODUCTION)}
                   >
                     {t('btnReproduce')}
-                  </MfrBtn>
-                  <MfrBtn
-                    color="#22c55e"
+                  </OrderActionButton>
+                  <OrderActionButton
+                    kind="correct"
+                    disabled={isBusy}
                     onClick={() => onUpdateStatus(p.id, ORDER_STATUS.DELIVERED)}
                   >
                     {t('btnDeliverFixed')}
-                  </MfrBtn>
+                  </OrderActionButton>
                 </>
-              )}
-              {(status === ORDER_STATUS.SHIPPED ||
-                status === ORDER_STATUS.CANCELLED ||
-                status === ORDER_STATUS.TO_SHIP) && (
-                <MfrBtn
-                  color="var(--muted)"
-                  bordered
-                  icon={<Info size={12} />}
-                  onClick={() => onOpenTimeline(p)}
-                  fullWidth
-                >
-                  {t('btnViewTimeline')}
-                </MfrBtn>
               )}
             </>
           )}
@@ -298,42 +293,5 @@ export default function MfrOrderCard({
         />
       )}
     </div>
-  );
-}
-
-// --- Helper button component ---
-
-interface MfrBtnProps {
-  color: string;
-  onClick: () => void;
-  children: React.ReactNode;
-  icon?: React.ReactNode;
-  fullWidth?: boolean;
-  bordered?: boolean;
-  dark?: boolean;
-}
-
-function MfrBtn({ color, onClick, children, icon, fullWidth, bordered, dark }: MfrBtnProps) {
-  const classes = [
-    'mfr-btn',
-    fullWidth ? 'mfr-btn--full' : '',
-    bordered ? 'mfr-btn--bordered' : '',
-    !bordered && dark ? 'mfr-btn--dark' : '',
-    !bordered && !dark ? 'mfr-btn--light' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  return (
-    <button
-      type="button"
-      className={classes}
-      onClick={onClick}
-      /* background color is dynamic per status — kept as minimal inline */
-      style={!bordered ? { background: color } : undefined}
-    >
-      {icon}
-      {children}
-    </button>
   );
 }

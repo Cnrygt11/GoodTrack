@@ -1,111 +1,13 @@
-import useAuthPage from '../../hooks/useAuthPage';
+import useVerificationResult from '../../hooks/useVerificationResult';
 import AuthShell from './AuthShell';
 import LoginForm from './LoginForm';
 import RegisterForm from './RegisterForm';
-import VerificationPending from './VerificationPending';
 
 interface AuthPageProps {
-  mode?: 'login' | 'register';
+  mode: 'login' | 'register';
 }
 
-export default function AuthPage({ mode = 'login' }: AuthPageProps) {
-  const {
-    t,
-    activeTab,
-    loginUsername,
-    setLoginUsername,
-    loginPassword,
-    setLoginPassword,
-    firstName,
-    setFirstName,
-    lastName,
-    setLastName,
-    regUsername,
-    setRegUsername,
-    regEmail,
-    setRegEmail,
-    countryCode,
-    setCountryCode,
-    phoneBody,
-    setPhoneBody,
-    regPassword,
-    setRegPassword,
-    regConfirm,
-    setRegConfirm,
-    regRole,
-    setRegRole,
-    verificationPending,
-    setVerificationPending,
-    verificationUsername,
-    submitting,
-    handleLoginSubmit,
-    handleRegisterSubmit,
-    formErrors,
-    showErrors,
-  } = useAuthPage(mode);
-
-  // Helper function to dynamically calculate input classes based on error presence
-  const getFieldClassName = (fieldName: string) => {
-    const hasError = showErrors && formErrors[fieldName];
-    const isPassword = fieldName.toLowerCase().includes('password');
-    return `auth-input-field${isPassword ? ' password-input' : ''}${hasError ? ' has-error' : ''}`;
-  };
-
-  const getSelectClassName = (fieldName: string) => {
-    const hasError = showErrors && formErrors[fieldName];
-    return `auth-select-field${hasError ? ' has-error' : ''}`;
-  };
-
-  return (
-    <AuthShell>
-      {verificationPending ? (
-        <VerificationPending
-          t={t}
-          verificationUsername={verificationUsername}
-          setVerificationPending={setVerificationPending}
-        />
-      ) : activeTab === 'login' ? (
-        <LoginForm
-          t={t}
-          loginUsername={loginUsername}
-          setLoginUsername={setLoginUsername}
-          loginPassword={loginPassword}
-          setLoginPassword={setLoginPassword}
-          onSubmit={handleLoginSubmit}
-          submitting={submitting}
-          getFieldClassName={getFieldClassName}
-          formErrors={formErrors}
-          showErrors={showErrors}
-        />
-      ) : (
-        <RegisterForm
-          t={t}
-          firstName={firstName}
-          setFirstName={setFirstName}
-          lastName={lastName}
-          setLastName={setLastName}
-          regUsername={regUsername}
-          setRegUsername={setRegUsername}
-          regEmail={regEmail}
-          setRegEmail={setRegEmail}
-          countryCode={countryCode}
-          setCountryCode={setCountryCode}
-          phoneBody={phoneBody}
-          setPhoneBody={setPhoneBody}
-          regPassword={regPassword}
-          setRegPassword={setRegPassword}
-          regConfirm={regConfirm}
-          setRegConfirm={setRegConfirm}
-          regRole={regRole}
-          setRegRole={setRegRole}
-          onSubmit={handleRegisterSubmit}
-          submitting={submitting}
-          getFieldClassName={getFieldClassName}
-          getSelectClassName={getSelectClassName}
-          formErrors={formErrors}
-          showErrors={showErrors}
-        />
-      )}
-    </AuthShell>
-  );
+export default function AuthPage({ mode }: AuthPageProps) {
+  useVerificationResult();
+  return <AuthShell>{mode === 'login' ? <LoginForm /> : <RegisterForm />}</AuthShell>;
 }

@@ -15,7 +15,6 @@ public interface IEtsyService
     Task<PendingConnectionState?> ConsumeOAuthStateAsync(string state, CancellationToken cancellationToken = default);
     Task<EtsyConnection> RefreshAccessTokenAsync(string userId, string shopId, CancellationToken cancellationToken = default);
     Task<List<EtsyConnection>> GetConnectionsAsync(string userId, CancellationToken cancellationToken = default);
-    Task<EtsyConnection?> GetConnectionAsync(string userId, string shopId, CancellationToken cancellationToken = default);
     Task<List<CatalogProduct>> FetchAndImportEtsyListingsAsync(string userId, CancellationToken cancellationToken = default);
     /// <summary>Kataloğu Etsy ile eşitler; katalogda bir şey değiştiyse true döner (otomatik eşitleme).</summary>
     Task<bool> SyncCatalogAsync(string userId, CancellationToken cancellationToken = default);

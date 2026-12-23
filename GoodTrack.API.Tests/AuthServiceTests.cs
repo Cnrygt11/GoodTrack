@@ -63,7 +63,7 @@ public class AuthServiceTests
         };
 
         // Act & Assert
-        var act = () => _authService.RegisterAsync(request, "http://localhost");
+        var act = () => _authService.RegisterAsync(request);
         var exception = await act.Should().ThrowAsync<ArgumentException>();
         exception.And.Message.Should().Contain(expectedMessagePart);
     }
@@ -97,7 +97,7 @@ public class AuthServiceTests
             .Returns("hashed_password");
 
         // Act
-        await _authService.RegisterAsync(request, "http://localhost");
+        await _authService.RegisterAsync(request);
 
         // Assert
         _userRepositoryMock.Verify(r => r.SaveAsync(It.Is<User>(u =>
@@ -106,6 +106,17 @@ public class AuthServiceTests
             u.PasswordHash == "hashed_password" &&
             u.Role == Roles.Seller
         )), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("ayse@atolye.istanbul", true)]
+    [InlineData("ayse@atolye.com.tr", true)]
+    [InlineData("ayse@atolye", false)]
+    [InlineData("ayse@atolye.c", false)]
+    [InlineData("ayse@atolye..com", false)]
+    public void EmailPattern_AcceptsEveryRealTopLevelDomain(string email, bool isValid)
+    {
+        ValidationPatterns.Email().IsMatch(email).Should().Be(isValid);
     }
 
     [Fact]
@@ -124,7 +135,7 @@ public class AuthServiceTests
             Role = Roles.Admin
         };
 
-        var act = () => _authService.RegisterAsync(request, "http://localhost");
+        var act = () => _authService.RegisterAsync(request);
 
         (await act.Should().ThrowAsync<ArgumentException>()).And.Message.Should().Contain("Geçersiz rol");
         _userRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -276,7 +287,8 @@ public class AuthServiceTests
             Username = "ayse",
             Role = Roles.Seller,
             PasswordHash = "hash",
-            RefreshToken = AuthService.HashToken(refreshToken)
+            RefreshToken = AuthService.HashToken(refreshToken),
+            RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(1)
         };
         _userRepositoryMock.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
         return user;
@@ -309,7 +321,141 @@ public class AuthServiceTests
 
         user.TokenVersion.Should().Be(1);
         user.PasswordHash.Should().Be("new-hash");
-        user.RefreshToken.Should().NotBe(oldRefreshHash).And.Be(AuthService.HashToken(session.RefreshToken));
+        user.RefreshToken.Should().NotContain(oldRefreshHash).And.Contain(AuthService.HashToken(session.RefreshToken));
         session.Token.Should().NotBeNullOrEmpty();
+    }
+
+    /// <summary>Şifresi "password" olan ve giriş yapabilen kullanıcı.</summary>
+    private User SetupSignIn()
+    {
+        var user = SetupUser("unused");
+        user.RefreshToken = string.Empty;
+        _configurationMock.Setup(c => c["Jwt:Key"]).Returns("test_jwt_key_with_at_least_32_characters");
+        _configurationMock.Setup(c => c["Jwt:Issuer"]).Returns("issuer");
+        _configurationMock.Setup(c => c["Jwt:Audience"]).Returns("audience");
+        _userRepositoryMock.Setup(r => r.GetByUsernameAsync("ayse", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _passwordHasherMock.Setup(h => h.VerifyHashedPassword(user, It.IsAny<string>(), "password")).Returns(PasswordVerificationResult.Success);
+        return user;
+    }
+
+    private Task<LoginResponse> SignInAsync() => _authService.LoginAsync(new LoginRequest { Username = "ayse", Password = "password" });
+
+    private Task<LoginResponse> RefreshAsync(LoginResponse session)
+        => _authService.RefreshTokenAsync(new TokenRefreshRequest { Token = session.Token, RefreshToken = session.RefreshToken });
+
+    [Fact]
+    public async Task Refresh_SignedInOnPhoneAndComputer_BothStaySignedIn()
+    {
+        SetupSignIn();
+        var computer = await SignInAsync();
+        var phone = await SignInAsync();
+
+        computer = await RefreshAsync(computer);
+        await RefreshAsync(phone);
+        var act = () => RefreshAsync(computer);
+
+        await act.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task Refresh_UsedTokenAgain_IsRejected()
+    {
+        SetupSignIn();
+        var session = await SignInAsync();
+        await RefreshAsync(session);
+
+        var act = () => RefreshAsync(session);
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Logout_EndsOnlyThatDevice()
+    {
+        SetupSignIn();
+        var computer = await SignInAsync();
+        var phone = await SignInAsync();
+
+        await _authService.LogoutAsync("u1", phone.RefreshToken);
+
+        await ((Func<Task>)(() => RefreshAsync(phone))).Should().ThrowAsync<UnauthorizedAccessException>();
+        await ((Func<Task>)(() => RefreshAsync(computer))).Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task ChangePassword_SignsOutOtherDevices()
+    {
+        var user = SetupSignIn();
+        var phone = await SignInAsync();
+        _passwordHasherMock.Setup(h => h.VerifyHashedPassword(user, It.IsAny<string>(), "OldPass123!")).Returns(PasswordVerificationResult.Success);
+        _passwordHasherMock.Setup(h => h.HashPassword(user, "NewPass123!")).Returns("new-hash");
+
+        await _authService.ChangePasswordAsync("u1", "OldPass123!", "NewPass123!", "NewPass123!");
+
+        await ((Func<Task>)(() => RefreshAsync(phone))).Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Refresh_SessionOpenedBeforeMultiDeviceSupport_Continues()
+    {
+        var user = SetupSignIn();
+        var session = await SignInAsync();
+        user.RefreshToken = AuthService.HashToken(session.RefreshToken); // önceki sürümün sakladığı biçim
+        user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(1);
+
+        var act = () => RefreshAsync(session);
+
+        await act.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task Refresh_ExpiredSession_IsRejected()
+    {
+        var user = SetupSignIn();
+        var session = await SignInAsync();
+        user.RefreshToken = AuthService.HashToken(session.RefreshToken);
+        user.RefreshTokenExpiryTime = DateTime.UtcNow.AddMinutes(-1);
+
+        var act = () => RefreshAsync(session);
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Login_OnManyDevices_KeepsTheNewestAndFitsTheColumn()
+    {
+        var user = SetupSignIn();
+        var oldest = await SignInAsync();
+        LoginResponse newest = oldest;
+        for (var i = 0; i < 20; i++) newest = await SignInAsync();
+
+        user.RefreshToken.Length.Should().BeLessThanOrEqualTo(500);
+        await ((Func<Task>)(() => RefreshAsync(newest))).Should().NotThrowAsync();
+        await ((Func<Task>)(() => RefreshAsync(oldest))).Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Register_SameUsernameTakenMeanwhile_IsReportedAsTaken()
+    {
+        var request = new RegisterRequest
+        {
+            Username = "ayse",
+            Email = "ayse@example.com",
+            Password = "Password123!",
+            ConfirmPassword = "Password123!",
+            PhoneNumber = "+905551112233",
+            FirstName = "Ayşe",
+            LastName = "Yılmaz",
+            Role = Roles.Seller
+        };
+        _userRepositoryMock.SetupSequence(r => r.GetByUsernameAsync("ayse", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((User?)null)
+            .ReturnsAsync(new User { Username = "ayse" });
+        _userRepositoryMock.Setup(r => r.SaveAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateException());
+
+        var act = () => _authService.RegisterAsync(request);
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage(Messages.Auth.UsernameInUse);
     }
 }

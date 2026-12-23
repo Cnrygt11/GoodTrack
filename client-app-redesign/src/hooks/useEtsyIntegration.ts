@@ -1,111 +1,104 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, BASE_URL } from '../services/apiClient';
-import { EtsyConnectionInfo, EtsyOrderSyncResult } from '../types/api';
-import { extractErrorMessage } from '../utils/errorUtils';
-import { summarizeOrderSync } from '../utils/etsySyncSummary';
+import { useSearchParams } from 'react-router-dom';
+import { ROUTES } from '../constants/routes';
 import { useConfirm } from '../context/ConfirmContext';
 import { useSettings } from '../context/SettingsContext';
+import { api, BASE_URL } from '../services/apiClient';
+import type { Language, TranslationKey } from '../services/translations';
+import type { EtsyOrderSyncResult } from '../types/api';
+import { extractErrorMessage, isServerMessage } from '../utils/errorUtils';
+import { summarizeOrderSync } from '../utils/etsySyncSummary';
+import { catalogKeys } from './useCatalogData';
 import { creditsKeys } from './useCredits';
-import { waitingOrdersKey } from './useCreditAlert';
+import useEtsyShops, { etsyShopsKey } from './useEtsyShops';
+import { productKeys } from './useProductsData';
+import { waitingOrdersKey } from './useSellerAlert';
 
-export type { EtsyConnectionInfo };
+const webhookConfigKey = ['etsyWebhookConfig'] as const;
 
-/** React Query anahtarı — Etsy bağlantıları + platform webhook yapılandırması. */
-export const etsyKeys = {
-  integration: ['etsyIntegration'] as const,
+/** İşlemin sonucu; eşitlemede ikisi birden dolu olabilir (aktarılanlar ve aktarılamayanlar). */
+interface Outcome {
+  success?: string | null;
+  problem?: string | null;
+}
+
+type Task = 'connect' | 'disconnect' | 'listings' | 'orders';
+
+const FAILURE_TEXTS: Record<string, TranslationKey> = {
+  denied: 'etsyConnectDenied',
+  expired: 'etsyConnectExpired',
 };
 
-/**
- * Etsy entegrasyon durumunu yöneten hook. Sipariş aktarımı Etsy Open API üzerinden
- * PERİYODİK EŞİTLEME (polling) ile yapılır; Etsy'nin genel kullanıma açık webhook'u
- * bulunmadığından arayüzde webhook/imza-anahtarı yapılandırması sunulmaz.
- */
-export function useEtsyIntegration() {
+/** Etsy izin ekranından dönüşte sunucunun adrese eklediği sonuç. */
+function readCallback(
+  params: URLSearchParams,
+  t: (key: TranslationKey) => string,
+  language: Language,
+): Outcome {
+  const connected = params.get('etsy_connected');
+  if (connected === 'true') return { success: t('etsyShopLinked') };
+  if (connected !== 'false') return {};
+  // Adres çubuğundaki metin yalnız sunucunun bilinen bir mesajıysa gösterilir.
+  const message = params.get('error');
+  if (message && isServerMessage(message)) {
+    return { problem: extractErrorMessage(message, language) };
+  }
+  return { problem: t(FAILURE_TEXTS[params.get('reason') ?? ''] ?? 'etsyConnectFailed') };
+}
+
+/** Profildeki Etsy ekranı: mağaza bağlama ve kesme, katalog ve sipariş eşitleme. */
+export default function useEtsyIntegration() {
   const { t, language } = useSettings();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
+  const { shops, state } = useEtsyShops();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [outcome, setOutcome] = useState(() => readCallback(searchParams, t, language));
+  const [busyTask, setBusyTask] = useState<Task | null>(null);
 
-  const [connectLoading, setConnectLoading] = useState(false);
-  const [syncListingsLoading, setSyncListingsLoading] = useState(false);
-  const [syncOrdersLoading, setSyncOrdersLoading] = useState(false);
-  const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
-
-  const integrationQuery = useQuery({
-    queryKey: etsyKeys.integration,
-    queryFn: async () => {
-      const [connections, config] = await Promise.all([
-        api.getEtsyConnections(),
-        api.getEtsyWebhookConfig(),
-      ]);
-      return { connections: connections ?? [], platformConfigured: config?.platformConfigured ?? false };
-    },
+  const webhookQuery = useQuery({
+    queryKey: webhookConfigKey,
+    queryFn: () => api.getEtsyWebhookConfig(),
   });
 
-  const connections = integrationQuery.data?.connections ?? [];
-  const platformWebhookConfigured = integrationQuery.data?.platformConfigured ?? false;
-  const loading = integrationQuery.isPending;
-
-  // Sorgu hatası, aksiyon hatalarıyla aynı banner'da gösterilir.
-  const displayError = error
-    ?? (integrationQuery.isError
-      ? extractErrorMessage(integrationQuery.error, language)
-      : null);
-
-  const fetchConnectionInfo = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: etsyKeys.integration }).then(() => {}),
-    [queryClient],
-  );
-
+  const isCallback = searchParams.has('etsy_connected');
   useEffect(() => {
-    // Check URL parameters for OAuth result
-    const params = new URLSearchParams(window.location.search);
-    const hasError = params.get('etsy_connected') === 'false';
-    const errorMsg = params.get('error');
-    if (hasError && errorMsg) {
-      setError(extractErrorMessage(errorMsg));
-      window.history.replaceState(
-        {},
-        document.title,
-        window.location.pathname + '?tab=integrations',
-      );
-    } else if (params.get('etsy_connected') === 'true') {
-      const shopName = params.get('shop_name');
-      setActionSuccessMessage(
-        shopName
-          ? t('etsyShopLinked').replace('{shop}', decodeURIComponent(shopName))
-          : t('etsyShopLinkedDefault'),
-      );
-      window.history.replaceState(
-        {},
-        document.title,
-        window.location.pathname + '?tab=integrations',
-      );
-    }
-  }, [t]);
+    // Sayfa yenilenince eski sonuç yeniden gösterilmesin.
+    if (isCallback) setSearchParams({ tab: 'integrations' }, { replace: true });
+  }, [isCallback, setSearchParams]);
 
-  const connectEtsy = useCallback(async () => {
-    setConnectLoading(true);
-    setError(null);
+  const run = async (task: Task, job: () => Promise<Outcome>) => {
+    setBusyTask(task);
+    setOutcome({});
     try {
-      const callbackUrl = `${BASE_URL}/etsyauth/callback`; // must match Etsy developer dashboard's registered redirect_uri
-      const frontendUrl = `${window.location.origin}/seller/profile?tab=integrations`;
-
-      const result = await api.connectEtsy({ callbackUrl, frontendUrl });
-
-      if (result && result.oauthUrl) {
-        window.location.href = result.oauthUrl;
-      } else {
-        throw new Error('OAuth URL alınamadı.');
-      }
+      setOutcome(await job());
     } catch (err: unknown) {
-      setError(extractErrorMessage(err));
-      setConnectLoading(false);
+      setOutcome({ problem: extractErrorMessage(err, language) });
+    } finally {
+      setBusyTask(null);
+      // Etsy izni düştüyse sunucu bağlantıyı bu istekte kapatmış olabilir.
+      void queryClient.invalidateQueries({ queryKey: etsyShopsKey });
     }
-  }, []);
+  };
 
-  const disconnectShop = useCallback(async (shopId: string) => {
+  const connect = async () => {
+    setBusyTask('connect');
+    setOutcome({});
+    try {
+      const { oauthUrl } = await api.connectEtsy({
+        // Etsy uygulama ayarlarında kayıtlı adresle aynı ve tam adres olmalıdır.
+        callbackUrl: new URL(`${BASE_URL}/etsyauth/callback`, window.location.origin).toString(),
+        frontendUrl: `${window.location.origin}${ROUTES.sellerProfile}?tab=integrations`,
+      });
+      window.location.assign(oauthUrl); // Sayfadan çıkılıyor; düğme beklemede kalır.
+    } catch (err: unknown) {
+      setOutcome({ problem: extractErrorMessage(err, language) });
+      setBusyTask(null);
+    }
+  };
+
+  const disconnect = async (shopId: string) => {
     const accepted = await confirm({
       title: t('removeConnectionTitle'),
       message: t('etsyDisconnectConfirm'),
@@ -113,97 +106,61 @@ export function useEtsyIntegration() {
       isDestructive: true,
     });
     if (!accepted) return;
-    try {
+    await run('disconnect', async () => {
       await api.disconnectEtsyShop(shopId);
-      await fetchConnectionInfo();
-      queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
-      setActionSuccessMessage(t('etsyDisconnected'));
-      setTimeout(() => setActionSuccessMessage(null), 3000);
-    } catch (err: unknown) {
-      setError(extractErrorMessage(err));
-    }
-  }, [confirm, fetchConnectionInfo, queryClient, t]);
+      void queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
+      return { success: t('etsyDisconnected') };
+    });
+  };
 
-  const syncListings = useCallback(async () => {
-    setSyncListingsLoading(true);
-    setActionSuccessMessage(null);
-    setError(null);
-
-    try {
+  const syncListings = () =>
+    run('listings', async () => {
       await api.syncEtsyListings();
-      setActionSuccessMessage(t('etsyListingsImported'));
-      await fetchConnectionInfo();
-    } catch (err: unknown) {
-      setError(extractErrorMessage(err));
-    } finally {
-      setSyncListingsLoading(false);
-    }
-  }, [fetchConnectionInfo, t]);
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.catalog });
+      return { success: t('etsyListingsImported') };
+    });
 
-  const runOrderSync = useCallback(async (run: () => Promise<EtsyOrderSyncResult | null>) => {
-    setSyncOrdersLoading(true);
-    setActionSuccessMessage(null);
-    setError(null);
+  const reportOrders = (result: EtsyOrderSyncResult): Outcome => {
+    void queryClient.invalidateQueries({ queryKey: productKeys.products });
+    // Aktarılan her sipariş bir kredi düşürür.
+    void queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
+    void queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
+    return summarizeOrderSync(result, t);
+  };
 
-    try {
-      const res = await run();
-      if (!res) return;
-      const summary = summarizeOrderSync(res, t);
-      setActionSuccessMessage(summary.success);
-      setError(summary.warning);
-      // Aktarılan her sipariş bir kredi düşürür.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true }),
-        queryClient.invalidateQueries({ queryKey: waitingOrdersKey }),
-      ]);
-    } catch (err: unknown) {
-      setError(extractErrorMessage(err));
-    } finally {
-      setSyncOrdersLoading(false);
-    }
-  }, [queryClient, t]);
-
-  const syncOrders = useCallback(() => runOrderSync(api.syncEtsyOrders), [runOrderSync]);
+  const syncOrders = () => run('orders', async () => reportOrders(await api.syncEtsyOrders()));
 
   /** Kredi tutarı gösterilip onay alınmadan hiçbir eski sipariş aktarılmaz. */
-  const importOlderOrders = useCallback(
-    () =>
-      runOrderSync(async () => {
-        const preview = await api.previewOlderEtsyOrders();
-        const unassigned = preview.unassigned
-          ? t('etsyOlderUnassigned').replace('{count}', String(preview.unassigned))
-          : '';
-        if (preview.importable === 0) {
-          setActionSuccessMessage(`${t('etsyOlderNone')} ${unassigned}`.trim());
-          return null;
-        }
-        const message = t('etsyOlderConfirm')
-          .replaceAll('{count}', String(preview.importable))
-          .replace('{credits}', String(preview.credits));
-        const approved = await confirm({
-          title: t('etsyOlderTitle'),
-          message: `${message} ${unassigned}`.trim(),
-          confirmText: t('etsyOlderImport'),
-          isDestructive: false,
-        });
-        return approved ? api.importOlderEtsyOrders() : null;
-      }),
-    [confirm, runOrderSync, t],
-  );
+  const importOlderOrders = () =>
+    run('orders', async () => {
+      const preview = await api.previewOlderEtsyOrders();
+      const unassigned = preview.unassigned
+        ? t('etsyOlderUnassigned').replace('{count}', String(preview.unassigned))
+        : '';
+      if (preview.importable === 0)
+        return { success: `${t('etsyOlderNone')} ${unassigned}`.trim() };
+
+      const message = t('etsyOlderConfirm')
+        .replaceAll('{count}', String(preview.importable))
+        .replace('{credits}', String(preview.credits));
+      const approved = await confirm({
+        title: t('etsyOlderTitle'),
+        message: `${message} ${unassigned}`.trim(),
+        confirmText: t('etsyOlderImport'),
+        isDestructive: false,
+      });
+      return approved ? reportOrders(await api.importOlderEtsyOrders()) : {};
+    });
 
   return {
-    loading,
-    connections,
-    error: displayError,
-    setError,
-    connectLoading,
-    platformWebhookConfigured,
-    syncListingsLoading,
-    syncOrdersLoading,
-    actionSuccessMessage,
-    setActionSuccessMessage,
-    connectEtsy,
-    disconnectShop,
+    shops,
+    state,
+    outcome,
+    busyTask,
+    /** Sipariş bildirimleri kurulu: ödenen siparişler kendiliğinden gelir. */
+    ordersArriveAutomatically: webhookQuery.data?.platformConfigured ?? false,
+    connect,
+    disconnect,
     syncListings,
     syncOrders,
     importOlderOrders,

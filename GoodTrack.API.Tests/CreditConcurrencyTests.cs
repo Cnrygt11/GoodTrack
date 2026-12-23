@@ -86,7 +86,7 @@ public class CreditConcurrencyTests : IDisposable
             new PostgresProductRepository(_context), new PostgresCatalogRepository(_context),
             new PostgresUserRepository(_context), new PostgresUserConnectionRepository(_context),
             Mock.Of<INotificationService>(), storage.Object, Mock.Of<IImageCleanupService>(),
-            credits, _context, NullLogger<ProductService>.Instance);
+            credits, _context);
 
         var act = () => products.CreateOrderAsync("u1", "seller", new CreateProductDto { Code = "X", ManufacturerId = "m1" });
         await act.Should().ThrowAsync<InvalidOperationException>();
@@ -154,14 +154,11 @@ public class CreditConcurrencyTests : IDisposable
     }
 
     /// <summary>İlk kayıttan hemen önce aynı kullanıcı için rakip bir istek kayıt oluşturur.</summary>
-    private sealed class CompetingInsertRepository(ICreditsRepository inner, Func<AppDbContext> newContext) : ICreditsRepository
+    private sealed class CompetingInsertRepository(ICreditsRepository inner, Func<AppDbContext> newContext) : DelegatingCreditsRepository(inner)
     {
         private bool _competed;
 
-        public Task<UserCredit?> GetByUserIdAsync(string userId, CancellationToken cancellationToken = default)
-            => inner.GetByUserIdAsync(userId, cancellationToken);
-
-        public async Task SaveAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
+        public override async Task SaveAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
         {
             if (!_competed)
             {
@@ -170,8 +167,47 @@ public class CreditConcurrencyTests : IDisposable
                 await new CreditsService(new PostgresCreditsRepository(competitor)).GetOrCreateCreditsAsync(userCredit.UserId, cancellationToken);
             }
 
-            await inner.SaveAsync(userCredit, cancellationToken);
+            await base.SaveAsync(userCredit, cancellationToken);
         }
+    }
+
+    [Fact]
+    public async Task DeductForOrder_ManyOrdersAtTheSameTime_WaitsForItsTurnInsteadOfFailing()
+    {
+        await new CreditsService(new PostgresCreditsRepository(_context)).GetOrCreateCreditsAsync("u1");
+        var service = new CreditsService(new CompetingSpendRepository(new PostgresCreditsRepository(_context)));
+
+        var act = () => service.DeductForOrderAsync(new Product { Id = "o1", Code = "X", SellerId = "u1", CreatedAt = DateTime.UtcNow });
+
+        await act.Should().NotThrowAsync();
+        (await _context.UserCredits.AsNoTracking().SingleAsync()).Credits.Should().Be(4);
+    }
+
+    /// <summary>Kayıt kilitlenene kadar her kaydetme, araya giren başka bir siparişle çakışır.</summary>
+    private sealed class CompetingSpendRepository(ICreditsRepository inner) : DelegatingCreditsRepository(inner)
+    {
+        private bool _locked;
+
+        public override async Task LockAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
+        {
+            await base.LockAsync(userCredit, cancellationToken);
+            _locked = true;
+        }
+
+        public override Task SaveAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
+            => _locked ? base.SaveAsync(userCredit, cancellationToken) : throw new DbUpdateConcurrencyException();
+    }
+
+    private abstract class DelegatingCreditsRepository(ICreditsRepository inner) : ICreditsRepository
+    {
+        public Task<UserCredit?> GetByUserIdAsync(string userId, CancellationToken cancellationToken = default)
+            => inner.GetByUserIdAsync(userId, cancellationToken);
+
+        public virtual Task SaveAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
+            => inner.SaveAsync(userCredit, cancellationToken);
+
+        public virtual Task LockAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
+            => inner.LockAsync(userCredit, cancellationToken);
 
         public Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
             => inner.ReloadAsync(userCredit, cancellationToken);

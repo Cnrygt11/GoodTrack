@@ -11,6 +11,7 @@ using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Constants;
+using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.DTOs.Product;
 using GoodTrack.API.Infrastructure;
 using GoodTrack.API.Infrastructure.Repositories;
@@ -63,8 +64,7 @@ public class ProductServiceTests : IDisposable
             _imageStorageServiceMock.Object,
             Mock.Of<IImageCleanupService>(),
             _creditsService,
-            _context,
-            Mock.Of<Microsoft.Extensions.Logging.ILogger<ProductService>>());
+            _context);
     }
 
     public void Dispose()
@@ -102,15 +102,13 @@ public class ProductServiceTests : IDisposable
         await _creditsRepository.SaveAsync(userCredit);
 
         // Setup manufacturer validation mocks
-        var mfrUser = new User
+        var mfrUser = new UserDto
         {
             Id = mfrId,
             Username = "mfr_one",
             Role = Roles.Mfr
         };
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mfrUser);
+        SetupManufacturer(mfrUser);
 
         _userConnectionRepositoryMock
             .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
@@ -150,6 +148,27 @@ public class ProductServiceTests : IDisposable
         savedProduct!.Code.Should().Be("PROD-100");
     }
 
+    [Theory]
+    [InlineData(null, true)] // Satıcı kendi girdi: haberi var.
+    [InlineData(501L, false)] // Etsy'den kendiliğinden geldi: sekmede "yeni" sayılmalı.
+    public async Task CreateOrderAsync_OnlyOrdersFromEtsyStartUnreadForSeller(long? etsyTransactionId, bool isRead)
+    {
+        _context.Users.Add(new User { Id = "s1", Username = "seller_one", PasswordHash = "hash", Role = Roles.Seller });
+        await _context.SaveChangesAsync();
+        await _creditsRepository.SaveAsync(new UserCredit { UserId = "s1", Plan = SubscriptionPlan.Free, Credits = 5 });
+        SetupConnectedManufacturer();
+
+        var order = await _productService.CreateOrderAsync("s1", "seller_one", new CreateProductDto
+        {
+            Code = "KLP-1",
+            ManufacturerId = "m1",
+            ManufacturerName = "mfr_one",
+            EtsyTransactionId = etsyTransactionId
+        });
+
+        order.IsReadBySeller.Should().Be(isRead);
+    }
+
     [Fact]
     public async Task CreateOrderAsync_ImageStoreFails_ShouldRollbackCreditDeduction()
     {
@@ -178,15 +197,13 @@ public class ProductServiceTests : IDisposable
         await _creditsRepository.SaveAsync(userCredit);
 
         // Setup manufacturer validation mocks
-        var mfrUser = new User
+        var mfrUser = new UserDto
         {
             Id = mfrId,
             Username = "mfr_two",
             Role = Roles.Mfr
         };
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mfrUser);
+        SetupManufacturer(mfrUser);
 
         _userConnectionRepositoryMock
             .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
@@ -236,10 +253,8 @@ public class ProductServiceTests : IDisposable
         var userCredit = new UserCredit { UserId = sellerId, Plan = SubscriptionPlan.Free, Credits = 5 };
         await _creditsRepository.SaveAsync(userCredit);
 
-        var mfrUser = new User { Id = mfrId, Username = "mfr_three", Role = Roles.Mfr };
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mfrUser);
+        var mfrUser = new UserDto { Id = mfrId, Username = "mfr_three", Role = Roles.Mfr };
+        SetupManufacturer(mfrUser);
 
         _userConnectionRepositoryMock
             .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
@@ -272,9 +287,7 @@ public class ProductServiceTests : IDisposable
         var userCredit = new UserCredit { UserId = sellerId, Plan = SubscriptionPlan.Free, Credits = 5 };
         await _creditsRepository.SaveAsync(userCredit);
 
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
+        SetupManufacturer(null);
 
         var dto = new CreateProductDto
         {
@@ -369,6 +382,46 @@ public class ProductServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetProductSummary_CarriesThumbnailButNotTheFullImage()
+    {
+        SeedEtsyOrder();
+        await _context.Products.ExecuteUpdateAsync(order => order
+            .SetProperty(p => p.Image, "tam")
+            .SetProperty(p => p.ThumbnailImage, "kucuk"));
+
+        var result = await _productService.GetProductSummaryAsync("seller-pii", Roles.Seller, "order-pii");
+
+        result.Should().NotBeNull();
+        result!.Image.Should().BeNull();
+        result.ThumbnailImage.Should().Be("kucuk");
+        result.CustomerName.Should().Be("Ada Lovelace");
+    }
+
+    [Fact]
+    public async Task GetProductSummary_AsManufacturer_HidesCustomerNameAndAddress()
+    {
+        SeedEtsyOrder();
+
+        var result = await _productService.GetProductSummaryAsync("mfr-pii", Roles.Mfr, "order-pii");
+
+        result.Should().NotBeNull();
+        result!.CustomerName.Should().BeNull();
+        result.ShippingAddress.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("baska-satici", Roles.Seller)]
+    [InlineData("seller-pii", Roles.Mfr)]
+    [InlineData("mfr-pii", Roles.Seller)]
+    [InlineData("seller-pii", Roles.Admin)]
+    public async Task GetProductSummary_ForAnyoneButTheTwoParties_ReturnsNull(string userId, string role)
+    {
+        SeedEtsyOrder();
+
+        (await _productService.GetProductSummaryAsync(userId, role, "order-pii")).Should().BeNull();
+    }
+
+    [Fact]
     public async Task CancelOrder_TwoConcurrentRequests_RefundsOnlyOnce()
     {
         _context.Users.Add(new User { Id = "s1", Username = "s1", PasswordHash = "hash", Role = Roles.Seller });
@@ -396,8 +449,7 @@ public class ProductServiceTests : IDisposable
             Mock.Of<INotificationService>(),
             Mock.Of<IImageStorageService>(),
             Mock.Of<IImageCleanupService>(),
-            new CreditsService(new PostgresCreditsRepository(context)),
-            Mock.Of<Microsoft.Extensions.Logging.ILogger<OrderWorkflowService>>());
+            new CreditsService(new PostgresCreditsRepository(context)));
     }
 
     [Theory]
@@ -410,8 +462,7 @@ public class ProductServiceTests : IDisposable
     {
         _context.Products.Add(new Product { Id = "e1", Code = "OLD", SellerId = "s1", ManufacturerId = "m1", ManufacturerName = "Gerçek Ad", Status = status, CreatedAt = DateTime.UtcNow });
         await _context.SaveChangesAsync();
-        _userRepositoryMock.Setup(r => r.GetByIdAsync("m1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new User { Id = "m1", Username = "Gerçek Ad", Role = Roles.Mfr });
+        SetupManufacturer(new UserDto { Id = "m1", Username = "Gerçek Ad", Role = Roles.Mfr });
         _userConnectionRepositoryMock.Setup(r => r.AreConnectedAsync("s1", "m1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var dto = new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", ManufacturerName = "Sahte Ad" };
 
@@ -427,5 +478,54 @@ public class ProductServiceTests : IDisposable
         var saved = await _context.Products.AsNoTracking().SingleAsync(p => p.Id == "e1");
         saved.Code.Should().Be("NEW");
         saved.ManufacturerName.Should().Be("Gerçek Ad");
+    }
+
+    [Fact]
+    public async Task UpdateOrder_CatalogProductDeletedSince_SavesAndKeepsPicture()
+    {
+        SetupConnectedManufacturer();
+        _context.Products.Add(new Product
+        {
+            Id = "e1",
+            Code = "OLD",
+            SellerId = "s1",
+            ManufacturerId = "m1",
+            Status = OrderStatus.Broken,
+            CreatedAt = DateTime.UtcNow,
+            CatalogProductId = "deleted",
+            ThumbnailImage = "https://img/1.jpg"
+        });
+        await _context.SaveChangesAsync();
+
+        await _productService.UpdateProductAsync("s1", "e1", new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", CatalogProductId = "deleted" });
+
+        var saved = await _context.Products.AsNoTracking().SingleAsync(p => p.Id == "e1");
+        saved.Code.Should().Be("NEW");
+        saved.ThumbnailImage.Should().Be("https://img/1.jpg");
+    }
+
+    [Fact]
+    public async Task UpdateOrder_NewCatalogReferenceThatDoesNotExist_IsRejected()
+    {
+        SetupConnectedManufacturer();
+        _context.Products.Add(new Product { Id = "e1", Code = "OLD", SellerId = "s1", ManufacturerId = "m1", Status = OrderStatus.Awaiting, CreatedAt = DateTime.UtcNow });
+        await _context.SaveChangesAsync();
+
+        var act = () => _productService.UpdateProductAsync("s1", "e1", new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", CatalogProductId = "unknown" });
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    /// <summary>Açık hesaplar arasında yalnız bu üretici vardır; null ise üretici bulunamaz.</summary>
+    private void SetupManufacturer(UserDto? manufacturer)
+        => _userRepositoryMock
+            .Setup(r => r.GetActiveSummariesAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<string> ids, CancellationToken _) =>
+                manufacturer != null && ids.Contains(manufacturer.Id) ? new List<UserDto> { manufacturer } : new List<UserDto>());
+
+    private void SetupConnectedManufacturer()
+    {
+        SetupManufacturer(new UserDto { Id = "m1", Username = "Usta", Role = Roles.Mfr });
+        _userConnectionRepositoryMock.Setup(r => r.AreConnectedAsync("s1", "m1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
     }
 }

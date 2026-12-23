@@ -129,8 +129,7 @@ public sealed class PasswordResetService : IPasswordResetService
         user.PasswordResetTokenHash = null;
         user.PasswordResetExpiresAt = null;
         user.TokenVersion++;
-        user.RefreshToken = string.Empty;
-        user.RefreshTokenExpiryTime = null;
+        RefreshSessions.CloseAll(user);
         await _userRepository.SaveAsync(user, cancellationToken);
         _logger.LogInformation("User {UserId} reset their password with a reset link.", user.Id);
     }

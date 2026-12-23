@@ -1,12 +1,17 @@
 .cost {
   display: flex;
   justify-content: flex-end;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   margin: 24px 0 0;
   font-size: 0.9rem;
+  line-height: 1.5;
   color: var(--muted);
+}
+
+.cost svg {
+  flex: none;
+  margin-top: 3px;
 }
 
 .cost--empty {

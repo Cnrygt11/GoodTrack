@@ -53,7 +53,7 @@ public sealed class ProfileService : IProfileService
         }
 
         user.DeactivatedAt = DateTime.UtcNow;
-        user.RefreshToken = string.Empty; // mevcut oturum yenilenemez
+        RefreshSessions.CloseAll(user);
         await _userRepository.SaveAsync(user);
 
         // Etsy senkronu dursun: bağlantıları pasifleştir (webhook reddedilir, otomatik sync durur).
@@ -170,7 +170,7 @@ public sealed class ProfileService : IProfileService
             }
             user.Bio = dto.Bio ?? string.Empty;
             user.Address = dto.Address ?? string.Empty;
-            user.City = dto.City?.Trim().ToLower() ?? string.Empty;
+            user.City = dto.City?.Trim() ?? string.Empty;
             user.IsVisibleToSellers = dto.IsVisibleToSellers;
 
             // Keywords selection (up to 3 keywords)

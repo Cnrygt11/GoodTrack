@@ -24,9 +24,9 @@
 }
 
 .payment-modal-close-btn:hover {
-  background: rgba(239, 68, 68, 0.15);
-  color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.3);
+  background: var(--danger-glow);
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .payment-modal-header {
@@ -369,7 +369,7 @@
   border-radius: 8px;
   padding: 10px 12px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--field-font-size, 13px);
   transition: all 0.2s ease;
   font-family: inherit;
 }
@@ -410,9 +410,9 @@
 }
 
 .btn-pay-submit {
-  background: var(--accent-seller, #f59e0b);
+  background: var(--accent-seller);
   border: none;
-  color: #000000;
+  color: var(--color-on-accent);
   padding: 10px 20px;
   border-radius: 8px;
   font-size: 13px;
@@ -426,7 +426,7 @@
 }
 
 .btn-pay-submit:hover {
-  background: #fbbf24;
+  filter: brightness(1.1);
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
 }
@@ -566,48 +566,4 @@
 
 .animate-in {
   animation: fadeIn 0.3s ease-out;
-}
-
-/* Disabled Filter Card Styles for Free Plan */
-.smfr-filters-card--disabled {
-  opacity: 0.55;
-  pointer-events: none;
-  user-select: none;
-  cursor: not-allowed !important;
-}
-
-.filter-checkbox-item--disabled,
-.filter-toggle-item--disabled {
-  cursor: not-allowed !important;
-  color: var(--text-muted, #7c7c8a) !important;
-}
-
-/* Catalog Manufacturer Selection Dropdown Styling */
-.catalog-mfr-select {
-  flex: 1;
-  padding: 6px 10px;
-  font-size: 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background-color: var(--surface2) !important;
-  color: var(--text) !important;
-  cursor: pointer;
-  outline: none;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.catalog-mfr-select:focus {
-  border-color: var(--accent-seller);
-}
-
-.catalog-mfr-select option {
-  background-color: #1e1e2d !important; /* Windows/Chrome için koyu arka plan */
-  color: #f3f4f6 !important; /* Açık renk yazı */
-}
-
-.light-theme .catalog-mfr-select option {
-  background-color: #ffffff !important; /* Açık arka plan */
-  color: #111827 !important; /* Koyu renk yazı */
 }

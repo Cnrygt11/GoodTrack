@@ -45,6 +45,9 @@ public interface ICatalogRepository
     /// <summary>Verilen ürünleri İZLENEN entity olarak döner; değişiklikler <see cref="SaveChangesAsync"/> ile kaydedilir.</summary>
     Task<List<CatalogProduct>> GetTrackedByIdsAsync(string sellerId, IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
 
+    /// <summary>İki kullanıcının bağlantısı kesilirken satıcının kataloğundaki üretici atamalarını boşaltır; hangisinin satıcı olduğu fark etmez.</summary>
+    Task ClearManufacturerAsync(string userId, string otherUserId, CancellationToken cancellationToken = default);
+
     /// <summary>Yeni ürünü context'e ekler (SaveChangesAsync çağrılana kadar kalıcı olmaz).</summary>
     Task AddAsync(CatalogProduct product, CancellationToken cancellationToken = default);
 

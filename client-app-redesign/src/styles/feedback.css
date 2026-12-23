@@ -157,18 +157,6 @@
   box-shadow: 0 0 10px var(--accent-mfr-glow);
 }
 
-.feedback-error-alert {
-  background: var(--danger-glow);
-  border: 1px solid var(--danger);
-  color: var(--text);
-  padding: 10px 14px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.875rem;
-}
-
 .feedback-modal-footer {
   display: flex;
   justify-content: flex-end;
@@ -196,10 +184,6 @@
   font-size: 1.05rem;
   color: var(--text);
   margin-bottom: 8px;
-}
-
-.spinner {
-  animation: spin 1s linear infinite;
 }
 
 .btn-submit {

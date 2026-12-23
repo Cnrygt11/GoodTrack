@@ -3,18 +3,22 @@ import { useCreditPaymentHistory } from '../../hooks/useCreditHistory';
 import { useSettings } from '../../context/SettingsContext';
 import { CreditPayment } from '../../types/api';
 import { formatOrderDate } from '../../utils/dateFormat';
+import DataStatus from '../common/DataStatus';
 import Pagination from '../ui/Pagination';
-import HistoryState from './HistoryState';
 import styles from './CreditHistory.module.css';
 
 export default function CreditPaymentTable() {
-  const { language, t } = useSettings();
+  const { t } = useSettings();
   const [page, setPage] = useState(1);
-  const { data, error, isPending, refetch } = useCreditPaymentHistory(page);
-  const locale = language === 'tr' ? 'tr-TR' : 'en-US';
+  const { data, state } = useCreditPaymentHistory(page);
+  const locale = t('dateLocale');
 
   if (!data?.items.length) {
-    return <HistoryState isPending={isPending} error={error} onRetry={refetch} />;
+    return (
+      <DataStatus state={state}>
+        <p className={styles.empty}>{t('historyEmpty')}</p>
+      </DataStatus>
+    );
   }
 
   const title = (row: CreditPayment) => {

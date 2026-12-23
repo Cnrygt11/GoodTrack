@@ -1,26 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '../context/AuthContext';
-import { useSettings } from '../context/SettingsContext';
 import { api } from '../services/apiClient';
+import { toDataState } from '../utils/dataState';
 
-/** React Query anahtarı — tek sipariş detayı (SignalR güncellemeleri bu anahtarı da tazeleyebilir). */
+/** Canlı sipariş bildirimleri de bu anahtarı tazeler. */
 export const orderDetailKey = (id: string) => ['orderDetail', id] as const;
 
-export default function useOrderDetail(id: string | undefined) {
-  const { user } = useAuth();
-  const { t } = useSettings();
-
+export default function useOrderDetail(id: string) {
   const query = useQuery({
-    queryKey: orderDetailKey(id ?? ''),
-    queryFn: () => api.getProductById(id!),
-    enabled: Boolean(id),
+    queryKey: orderDetailKey(id),
+    queryFn: () => api.getProductById(id),
   });
-
-  return {
-    product: query.data ?? null,
-    loading: query.isPending && Boolean(id),
-    error: query.isError ? t('failedToLoadOrderDetails') : '',
-    user,
-    t,
-  };
+  return { order: query.data, state: toDataState(query) };
 }

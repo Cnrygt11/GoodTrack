@@ -284,13 +284,6 @@
   transform: scale(1.15);
 }
 
-.credits-page-loading {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 400px;
-}
-
 @keyframes fadeIn {
   from {
     opacity: 0;

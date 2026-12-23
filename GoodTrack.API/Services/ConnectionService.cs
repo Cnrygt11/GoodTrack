@@ -2,13 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.Models;
-using GoodTrack.API.Hubs;
 using GoodTrack.API.Constants;
 
 namespace GoodTrack.API.Services;
@@ -18,21 +16,21 @@ public sealed class ConnectionService : IConnectionService
     private readonly IUserRepository _userRepository;
     private readonly IConnectionRequestRepository _connectionRequestRepository;
     private readonly IUserConnectionRepository _userConnectionRepository;
+    private readonly ICatalogRepository _catalogRepository;
     private readonly INotificationService _notificationService;
-    private readonly ILogger<ConnectionService> _logger;
 
     public ConnectionService(
         IUserRepository userRepository,
         IConnectionRequestRepository connectionRequestRepository,
         IUserConnectionRepository userConnectionRepository,
-        INotificationService notificationService,
-        ILogger<ConnectionService> logger)
+        ICatalogRepository catalogRepository,
+        INotificationService notificationService)
     {
         _userRepository = userRepository;
         _connectionRequestRepository = connectionRequestRepository;
         _userConnectionRepository = userConnectionRepository;
+        _catalogRepository = catalogRepository;
         _notificationService = notificationService;
-        _logger = logger;
     }
 
     public async Task<List<UserDto>> GetConnectionsAsync(string userId)
@@ -48,32 +46,23 @@ public sealed class ConnectionService : IConnectionService
             .Distinct()
             .ToList();
 
-        // Tek toplu sorgu ile tüm bağlantı hedeflerini çek (N+1 sorgusundan kaçınmak için).
-        var targets = await _userRepository.GetByIdsAsync(targetIds);
-
-        return targets
-            .Select(t => new UserDto { Id = t.Id, Username = t.Username, Role = t.Role })
-            .ToList();
+        return await _userRepository.GetActiveSummariesAsync(targetIds);
     }
 
     public async Task RemoveConnectionAsync(string userId, string targetId)
     {
+        // Katalog önce temizlenir: atama kalırsa bu ürünlere gelen Etsy siparişleri oluşturulamaz.
+        await _catalogRepository.ClearManufacturerAsync(userId, targetId);
         await _userConnectionRepository.DeleteAsync(userId, targetId);
 
         // Real-time notification: connection removed
         await _notificationService.NotifyUsersAsync(new[] { userId, targetId }, SignalRMethods.ReceiveConnectionUpdate);
     }
 
-    public async Task<List<UserDto>> GetAvailableManufacturersAsync()
-    {
-        // Repository projeksiyonu zaten yalnız {Id, Username, Role} döner (base64 sütunları okumaz).
-        return await _userRepository.GetManufacturerSummariesAsync();
-    }
-
     public async Task SendConnectionRequestAsync(string senderId, string senderUsername, string senderRole, string targetUsername)
     {
         var receiver = await _userRepository.GetByUsernameAsync(targetUsername.Trim().ToLower());
-        if (receiver == null)
+        if (receiver == null || receiver.DeactivatedAt != null)
         {
             throw new KeyNotFoundException("Kullanıcı bulunamadı!");
         }
@@ -159,13 +148,19 @@ public sealed class ConnectionService : IConnectionService
             throw new UnauthorizedAccessException("Bu isteği kabul etme yetkiniz yok.");
         }
 
+        if (request.Status == ConnectionRequestStatus.Accepted)
+        {
+            return; // Çift tıklama: istek zaten kabul edildi.
+        }
+
         if (request.Status != ConnectionRequestStatus.Pending)
         {
             throw new ArgumentException(Messages.Connection.AlreadyProcessed);
         }
 
-        var user = await _userRepository.GetByIdAsync(receiverId);
-        var sender = await _userRepository.GetByIdAsync(request.SenderId);
+        var parties = await _userRepository.GetActiveSummariesAsync(new[] { receiverId, request.SenderId });
+        var user = parties.Find(p => p.Id == receiverId);
+        var sender = parties.Find(p => p.Id == request.SenderId);
 
         if (user == null || sender == null)
         {
@@ -191,15 +186,7 @@ public sealed class ConnectionService : IConnectionService
             throw new ArgumentException("Bağlantı yalnızca bir satıcı ile bir üretici arasında kurulabilir.");
         }
 
-        var areConnected = await _userConnectionRepository.AreConnectedAsync(sellerId, mfrId);
-        if (!areConnected)
-        {
-            await _userConnectionRepository.SaveAsync(new UserConnection
-            {
-                SellerId = sellerId,
-                ManufacturerId = mfrId
-            });
-        }
+        await ConnectAsync(sellerId, mfrId);
 
         request.Status = ConnectionRequestStatus.Accepted;
         await _connectionRequestRepository.SaveAsync(request);
@@ -207,6 +194,27 @@ public sealed class ConnectionService : IConnectionService
         // Real-time notification: connection request accepted (update both connections list and requests list)
         await _notificationService.NotifyUsersAsync(new[] { receiverId, request.SenderId }, SignalRMethods.ReceiveConnectionUpdate);
         await _notificationService.NotifyUsersAsync(new[] { receiverId, request.SenderId }, SignalRMethods.ReceiveConnectionRequest);
+    }
+
+    private async Task ConnectAsync(string sellerId, string manufacturerId)
+    {
+        if (await _userConnectionRepository.AreConnectedAsync(sellerId, manufacturerId))
+        {
+            return;
+        }
+
+        try
+        {
+            await _userConnectionRepository.SaveAsync(new UserConnection { SellerId = sellerId, ManufacturerId = manufacturerId });
+        }
+        catch (DbUpdateException)
+        {
+            // Kontrol ile kayıt arasında aynı bağlantıyı başka bir istek kurmuş olabilir (unique index). Başka bir hata yutulmaz.
+            if (!await _userConnectionRepository.AreConnectedAsync(sellerId, manufacturerId))
+            {
+                throw;
+            }
+        }
     }
 
     public async Task RejectConnectionRequestAsync(string receiverId, string requestId)

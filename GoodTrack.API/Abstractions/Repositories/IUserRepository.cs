@@ -9,15 +9,13 @@ namespace GoodTrack.API.Abstractions.Repositories;
 public interface IUserRepository
 {
     Task<User?> GetByIdAsync(string id, CancellationToken cancellationToken = default);
-    Task<List<User>> GetByIdsAsync(IEnumerable<string> ids, CancellationToken cancellationToken = default);
+
+    /// <summary>Açık (deaktive edilmemiş) hesapları yalnız {Id, Username, Role} ile döner; görsel sütunları okunmaz.</summary>
+    Task<List<UserDto>> GetActiveSummariesAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
+
     Task<User?> GetByUsernameAsync(string username, CancellationToken cancellationToken = default);
     Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Görünür üreticileri yalnız {Id, Username, Role} projeksiyonuyla döner — base64 avatar/galeri
-    /// sütunları DB'den okunmaz (bağlantı/liste akışları bu üç alandan fazlasını kullanmaz).
-    /// </summary>
-    Task<List<UserDto>> GetManufacturerSummariesAsync(CancellationToken cancellationToken = default);
     /// <summary>
     /// Görünür üreticileri offset ile sayfalı arar. Sonuç DB projeksiyonuyla döner: ağır
     /// <c>ProductImages</c> galerisi çekilmez (yalnız <see cref="UserProfileDto.GalleryCount"/>),

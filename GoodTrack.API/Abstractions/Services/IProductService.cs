@@ -15,5 +15,8 @@ public interface IProductService
     Task<ProductResponseDto> CreateOrderAsync(string sellerId, string userName, CreateProductDto orderDto, CancellationToken cancellationToken = default);
     Task<ProductResponseDto> UpdateProductAsync(string sellerId, string orderId, UpdateProductDto updatedOrderDto, CancellationToken cancellationToken = default);
     Task<ProductResponseDto?> GetProductByIdAsync(string userId, string role, string orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>Siparişin listedeki hâli: tam görsel taşımaz. Canlı bildirim gelince kart bununla yenilenir.</summary>
+    Task<ProductResponseDto?> GetProductSummaryAsync(string userId, string role, string orderId, CancellationToken cancellationToken = default);
     Task MarkStatusAsReadAsync(string userId, string role, string status);
 }

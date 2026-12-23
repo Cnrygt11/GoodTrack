@@ -1,108 +1,62 @@
-import React, { useState, useCallback } from 'react';
-import { useToast } from '../context/ToastContext';
+import { FormEvent, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
+import { useToast } from '../context/ToastContext';
 import { api } from '../services/apiClient';
 import { storeSession } from '../services/session';
-import { extractErrorMessage } from '../utils/errorUtils';
+import { isStrongPassword } from '../utils/validation';
+import useRequest from './useRequest';
 
+const REQUEST_KEY = 'password';
+const EMPTY = { current: '', next: '', confirmation: '' };
+
+/** İki adımlı şifre değişikliği: önce mevcut şifre doğrulanır, sonra yenisi yazılır. */
 export default function usePasswordChange() {
   const { showToast } = useToast();
   const { t } = useSettings();
+  const { request, busyKeys } = useRequest();
+  const [step, setStep] = useState<'verify' | 'renew' | null>(null);
+  const [values, setValues] = useState(EMPTY);
 
-  // Flow State: 'profile' | 'verify-password' | 'new-password'
-  const [flowStep, setFlowStep] = useState<'profile' | 'verify-password' | 'new-password'>('profile');
+  const close = () => {
+    setStep(null);
+    setValues(EMPTY);
+  };
 
-  // Password Input Fields
-  const [oldPassword, setOldPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  
-  // Show/Hide Password States
-  const [showOld, setShowOld] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const verify = async () => {
+    if (await request(REQUEST_KEY, () => api.verifyPassword(values.current))) setStep('renew');
+  };
 
-  const [actionLoading, setActionLoading] = useState(false);
-
-  const handleVerifyPassword = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!oldPassword.trim()) {
-      showToast(t('enterCurrentPasswordError'));
+  const renew = async () => {
+    const { current, next, confirmation } = values;
+    if (!isStrongPassword(next)) {
+      showToast(t('passwordLengthError'), true);
       return;
     }
-
-    try {
-      setActionLoading(true);
-      await api.verifyPassword(oldPassword);
-      setFlowStep('new-password');
-      showToast(t('passwordVerifiedMsg'));
-    } catch (err: unknown) {
-      showToast(extractErrorMessage(err));
-    } finally {
-      setActionLoading(false);
-    }
-  }, [oldPassword, t, showToast]);
-
-  const handleChangePassword = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newPassword || !confirmNewPassword) {
-      showToast(t('fillAllFieldsError'));
+    if (next !== confirmation) {
+      showToast(t('passwordMismatch'), true);
       return;
     }
-
-    if (newPassword.length < 6 || newPassword.length > 20) {
-      showToast(t('newPasswordLengthError'));
-      return;
-    }
-
-    if (newPassword !== confirmNewPassword) {
-      showToast(t('passwordMismatch'));
-      return;
-    }
-
-    try {
-      setActionLoading(true);
-      // Sunucu diğer oturumları kapatır ve bu cihaz için yeni token döner.
-      storeSession(await api.changePassword(oldPassword, newPassword, confirmNewPassword));
-      showToast(t('passwordChangeSuccess'));
-      // Reset flow
-      setOldPassword('');
-      setNewPassword('');
-      setConfirmNewPassword('');
-      setFlowStep('profile');
-    } catch (err: unknown) {
-      showToast(extractErrorMessage(err));
-    } finally {
-      setActionLoading(false);
-    }
-  }, [newPassword, confirmNewPassword, oldPassword, t, showToast]);
-
-  const handleCancelFlow = useCallback(() => {
-    setOldPassword('');
-    setNewPassword('');
-    setConfirmNewPassword('');
-    setFlowStep('profile');
-  }, []);
+    // Sunucu diğer oturumları kapatır ve bu cihaz için yeni token döner.
+    const isChanged = await request(REQUEST_KEY, async () =>
+      storeSession(await api.changePassword(current, next, confirmation)),
+    );
+    if (!isChanged) return;
+    showToast(t('passwordChangeSuccess'));
+    close();
+  };
 
   return {
-    flowStep,
-    setFlowStep,
-    oldPassword,
-    setOldPassword,
-    newPassword,
-    setNewPassword,
-    confirmNewPassword,
-    setConfirmNewPassword,
-    showOld,
-    setShowOld,
-    showNew,
-    setShowNew,
-    showConfirm,
-    setShowConfirm,
-    actionLoading,
-    handleVerifyPassword,
-    handleChangePassword,
-    handleCancelFlow,
+    step,
+    values,
+    change: (patch: Partial<typeof EMPTY>) => setValues((old) => ({ ...old, ...patch })),
+    isBusy: busyKeys.has(REQUEST_KEY),
+    start: () => setStep('verify'),
+    cancel: close,
+    submit: (e: FormEvent) => {
+      e.preventDefault();
+      void (step === 'verify' ? verify() : renew());
+    },
   };
 }
 
+export type PasswordChangeState = ReturnType<typeof usePasswordChange>;

@@ -1,52 +1,39 @@
 import { useMemo } from 'react';
-import { Package, Sparkles, Loader2 } from 'lucide-react';
+import { Loader2, Package, Sparkles } from 'lucide-react';
+import { useSettings } from '../../context/SettingsContext';
 import useCatalog from '../../hooks/useCatalog';
 import usePagination from '../../hooks/usePagination';
+import type { ExtraFieldDef } from '../../types/api';
+import type { DataState } from '../../utils/dataState';
+import DataStatus from '../common/DataStatus';
 import Pagination from '../ui/Pagination';
 import CatalogForm from './CatalogForm';
 import CatalogItemCard from './CatalogItemCard';
-import { ExtraFieldDef } from '../../services/apiClient';
 
 const PAGE_SIZE = 20;
 
 interface CatalogPageProps {
+  /** Ekleme formunun üretici ve alan verisi. */
+  formState: DataState;
   extraFieldDefs: ExtraFieldDef[];
   onOpenFieldModal: () => void;
   onRemoveField: (id: string) => Promise<void>;
 }
 
 export default function CatalogPage({
+  formState,
   extraFieldDefs,
   onOpenFieldModal,
   onRemoveField,
 }: CatalogPageProps) {
-  const {
-    connections,
-    catalogProducts,
-    t,
-    editingProduct,
-    productCode,
-    setProductCode,
-    mfrId,
-    setMfrId,
-    catalogImage,
-    imageFileName,
-    extraValues,
-    handleExtraValueChange,
-    actionLoading,
-    handleImageChange,
-    handleClearForm,
-    handleSubmit,
-    handleDelete,
-    syncEtsyLoading,
-    handleSyncEtsyListings,
-    handleAssignManufacturer,
-  } = useCatalog();
-
-  // En yeni ürün önce (mevcut davranış), ardından 20'şerlik sayfalama
-  const orderedProducts = useMemo(() => [...catalogProducts].reverse(), [catalogProducts]);
+  const { t } = useSettings();
+  const catalog = useCatalog();
+  const newestFirst = useMemo(
+    () => [...catalog.catalogProducts].reverse(),
+    [catalog.catalogProducts],
+  );
   const { pageItems, currentPage, totalPages, setCurrentPage } = usePagination(
-    orderedProducts,
+    newestFirst,
     PAGE_SIZE,
   );
 
@@ -58,70 +45,56 @@ export default function CatalogPage({
           <span className="seller-accent">{t('productCatalogTitlePart2')}</span>
         </h2>
         <button
+          type="button"
           className="btn-primary btn-etsy-sync"
-          onClick={handleSyncEtsyListings}
-          disabled={syncEtsyLoading}
+          onClick={catalog.importFromEtsy}
+          disabled={catalog.isImporting}
         >
-          {syncEtsyLoading ? (
-            <>
-              <Loader2 className="animate-spin" size={14} />
-              {t('etsyImportingListings')}
-            </>
+          {catalog.isImporting ? (
+            <Loader2 className="animate-spin" size={14} />
           ) : (
-            <>
-              <Sparkles size={14} />
-              {t('etsyImportListings')}
-            </>
+            <Sparkles size={14} />
           )}
+          {t(catalog.isImporting ? 'etsyImportingListings' : 'etsyImportListings')}
         </button>
       </div>
 
-      <CatalogForm
-        t={t}
-        editingProduct={editingProduct}
-        productCode={productCode}
-        setProductCode={setProductCode}
-        mfrId={mfrId}
-        setMfrId={setMfrId}
-        catalogImage={catalogImage}
-        imageFileName={imageFileName}
-        extraValues={extraValues}
-        onExtraValueChange={handleExtraValueChange}
-        actionLoading={actionLoading}
-        connections={connections}
-        onImageChange={handleImageChange}
-        onClearForm={handleClearForm}
-        onSubmit={handleSubmit}
-        extraFieldDefs={extraFieldDefs}
-        onOpenFieldModal={onOpenFieldModal}
-        onRemoveField={onRemoveField}
-      />
+      <DataStatus state={formState}>
+        <CatalogForm
+          form={catalog.form}
+          connections={catalog.connections}
+          extraFieldDefs={extraFieldDefs}
+          onOpenFieldModal={onOpenFieldModal}
+          onRemoveField={onRemoveField}
+        />
+      </DataStatus>
 
       <h2>
         {t('registeredCatalogProductsTitlePart1')}{' '}
         <span className="seller-accent">{t('registeredCatalogProductsTitlePart2')}</span>
       </h2>
 
-      <div className="product-list">
-        {catalogProducts.length === 0 ? (
+      <DataStatus state={catalog.state}>
+        {newestFirst.length === 0 ? (
           <div className="empty-state catalog-empty">
-            <div className="empty-icon">
-              <Package size={36} style={{ color: 'var(--muted)' }} />
-            </div>
+            <Package size={36} aria-hidden="true" />
             <p>{t('noCatalogProducts')}</p>
           </div>
         ) : (
-          pageItems.map((p) => (
-            <CatalogItemCard
-              key={p.id}
-              product={p}
-              connections={connections}
-              onAssignMfr={handleAssignManufacturer}
-              onDelete={handleDelete}
-            />
-          ))
+          <div className="product-list">
+            {pageItems.map((product) => (
+              <CatalogItemCard
+                key={product.id}
+                product={product}
+                connections={catalog.connections}
+                isBusy={catalog.busyKeys.has(product.id)}
+                onAssign={catalog.assignManufacturer}
+                onDelete={catalog.removeProduct}
+              />
+            ))}
+          </div>
         )}
-      </div>
+      </DataStatus>
 
       <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
     </div>

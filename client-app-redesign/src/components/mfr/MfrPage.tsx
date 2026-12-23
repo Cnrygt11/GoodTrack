@@ -1,73 +1,26 @@
-import { Factory, Package, Clock, CheckCircle2, XCircle, Play } from 'lucide-react';
-import useMfrOrders, { MfrTab } from '../../hooks/useMfrOrders';
-import usePagination from '../../hooks/usePagination';
-import Pagination from '../ui/Pagination';
-import MfrOrderCard from './MfrOrderCard';
-import DefectDetailsModal from './DefectDetailsModal';
-import BrokenReportModal from './BrokenReportModal';
+import { CheckCircle2, Clock, Play, XCircle } from 'lucide-react';
+import { useSettings } from '../../context/SettingsContext';
+import useMfrOrders from '../../hooks/useMfrOrders';
+import type { MfrTab } from '../../types/orders';
 import { ORDER_STATUS } from '../../utils/constants';
+import OrderList, { OrderTab } from '../orders/OrderList';
+import BrokenReportModal from './BrokenReportModal';
+import DefectDetailsModal from './DefectDetailsModal';
+import MfrOrderCard from './MfrOrderCard';
 
-const PAGE_SIZE = 20;
-
-function getTabIcon(tab: MfrTab) {
-  switch (tab) {
-    case ORDER_STATUS.AWAITING:
-      return <Clock size={20} />;
-    case ORDER_STATUS.PRODUCTION:
-      return <Play size={20} />;
-    case ORDER_STATUS.CORRECTED:
-    case ORDER_STATUS.COMPLETED:
-    case ORDER_STATUS.DELIVERED:
-      return <CheckCircle2 size={20} />;
-    case ORDER_STATUS.DEFECTIVE:
-      return <XCircle size={20} />;
-    default:
-      return <Package size={20} />;
-  }
-}
+const TABS: readonly (OrderTab & { key: MfrTab })[] = [
+  { key: ORDER_STATUS.AWAITING, label: 'tabAwaiting', icon: <Clock size={20} /> },
+  { key: ORDER_STATUS.CORRECTED, label: 'tabCorrected', icon: <CheckCircle2 size={20} /> },
+  { key: ORDER_STATUS.PRODUCTION, label: 'tabProduction', icon: <Play size={20} /> },
+  { key: ORDER_STATUS.COMPLETED, label: 'tabCompleted', icon: <CheckCircle2 size={20} /> },
+  { key: ORDER_STATUS.DELIVERED, label: 'tabDelivered', icon: <CheckCircle2 size={20} /> },
+  { key: ORDER_STATUS.DEFECTIVE, label: 'tabIssuesMfr', icon: <XCircle size={20} /> },
+];
 
 export default function MfrPage() {
-  const {
-    t,
-    activeTab,
-    setActiveTab,
-    sortOrder,
-    setSortOrder,
-    orderSearch,
-    setOrderSearch,
-    selectedDefectProduct,
-    isDetailsModalOpen,
-    unseenIds,
-    badgeCounts,
-    openTimeline,
-    handleUpdateStatus,
-    handleMarkSingleAsSeen,
-    openDefectDetails,
-    closeDefectDetails,
-    isBrokenModalOpen,
-    closeBrokenModal,
-    handleBrokenSubmit,
-    handleRespondCancel,
-    actionLoading,
-    filteredProducts,
-  } = useMfrOrders();
-
-  // Aktif durum sekmesindeki siparişleri 20'şerlik sayfalara böl.
-  // Sekme veya sıralama değişince 1. sayfaya döner (resetKey).
-  const { pageItems, currentPage, totalPages, setCurrentPage } = usePagination(
-    filteredProducts,
-    PAGE_SIZE,
-    `${activeTab}|${sortOrder}|${orderSearch}`,
-  );
-
-  const tabs = [
-    { key: ORDER_STATUS.AWAITING, label: t('tabAwaiting') },
-    { key: ORDER_STATUS.CORRECTED, label: t('tabCorrected') },
-    { key: ORDER_STATUS.PRODUCTION, label: t('tabProduction') },
-    { key: ORDER_STATUS.COMPLETED, label: t('tabCompleted') },
-    { key: ORDER_STATUS.DELIVERED, label: t('tabDelivered') },
-    { key: ORDER_STATUS.DEFECTIVE, label: t('tabIssuesMfr') },
-  ];
+  const { t } = useSettings();
+  const orders = useMfrOrders();
+  const { unseen } = orders;
 
   return (
     <div id="mfr-screen" className="mfr-theme">
@@ -75,86 +28,31 @@ export default function MfrPage() {
         {t('productionDashboardTitlePart1')} {t('productionDashboardTitlePart2')}
       </h2>
 
-      <div className="order-filters">
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.key;
-          const count = badgeCounts[tab.key] || 0;
-          return (
-            <button key={tab.key} onClick={() => setActiveTab(tab.key)} aria-pressed={isActive}>
-              {getTabIcon(tab.key)}
-              {tab.label}
-              {count > 0 && <span>{count}</span>}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Orders List Header */}
-      <div className="order-toolbar">
-        <h3>
-          {t('orderListLabel')} <span>{tabs.find((t) => t.key === activeTab)?.label}</span>
-        </h3>
-
-        {/* Sort Selector */}
-        <div className="order-sort">
-          <input
-            type="text"
-            aria-label={t('orderSearchPlaceholder')}
-            value={orderSearch}
-            onChange={(e) => setOrderSearch(e.target.value)}
-            placeholder={t('orderSearchPlaceholder')}
+      <OrderList
+        tabs={TABS}
+        activeTab={orders.activeTab}
+        onTabChange={orders.setActiveTab}
+        countOf={unseen.countOf}
+        list={orders.list}
+        emptyHint={<p>{t('mfrFirstOrderHint')}</p>}
+        renderOrder={(order) => (
+          <MfrOrderCard
+            key={order.id}
+            product={order}
+            isUnseen={unseen.isFresh(order.id)}
+            onMarkSeen={unseen.dismiss}
+            isBusy={orders.busyIds.has(order.id)}
+            onUpdateStatus={orders.updateStatus}
+            onReportBroken={orders.openBrokenReport}
+            onOpenDefectDetails={orders.openDefectDetails}
+            onOpenTimeline={orders.openTimeline}
+            onRespondCancel={orders.respondToCancel}
           />
-          <label htmlFor="order-sort">{t('sortByDate')}</label>
-          <select
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value as 'desc' | 'asc')}
-            id="order-sort"
-          >
-            <option value="desc">{t('newestFirst')}</option>
-            <option value="asc">{t('oldestFirst')}</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="product-list">
-        {filteredProducts.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">
-              <Factory size={36} />
-            </div>
-            <p>{t('noOrdersInTab')}</p>
-          </div>
-        ) : (
-          pageItems.map((p) => (
-            <MfrOrderCard
-              key={p.id}
-              product={p}
-              activeTab={activeTab}
-              isUnseen={unseenIds[activeTab]?.includes(p.id) ?? false}
-              onUpdateStatus={handleUpdateStatus}
-              onMarkAsSeen={handleMarkSingleAsSeen}
-              onOpenDefectDetails={openDefectDetails}
-              onOpenTimeline={openTimeline}
-              onRespondCancel={handleRespondCancel}
-            />
-          ))
         )}
-      </div>
-
-      <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
-
-      <DefectDetailsModal
-        isOpen={isDetailsModalOpen}
-        onClose={closeDefectDetails}
-        product={selectedDefectProduct}
       />
 
-      <BrokenReportModal
-        isOpen={isBrokenModalOpen}
-        onClose={closeBrokenModal}
-        onSubmit={handleBrokenSubmit}
-        actionLoading={actionLoading}
-      />
+      <DefectDetailsModal {...orders.defectModal} />
+      {orders.brokenModal.isOpen && <BrokenReportModal {...orders.brokenModal} />}
     </div>
   );
 }

@@ -110,6 +110,18 @@ public sealed class PostgresCreditsRepository : ICreditsRepository
     }
 
     /// <inheritdoc />
+    public async Task LockAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
+    {
+        if (_context.Database.IsNpgsql()) // Testlerdeki SQLite satır kilidi bilmez, yazmaları zaten sıraya koyar.
+        {
+            await _context.Database.ExecuteSqlAsync(
+                $"SELECT 1 FROM user_credits WHERE user_id = {userCredit.UserId} FOR UPDATE", cancellationToken);
+        }
+
+        await ReloadAsync(userCredit, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
     {
         return _context.Entry(userCredit).ReloadAsync(cancellationToken);

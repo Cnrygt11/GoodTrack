@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -91,8 +92,7 @@ public sealed class AuthService : IAuthService
         var token = GenerateJwtToken(user);
         var refreshToken = GenerateRefreshToken();
 
-        user.RefreshToken = HashToken(refreshToken);
-        user.RefreshTokenExpiryTime = DateTime.UtcNow.Add(AuthTokenDefaults.RefreshTokenLifetime);
+        RefreshSessions.Open(user, HashToken(refreshToken), DateTime.UtcNow.Add(AuthTokenDefaults.RefreshTokenLifetime));
         await _userRepository.SaveAsync(user);
 
         return new LoginResponse
@@ -105,7 +105,7 @@ public sealed class AuthService : IAuthService
         };
     }
 
-    public async Task RegisterAsync(RegisterRequest request, string baseUrl)
+    public async Task RegisterAsync(RegisterRequest request)
     {
         if (request == null ||
             string.IsNullOrWhiteSpace(request.Username) ||
@@ -154,19 +154,7 @@ public sealed class AuthService : IAuthService
             throw new ArgumentException("Geçersiz rol! Sadece 'seller' veya 'mfr' olabilir.");
         }
 
-        // Check unique username
-        var existingUserByUsername = await _userRepository.GetByUsernameAsync(usernameClean);
-        if (existingUserByUsername != null)
-        {
-            throw new ArgumentException("Bu kullanıcı adı zaten alınmış!");
-        }
-
-        // Check unique email
-        var existingUserByEmail = await _userRepository.GetByEmailAsync(emailClean);
-        if (existingUserByEmail != null)
-        {
-            throw new ArgumentException(Messages.Auth.EmailInUse);
-        }
+        await EnsureAccountIsFreeAsync(usernameClean, emailClean);
 
         var user = new User
         {
@@ -182,7 +170,29 @@ public sealed class AuthService : IAuthService
 
         user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
 
-        await _userRepository.SaveAsync(user);
+        try
+        {
+            await _userRepository.SaveAsync(user);
+        }
+        catch (DbUpdateException)
+        {
+            // Kontrol ile kayıt arasında aynı ad veya e-posta alınmış olabilir (unique index). Başka bir hata yutulmaz.
+            await EnsureAccountIsFreeAsync(usernameClean, emailClean);
+            throw;
+        }
+    }
+
+    private async Task EnsureAccountIsFreeAsync(string username, string email)
+    {
+        if (await _userRepository.GetByUsernameAsync(username) != null)
+        {
+            throw new ArgumentException(Messages.Auth.UsernameInUse);
+        }
+
+        if (await _userRepository.GetByEmailAsync(email) != null)
+        {
+            throw new ArgumentException(Messages.Auth.EmailInUse);
+        }
     }
 
     public async Task<bool> VerifyPasswordAsync(string userId, string password)
@@ -228,6 +238,7 @@ public sealed class AuthService : IAuthService
         user.TokenVersion++;
         user.PasswordResetTokenHash = null;
         user.PasswordResetExpiresAt = null;
+        RefreshSessions.CloseAll(user);
         return await IssueSessionAsync(user);
     }
 
@@ -260,20 +271,15 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException("Kullanıcı bulunamadı / User not found");
         }
 
-        var hashedRequestToken = HashToken(request.RefreshToken);
-        if (user.RefreshToken != hashedRequestToken)
-        {
-            throw new UnauthorizedAccessException("Geçersiz refresh token / Invalid refresh token");
-        }
-
-        if (user.RefreshTokenExpiryTime == null || user.RefreshTokenExpiryTime <= DateTime.UtcNow)
-        {
-            throw new UnauthorizedAccessException("Refresh token süresi dolmuş / Refresh token has expired");
-        }
-
         if (!user.IsActive || user.DeactivatedAt != null)
         {
             throw new UnauthorizedAccessException(Messages.Auth.Unauthorized);
+        }
+
+        // Token tek kullanımlıktır: bu cihazın oturumu kapanır ve yenisiyle açılır.
+        if (!RefreshSessions.Close(user, HashToken(request.RefreshToken)))
+        {
+            throw new UnauthorizedAccessException("Geçersiz veya süresi dolmuş refresh token / Invalid or expired refresh token");
         }
 
         return await IssueSessionAsync(user);
@@ -287,14 +293,16 @@ public sealed class AuthService : IAuthService
             throw new KeyNotFoundException(Messages.Auth.UserNotFound);
         }
 
-        // Başka bir cihaz sonradan giriş yaptıysa kayıtlı token artık onundur; o oturuma dokunulmaz.
-        if (!string.IsNullOrEmpty(refreshToken) && user.RefreshToken != HashToken(refreshToken))
+        // Cihaz belliyse yalnız onun oturumu kapanır; diğer cihazlara dokunulmaz.
+        if (string.IsNullOrEmpty(refreshToken))
+        {
+            RefreshSessions.CloseAll(user);
+        }
+        else if (!RefreshSessions.Close(user, HashToken(refreshToken)))
         {
             return;
         }
 
-        user.RefreshToken = string.Empty;
-        user.RefreshTokenExpiryTime = null;
         await _userRepository.SaveAsync(user);
     }
 
@@ -319,8 +327,7 @@ public sealed class AuthService : IAuthService
         user.Role = Roles.Admin;
         user.TokenVersion++;
         // Eski rolü taşıyan oturum yenilenemesin; yeni rol bir sonraki girişte geçerli olur.
-        user.RefreshToken = string.Empty;
-        user.RefreshTokenExpiryTime = null;
+        RefreshSessions.CloseAll(user);
         await _userRepository.SaveAsync(user);
         return user.Username;
     }

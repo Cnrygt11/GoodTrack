@@ -1,119 +1,103 @@
-import React from 'react';
-import { ExtraFieldDef, ConnectionUser } from '../../services/apiClient';
-import { TranslationKey } from '../../services/translations';
+import { Camera, CheckCircle2, Loader2, Plus, Send } from 'lucide-react';
+import { useSettings } from '../../context/SettingsContext';
+import type { SellerOrderForm } from '../../hooks/useSellerOrderForm';
+import type { ConnectionUser, ExtraFieldDef } from '../../types/api';
+import ExtraFieldInputs from '../common/ExtraFieldInputs';
+import NoManufacturerNote from './NoManufacturerNote';
 import OrderCreditCost from './OrderCreditCost';
-import { Camera, Plus, Send, CheckCircle2, X, Loader2 } from 'lucide-react';
 
 interface OrderFormProps {
-  t: (key: TranslationKey) => string;
-  editingProduct: { code: string } | null;
-  productCode: string;
-  setProductCode: (v: string) => void;
-  autofillSuccess: boolean;
-  orderImage: string | null;
-  imageFileName: string;
-  onImageChange: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
-  orderText: string;
-  setOrderText: (v: string) => void;
-  mfrId: string;
-  setMfrId: (v: string) => void;
+  form: SellerOrderForm;
   connections: ConnectionUser[];
   extraFieldDefs: ExtraFieldDef[];
-  extraValues: Record<string, string>;
-  onExtraValueChange: (fieldId: string, val: string) => void;
   onRemoveField: (id: string) => Promise<void>;
   onOpenFieldModal: () => void;
-  actionLoading: boolean;
-  onClearForm: () => void;
-  onSetActiveTab: (tab: 'list' | 'create') => void;
-  onSubmit: (e: React.FormEvent) => Promise<void>;
 }
 
 export default function OrderForm({
-  t,
-  editingProduct,
-  productCode,
-  setProductCode,
-  autofillSuccess,
-  orderImage,
-  imageFileName,
-  onImageChange,
-  orderText,
-  setOrderText,
-  mfrId,
-  setMfrId,
+  form,
   connections,
   extraFieldDefs,
-  extraValues,
-  onExtraValueChange,
   onRemoveField,
   onOpenFieldModal,
-  actionLoading,
-  onClearForm,
-  onSetActiveTab,
-  onSubmit,
 }: OrderFormProps) {
+  const { t } = useSettings();
+  const { values, update, isEditing, isBusy } = form;
+
   return (
     <>
-      <h2>{editingProduct ? t('editOrderHeading') : t('createOrderHeading')}</h2>
+      <h2>{t(isEditing ? 'editOrderHeading' : 'createOrderHeading')}</h2>
+      <NoManufacturerNote />
 
       <div className="form-card">
         <h3>{t('productInfo')}</h3>
-        <form onSubmit={onSubmit}>
+        <form onSubmit={form.handleSubmit}>
           <div className="form-grid">
             <div className="form-group">
-              <label>{t('productCode')}</label>
+              <label htmlFor="order-code">{t('productCode')}</label>
               <input
+                id="order-code"
                 type="text"
                 placeholder={t('placeholderProductCode')}
-                value={productCode}
-                onChange={(e) => setProductCode(e.target.value)}
+                value={values.code}
+                onChange={(e) => update({ code: e.target.value })}
+                maxLength={100}
                 required
               />
-              {autofillSuccess && (
+              {form.isAutofilled && (
                 <span className="form-feedback-success">✓ {t('autofillMatch')}</span>
               )}
             </div>
 
             <div className="form-group">
-              <label>{t('productImage')}</label>
+              <label htmlFor="field-image">{t('productImage')}</label>
               <div className="image-upload-area">
-                <input type="file" accept="image/*" id="field-image" title={t('clickToUpload')} onChange={onImageChange} />
-                {!orderImage ? (
+                <input
+                  type="file"
+                  accept="image/*"
+                  id="field-image"
+                  title={t('clickToUpload')}
+                  onChange={(e) => form.changeImage(e.target)}
+                />
+                {values.image ? (
+                  <>
+                    <img className="image-preview" src={values.image} alt={t('productImage')} />
+                    <span className="filename-preview">{values.imageLabel}</span>
+                  </>
+                ) : (
                   <>
                     <div className="upload-icon">
                       <Camera size={24} />
                     </div>
                     <div className="upload-text">{t('clickToUpload')}</div>
                   </>
-                ) : (
-                  <>
-                    <img className="image-preview" src={orderImage} alt={t('productImage')} />
-                    <span className="filename-preview">{imageFileName.substring(0, 16)}...</span>
-                  </>
                 )}
               </div>
             </div>
 
-            {/* Yeni sipariş oluşturmada bu alan gösterilmez — kullanıcı özel bir bilgi
-                eklemek isterse aşağıdaki "ek özellik ekle" mekanizmasını kullanır.
-                Mevcut siparişlerde zaten kayıtlı bir metin olabileceğinden düzenleme
-                modunda alan görünmeye devam eder. */}
-            {editingProduct && (
+            {/* Yeni siparişte özel bilgi ek alanlarla girilir; kayıtlı siparişte metin olabilir. */}
+            {isEditing && (
               <div className="form-group">
-                <label>{t('customText')}</label>
+                <label htmlFor="order-text">{t('customText')}</label>
                 <input
+                  id="order-text"
                   type="text"
                   placeholder={t('enterTextPlaceholder')}
-                  value={orderText}
-                  onChange={(e) => setOrderText(e.target.value)}
+                  value={values.text}
+                  onChange={(e) => update({ text: e.target.value })}
+                  maxLength={1000}
                 />
               </div>
             )}
 
             <div className="form-group">
-              <label>{t('mfrToSend')}</label>
-              <select value={mfrId} onChange={(e) => setMfrId(e.target.value)} required>
+              <label htmlFor="order-mfr">{t('mfrToSend')}</label>
+              <select
+                id="order-mfr"
+                value={values.mfrId}
+                onChange={(e) => update({ mfrId: e.target.value })}
+                required
+              >
                 <option value="">{t('selectDefault')}</option>
                 {connections.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -124,49 +108,13 @@ export default function OrderForm({
             </div>
           </div>
 
-          {/* Dynamic Extra Fields */}
-          <div className="extra-fields">
-            {extraFieldDefs.map((def) => (
-              <div className="extra-field-row" key={def.id}>
-                <span className="field-label">{def.name}</span>
-                <span className="field-type">
-                  {def.type === 'text' ? t('orderFormFieldTypeText') : t('orderFormFieldTypeList')}
-                </span>
-
-                <div className="field-input">
-                  {def.type === 'text' ? (
-                    <input
-                      type="text"
-                      placeholder={t('enterField').replace('{name}', def.name)}
-                      value={extraValues[def.id] || ''}
-                      onChange={(e) => onExtraValueChange(def.id, e.target.value)}
-                    />
-                  ) : (
-                    <select
-                      value={extraValues[def.id] || ''}
-                      onChange={(e) => onExtraValueChange(def.id, e.target.value)}
-                    >
-                      <option value="">{t('selectDefault')}</option>
-                      {(def.options || []).map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  className="del-btn"
-                  onClick={() => onRemoveField(def.id)}
-                  title={t('removeTitle')}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
+          <ExtraFieldInputs
+            defs={extraFieldDefs}
+            values={values.extras}
+            onChange={form.setExtra}
+            onRemove={onRemoveField}
+            orderOnlyFields={form.orderOnlyFields}
+          />
 
           <button
             type="button"
@@ -178,31 +126,26 @@ export default function OrderForm({
           </button>
 
           {/* Düzenleme kredi harcamaz. */}
-          {!editingProduct && <OrderCreditCost />}
+          {!isEditing && <OrderCreditCost />}
 
           <div className="form-actions">
             <button
               type="button"
               className="btn-secondary"
-              onClick={() => {
-                onClearForm();
-                if (editingProduct) {
-                  onSetActiveTab('list');
-                }
-              }}
-              disabled={actionLoading}
+              onClick={isEditing ? form.cancelEdit : form.clear}
+              disabled={isBusy}
             >
-              {editingProduct ? t('cancelBtn') : t('clearBtn')}
+              {t(isEditing ? 'btnDiscard' : 'clearBtn')}
             </button>
-            <button type="submit" className="btn-primary btn-flex-inline" disabled={actionLoading}>
-              {actionLoading ? (
+            <button type="submit" className="btn-primary btn-flex-inline" disabled={isBusy}>
+              {isBusy ? (
                 <Loader2 className="animate-spin" size={16} />
-              ) : editingProduct ? (
+              ) : isEditing ? (
                 <CheckCircle2 size={16} />
               ) : (
                 <Send size={16} />
               )}
-              {editingProduct ? t('saveChanges') : t('sendToProduction')}
+              {t(isEditing ? 'saveChanges' : 'sendToProduction')}
             </button>
           </div>
         </form>

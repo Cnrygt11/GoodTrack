@@ -11,7 +11,15 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="auth-content">
-        <img className="parcel" src="/checklist.png" alt="" width="1254" height="1254" />
+        {/* Telefonda gizlenir; `lazy` olduğu için orada hiç indirilmez. */}
+        <img
+          className="parcel"
+          src="/checklist.webp"
+          alt=""
+          width="1254"
+          height="1254"
+          loading="lazy"
+        />
         <div className="auth-panel">{children}</div>
       </main>
 

@@ -141,8 +141,12 @@ public class ProductsController : BaseApiController
         return Ok(new ApiResponse<ProductResponseDto>(response, "Sipariş başarıyla güncellendi."));
     }
 
+    /// <summary>
+    /// Siparişin ayrıntısı. <paramref name="summary"/> verilirse listedeki hâli döner (tam görsel taşınmaz);
+    /// canlı bildirim gelince kart bununla yenilenir.
+    /// </summary>
     [HttpGet("{id}")]
-    public async Task<IActionResult> GetById(string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetById(string id, [FromQuery] bool summary = false, CancellationToken cancellationToken = default)
     {
         if (!TryGetCurrentUser(out var userId, out var role, out var authError)) return authError;
 
@@ -152,7 +156,9 @@ public class ProductsController : BaseApiController
         }
 
         _logger.LogInformation("User {UserId} is retrieving single production order details: {Id}", userId, id);
-        var response = await _productService.GetProductByIdAsync(userId, role, id, cancellationToken);
+        var response = summary
+            ? await _productService.GetProductSummaryAsync(userId, role, id, cancellationToken)
+            : await _productService.GetProductByIdAsync(userId, role, id, cancellationToken);
         if (response == null)
         {
             return NotFound(ApiResponse.Fail("Sipariş bulunamadı veya erişim yetkiniz yok."));

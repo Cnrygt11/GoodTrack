@@ -14,6 +14,7 @@ using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Configuration;
 using GoodTrack.API.DTOs.Common;
+using GoodTrack.API.Models;
 
 namespace GoodTrack.API.Controllers;
 
@@ -106,10 +107,10 @@ public class EtsyWebhookController : BaseApiController
             return BadRequest("Eksik payload verileri.");
         }
 
-        // 5. Bu ShopId'ye sahip aktif bağlantısı olan satıcıyı veri tabanından bul
-        var etsyConnection = await _connectionRepository.GetActiveByShopIdAsync(payload.ShopId, cancellationToken);
+        // 5. Mağazayı bağlamış satıcıları bul. Aynı mağaza birden çok GoodTrack hesabına bağlıysa hepsi bildirimi alır.
+        var connections = await _connectionRepository.GetActiveByShopIdAsync(payload.ShopId, cancellationToken);
 
-        if (etsyConnection == null)
+        if (connections.Count == 0)
         {
             _logger.LogWarning("Active Etsy connection not found for ShopId: {ShopId}. Webhook ignored.", payload.ShopId);
             return Ok(); // Etsy webhook'u iptal etmesin diye 200 döneriz.
@@ -118,8 +119,8 @@ public class EtsyWebhookController : BaseApiController
         // 6. İmzayı doğrula. Bu uç nokta [AllowAnonymous] olduğundan imza TEK koruma katmanıdır.
         //    Önce platform (uygulama) secret'ı, yoksa mağaza bazlı secret kullanılır.
         //    Hiçbiri yoksa istek ASLA işlenmez (güvenli varsayılan).
-        var signingSecret = ResolvePlatformSigningSecret() ?? etsyConnection.WebhookSigningSecret;
-        if (string.IsNullOrEmpty(signingSecret))
+        var platformSecret = ResolvePlatformSigningSecret();
+        if (connections.TrueForAll(c => string.IsNullOrEmpty(platformSecret ?? c.WebhookSigningSecret)))
         {
             _logger.LogError(
                 "No webhook signing secret available (neither platform-level Etsy:WebhookSigningSecret nor shop secret for ShopId: {ShopId}). Rejecting webhook — cannot verify authenticity.",
@@ -127,7 +128,9 @@ public class EtsyWebhookController : BaseApiController
             return Unauthorized("Webhook imza anahtarı yapılandırılmamış.");
         }
 
-        if (!VerifySignature(webhookId!, webhookTimestampStr!, rawBody, signingSecret, webhookSignature!))
+        var verified = connections.FindAll(c =>
+            VerifySignature(webhookId!, webhookTimestampStr!, rawBody, platformSecret ?? c.WebhookSigningSecret, webhookSignature!));
+        if (verified.Count == 0)
         {
             _logger.LogWarning("Webhook signature verification failed for ShopId: {ShopId}", payload.ShopId);
             return Unauthorized("Geçersiz imza (Signature mismatch).");
@@ -145,42 +148,46 @@ public class EtsyWebhookController : BaseApiController
             return Ok();
         }
 
+        // Resource URL'den sipariş (receipt) ID'sini çekelim. URL formatı:
+        // https://api.etsy.com/v3/application/shops/{YOUR_SHOP_ID}/receipts/{RECEIPT_ID}
+        if (!Uri.TryCreate(payload.ResourceUrl, UriKind.Absolute, out var resourceUri))
+        {
+            return BadRequest("Geçersiz kaynak adresi.");
+        }
+
+        var receiptId = resourceUri.Segments[^1].TrimEnd('/');
+        var allProcessed = true;
+        foreach (var connection in verified)
+        {
+            allProcessed &= await ProcessForSellerAsync(connection, receiptId, isPaid, cancellationToken);
+        }
+
+        // 500: Etsy başarısız teslimatı yeniden dener. İşlenmiş siparişler ikinci denemede tekrar oluşmaz.
+        return allProcessed ? Ok() : StatusCode(500, "Sipariş bildirimi tamamlanamadı.");
+    }
+
+    /// <summary>Bildirimi bir satıcı için işler. Etsy'nin bildirimi yeniden göndermesi gerekiyorsa false döner.</summary>
+    private async Task<bool> ProcessForSellerAsync(EtsyConnection connection, string receiptId, bool isPaid, CancellationToken cancellationToken)
+    {
         try
         {
-            // Resource URL'den sipariş (receipt) ID'sini çekelim. URL formatı:
-            // https://api.etsy.com/v3/application/shops/{YOUR_SHOP_ID}/receipts/{RECEIPT_ID}
-            var uri = new Uri(payload.ResourceUrl);
-            var receiptId = uri.Segments[^1].TrimEnd('/');
-
-            if (isPaid)
+            _logger.LogInformation("Processing Etsy webhook. Paid: {IsPaid}, ReceiptId: {ReceiptId}, Seller: {UserId}", isPaid, receiptId, connection.UserId);
+            if (!isPaid)
             {
-                _logger.LogInformation("Webhook triggered order paid processing. ReceiptId: {ReceiptId} for Seller: {UserId}", receiptId, etsyConnection.UserId);
-                var result = await _etsyService.ProcessEtsyOrderSyncAsync(etsyConnection.UserId, etsyConnection.EtsyShopId, receiptId, cancellationToken);
+                await _etsyService.ProcessEtsyOrderCancellationAsync(connection.UserId, connection.EtsyShopId, receiptId, cancellationToken);
+                return true;
+            }
 
-                // Kredi yetersizliğinden sipariş oluşturulamadıysa bilinçli olarak 500 dönülür:
-                // Etsy başarısız teslimatları yeniden dener; satıcı kredi yükleyince sipariş
-                // sonraki denemede (veya manuel eşitlemede) oluşur.
-                if (result.SkippedInsufficientCredits > 0)
-                {
-                    _logger.LogWarning(
-                        "Webhook order skipped due to insufficient credits; returning 500 so Etsy retries. Seller: {UserId}, Receipt: {ReceiptId}",
-                        etsyConnection.UserId, receiptId);
-                    return StatusCode(500, "Sipariş, satıcının kredisi yetersiz olduğu için oluşturulamadı.");
-                }
-            }
-            else
-            {
-                _logger.LogInformation("Webhook triggered order cancellation processing. ReceiptId: {ReceiptId} for Seller: {UserId}", receiptId, etsyConnection.UserId);
-                await _etsyService.ProcessEtsyOrderCancellationAsync(etsyConnection.UserId, etsyConnection.EtsyShopId, receiptId, cancellationToken);
-            }
+            // Kredi yetersizliğinde bilinçli olarak yeniden deneme istenir: satıcı kredi yükleyince sipariş
+            // sonraki denemede (veya manuel eşitlemede) oluşur.
+            var result = await _etsyService.ProcessEtsyOrderSyncAsync(connection.UserId, connection.EtsyShopId, receiptId, cancellationToken);
+            return result.SkippedInsufficientCredits == 0;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error processing webhook order event {EventType}.", payload.EventType);
-            return StatusCode(500, "Sipariş senkronizasyonu sırasında iç sunucu hatası oluştu.");
+            _logger.LogError(ex, "Error processing Etsy webhook for receipt {ReceiptId} of seller {UserId}.", receiptId, connection.UserId);
+            return false;
         }
-
-        return Ok();
     }
 
     private const string SigningSecretPrefix = "whsec_";
@@ -195,8 +202,13 @@ public class EtsyWebhookController : BaseApiController
     /// (Etsy, Svix altyapısını whitelabel başlıklarla kullanır.) Her iki biçim de desteklenir.
     /// Karşılaştırma timing attack'e karşı sabit zamanlıdır.
     /// </summary>
-    private bool VerifySignature(string webhookId, string timestamp, string rawBody, string signingSecret, string headerSignature)
+    private bool VerifySignature(string webhookId, string timestamp, string rawBody, string? signingSecret, string headerSignature)
     {
+        if (string.IsNullOrEmpty(signingSecret))
+        {
+            return false;
+        }
+
         try
         {
             // "whsec_" önekini at. Not: kalan base64 gövdesinde de '_' bulunabileceğinden Split('_') kullanılmaz.

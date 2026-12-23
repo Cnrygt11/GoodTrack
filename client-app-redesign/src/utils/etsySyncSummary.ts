@@ -5,7 +5,7 @@ import type { TranslationKey } from '../services/translations';
 export function summarizeOrderSync(
   result: EtsyOrderSyncResult,
   t: (key: TranslationKey) => string,
-): { success: string; warning: string | null } {
+): { success: string; problem: string | null } {
   const line = (key: TranslationKey, count: number) =>
     count > 0 ? [t(key).replace('{count}', String(count))] : [];
 
@@ -20,6 +20,6 @@ export function summarizeOrderSync(
   ];
   return {
     success: done.join(' ') || t('etsySyncNothingNew'),
-    warning: problems.join(' ') || null,
+    problem: problems.join(' ') || null,
   };
 }

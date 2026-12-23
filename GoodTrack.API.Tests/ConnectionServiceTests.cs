@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
@@ -23,7 +22,6 @@ public class ConnectionServiceTests
     private readonly Mock<IConnectionRequestRepository> _connectionRequestRepositoryMock;
     private readonly Mock<IUserConnectionRepository> _userConnectionRepositoryMock;
     private readonly Mock<INotificationService> _notificationServiceMock;
-    private readonly Mock<ILogger<ConnectionService>> _loggerMock;
     private readonly ConnectionService _connectionService;
 
     public ConnectionServiceTests()
@@ -32,14 +30,13 @@ public class ConnectionServiceTests
         _connectionRequestRepositoryMock = new Mock<IConnectionRequestRepository>();
         _userConnectionRepositoryMock = new Mock<IUserConnectionRepository>();
         _notificationServiceMock = new Mock<INotificationService>();
-        _loggerMock = new Mock<ILogger<ConnectionService>>();
 
         _connectionService = new ConnectionService(
             _userRepositoryMock.Object,
             _connectionRequestRepositoryMock.Object,
             _userConnectionRepositoryMock.Object,
-            _notificationServiceMock.Object,
-            _loggerMock.Object);
+            Mock.Of<ICatalogRepository>(),
+            _notificationServiceMock.Object);
     }
 
     [Fact]
@@ -53,7 +50,7 @@ public class ConnectionServiceTests
             new() { Id = "conn-1", SellerId = userId, ManufacturerId = targetId }
         };
 
-        var targetUser = new User
+        var targetUser = new UserDto
         {
             Id = targetId,
             Username = "target_user",
@@ -65,8 +62,8 @@ public class ConnectionServiceTests
             .ReturnsAsync(connections);
 
         _userRepositoryMock
-            .Setup(r => r.GetByIdsAsync(It.Is<IEnumerable<string>>(ids => ids.Contains(targetId)), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<User> { targetUser });
+            .Setup(r => r.GetActiveSummariesAsync(It.Is<IReadOnlyCollection<string>>(ids => ids.Contains(targetId)), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<UserDto> { targetUser });
 
         // Act
         var result = await _connectionService.GetConnectionsAsync(userId);
@@ -181,20 +178,18 @@ public class ConnectionServiceTests
             Status = "pending"
         };
 
-        var receiverUser = new User { Id = receiverId, Role = Roles.Seller };
-        var senderUser = new User { Id = senderId, Role = Roles.Mfr };
 
         _connectionRequestRepositoryMock
             .Setup(r => r.GetByIdAsync(requestId))
             .ReturnsAsync(request);
 
         _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(receiverId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(receiverUser);
-
-        _userRepositoryMock
-            .Setup(r => r.GetByIdAsync(senderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(senderUser);
+            .Setup(r => r.GetActiveSummariesAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<UserDto>
+            {
+                new() { Id = receiverId, Role = Roles.Seller },
+                new() { Id = senderId, Role = Roles.Mfr }
+            });
 
         _userConnectionRepositoryMock
             .Setup(r => r.AreConnectedAsync(receiverId, senderId, It.IsAny<CancellationToken>()))
@@ -211,29 +206,6 @@ public class ConnectionServiceTests
         _connectionRequestRepositoryMock.Verify(r => r.SaveAsync(request), Times.Once);
 
         _notificationServiceMock.Verify(n => n.NotifyUsersAsync(It.IsAny<IReadOnlyList<string>>(), It.Is<string>(m => m == "ReceiveConnectionUpdate" || m == "ReceiveConnectionRequest"), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.AtLeastOnce);
-    }
-
-    [Fact]
-    public async Task GetAvailableManufacturersAsync_ShouldOnlyReturnVisibleManufacturers()
-    {
-        // Arrange
-        // Repository görünürlük filtresini + projeksiyonu kendisi uygular; servis yalnız sonucu geçirir.
-        var summaries = new List<GoodTrack.API.DTOs.Auth.UserDto>
-        {
-            new() { Id = "mfr-1", Username = "visible_mfr", Role = Roles.Mfr },
-            new() { Id = "mfr-2", Username = "visible_mfr_2", Role = Roles.Mfr },
-        };
-
-        _userRepositoryMock
-            .Setup(r => r.GetManufacturerSummariesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(summaries);
-
-        // Act
-        var result = await _connectionService.GetAvailableManufacturersAsync();
-
-        // Assert
-        result.Should().HaveCount(2);
-        _userRepositoryMock.Verify(r => r.GetManufacturerSummariesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

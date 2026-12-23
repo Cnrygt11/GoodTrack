@@ -12,6 +12,7 @@ using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Constants;
+using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.Infrastructure;
 using GoodTrack.API.Infrastructure.Repositories;
 using GoodTrack.API.Models;
@@ -164,19 +165,53 @@ public class DirectoryOptimizationTests : IDisposable
             .Should().ThrowAsync<KeyNotFoundException>();
     }
 
-    [Fact]
-    public async Task GetManufacturerSummaries_ReturnsOnlyVisibleWithMinimalFields()
+    [Theory]
+    [InlineData("İstanbul", "İstanbul")]
+    [InlineData("İzmir", "İzmir")]
+    [InlineData("Iğdır", "Iğdır")]
+    [InlineData("Şanlıurfa", "Şanlıurfa")]
+    [InlineData("iğdır", "Iğdır")] // eski kayıtlar küçük harfle saklandı
+    [InlineData("şanlıurfa", "Şanlıurfa")]
+    public async Task Search_CityFilter_FindsCitiesWithTurkishLetters(string stored, string searched)
     {
-        _context.Users.Add(NewMfr("m1", "visible_mfr"));
-        _context.Users.Add(NewMfr("m2", "hidden_mfr", visible: false));
+        var mfr = NewMfr("m1", "mfr_one");
+        mfr.City = stored;
+        _context.Users.Add(mfr);
         await _context.SaveChangesAsync();
 
-        var summaries = await _repository.GetManufacturerSummariesAsync();
+        var (items, _) = await _repository.SearchManufacturersAsync(searched, null, null, null, 1, 10);
 
-        summaries.Should().ContainSingle();
-        var only = summaries.Single();
-        only.Id.Should().Be("m1");
-        only.Username.Should().Be("visible_mfr");
-        only.Role.Should().Be(Roles.Mfr);
+        items.Should().ContainSingle(i => i.Id == "m1");
+    }
+
+    [Fact]
+    public async Task UpdateProfile_KeepsCityAsChosen()
+    {
+        _context.Users.Add(NewMfr("m1", "mfr_one"));
+        await _context.SaveChangesAsync();
+
+        await _profileService.UpdateProfileAsync("m1", new UserProfileDto { FirstName = "Ali", LastName = "Usta", City = " Şanlıurfa " });
+
+        (await _profileService.GetProfileAsync("m1")).City.Should().Be("Şanlıurfa");
+    }
+
+    [Theory]
+    [InlineData("irem")]
+    [InlineData("İREM")]
+    [InlineData("IŞIK")]
+    [InlineData("ışık")]
+    [InlineData("İrem Işık")]
+    public async Task Search_NameFilter_IgnoresTurkishDottedAndDotlessI(string term)
+    {
+        var mfr = NewMfr("m1", "mfr_one");
+        mfr.FirstName = "İrem";
+        mfr.LastName = "Işık";
+        _context.Users.Add(mfr);
+        await _context.SaveChangesAsync();
+
+        // SQLite lower() yalnız ASCII çevirir; "Ş" içeren terimler bu yüzden kasası aynıyken denenir.
+        var (items, _) = await _repository.SearchManufacturersAsync(null, null, term.Replace('Ş', 'ş'), null, 1, 10);
+
+        items.Should().ContainSingle(i => i.Id == "m1");
     }
 }

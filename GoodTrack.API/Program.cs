@@ -84,9 +84,10 @@ try
     forwardedHeadersOptions.KnownProxies.Clear();
     app.UseForwardedHeaders(forwardedHeadersOptions);
 
+    // Hata ara katmanından önce durur: günlüğe istemcinin gördüğü durum kodu yazılır.
+    app.UseSerilogRequestLogging();
     app.UseMiddleware<GoodTrack.API.Middlewares.SecurityHeadersMiddleware>();
     app.UseMiddleware<GoodTrack.API.Middlewares.ExceptionHandlingMiddleware>();
-    app.UseMiddleware<GoodTrack.API.Middlewares.HttpLoggingMiddleware>();
 
     if (app.Environment.IsDevelopment())
     {
@@ -95,7 +96,6 @@ try
 
     app.UseRouting();
     app.UseCors("AllowFrontend");
-    app.UseSerilogRequestLogging();
     app.UseAuthentication();
     app.UseAuthorization();
     app.UseRateLimiter();
@@ -104,10 +104,18 @@ try
     app.MapHealthChecks("/health");
     app.MapHub<GoodTrack.API.Hubs.TrackingHub>("/hubs/tracking");
 
-    // Serve the SPA (React build output) from wwwroot with client-side routing fallback
+    // Serve the SPA (React build output) from wwwroot with client-side routing fallback.
+    // /assets altındaki dosya adları içerik özeti taşır ve hiç değişmez; diğerleri (index.html) her açılışta sorulur ki
+    // yeni sürüm hemen görünsün.
+    var staticFiles = new StaticFileOptions
+    {
+        OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
+            file.Context.Request.Path.StartsWithSegments("/assets") ? "public,max-age=31536000,immutable" : "no-cache"
+    };
     app.UseDefaultFiles();
-    app.UseStaticFiles();
-    app.MapFallbackToFile("index.html");
+    app.UseStaticFiles(staticFiles);
+    app.MapFallback("/api/{**path}", () => Results.NotFound(ApiResponse.Fail("İstenen adres bulunamadı.")));
+    app.MapFallbackToFile("index.html", staticFiles);
 
     app.Run();
 }

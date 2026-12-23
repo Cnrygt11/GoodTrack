@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Configuration;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Configuration;
 using GoodTrack.API.DTOs.Auth;
@@ -23,14 +22,12 @@ public class AuthController : BaseApiController
     private readonly IAuthService _authService;
     private readonly IPasswordResetService _passwordResetService;
     private readonly ILogger<AuthController> _logger;
-    private readonly IConfiguration _configuration;
 
-    public AuthController(IAuthService authService, IPasswordResetService passwordResetService, ILogger<AuthController> logger, IConfiguration configuration)
+    public AuthController(IAuthService authService, IPasswordResetService passwordResetService, ILogger<AuthController> logger)
     {
         _authService = authService;
         _passwordResetService = passwordResetService;
         _logger = logger;
-        _configuration = configuration;
     }
 
     /// <summary>
@@ -43,8 +40,7 @@ public class AuthController : BaseApiController
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
         _logger.LogInformation("Processing register request for username: {Username}", request.Username);
-        string baseUrl = $"{Request.Scheme}://{Request.Host}";
-        await _authService.RegisterAsync(request, baseUrl);
+        await _authService.RegisterAsync(request);
 
         return Created(string.Empty, ApiResponse.Ok("Kullanıcı başarıyla kaydedildi."));
     }

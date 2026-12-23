@@ -75,7 +75,7 @@ export function CreditGrantDialog({ user, busy, error, onSubmit, onCancel }: Pro
             {t('cancelDefaultBtn')}
           </button>
           <button type="submit" className="btn-primary" disabled={!valid || busy}>
-            {busy && <Loader2 size={16} className="spinner" />}
+            {busy && <Loader2 size={16} className="animate-spin" />}
             {t('grantCredits')}
           </button>
         </div>

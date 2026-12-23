@@ -19,9 +19,9 @@ export default function OrderCreditCost() {
       <span>
         {hasCredit
           ? t('orderCostNote').replace('{count}', String(balance))
-          : t('alertCreditsEmpty')}
+          : t('alertCreditsEmpty')}{' '}
+        {!hasCredit && <Link to={ROUTES.sellerCredits}>{t('alertGetCredits')}</Link>}
       </span>
-      {!hasCredit && <Link to={ROUTES.sellerCredits}>{t('alertGetCredits')}</Link>}
     </p>
   );
 }

@@ -41,20 +41,3 @@
     font-size: 13px;
   }
 }
-
-.seller-product-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 20px;
-  margin-bottom: 30px;
-}
-
-.seller-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 40px 0;
-  color: var(--muted);
-}

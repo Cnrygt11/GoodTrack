@@ -299,13 +299,14 @@ public static class ServiceCollectionExtensions
 
             // Sliding window: Etsy senkronu 20-30 siparişi tek seferde oluşturabilir ve her biri
             // SignalR üzerinden istemciye tekil sipariş fetch'i tetikler; fixed window bu meşru
-            // burst'leri pencere kenarlarında 429'layabilir. 120/dk + 6 segment burst'ü emer.
+            // burst'leri pencere kenarlarında 429'layabilir. Bir sayfa açılışı yaklaşık 10 istektir;
+            // 240/dk + 6 segment, sayfalar arasında hızlı gezinirken de yeterlidir.
             options.AddPolicy("api-general", httpContext =>
             {
                 var partitionKey = RateLimitPartitioners.ResolveUserOrIpPartitionKey(httpContext);
                 return RateLimitPartition.GetSlidingWindowLimiter(partitionKey, _ => new SlidingWindowRateLimiterOptions
                 {
-                    PermitLimit = 120,
+                    PermitLimit = 240,
                     Window = TimeSpan.FromMinutes(1),
                     SegmentsPerWindow = 6,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,

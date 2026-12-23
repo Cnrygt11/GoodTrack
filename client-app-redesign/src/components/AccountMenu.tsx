@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import useCredits from '../hooks/useCredits';
+import useDismiss from '../hooks/useDismiss';
 import { ROUTES } from '../constants/routes';
 import { User, ChevronDown, Users, Coins, UserCircle, Archive } from 'lucide-react';
 
@@ -20,31 +21,12 @@ export default function AccountMenu({ hasNewRequests }: AccountMenuProps) {
   const { user } = useAuth();
   const { t } = useSettings();
   const navigate = useNavigate();
-  const { balance, isLow, plan, isLoading: creditsLoading } = useCredits();
+  const { balance, isLow, isLoaded, plan } = useCredits();
 
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Close on outside click or Escape.
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointer = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-
-    document.addEventListener('mousedown', handlePointer);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handlePointer);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), containerRef);
 
   if (!user) return null;
 
@@ -105,7 +87,7 @@ export default function AccountMenu({ hasNewRequests }: AccountMenuProps) {
               <span
                 className={`account-menu-credits-value ${isLow ? 'account-menu-credits-value--low' : ''}`}
               >
-                {creditsLoading ? '…' : `${plan} · ${balance} ${t('navCredits')}`}
+                {isLoaded ? `${plan} · ${balance} ${t('navCredits')}` : '…'}
               </span>
             </button>
           )}

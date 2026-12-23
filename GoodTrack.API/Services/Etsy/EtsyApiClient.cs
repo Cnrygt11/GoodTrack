@@ -225,25 +225,6 @@ public sealed class EtsyApiClient : IEtsyApiClient
         return JsonSerializer.Deserialize<EtsyBatchInventoryContainer>(json, EtsyJsonOptions);
     }
 
-    public async Task<string> DownloadImageAsBase64Async(string imageUrl, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrEmpty(imageUrl))
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            var imageBytes = await _httpClient.GetByteArrayAsync(imageUrl, cancellationToken);
-            return $"data:image/jpeg;base64,{Convert.ToBase64String(imageBytes)}";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to download listing image from {ImageUrl}", imageUrl);
-            return string.Empty;
-        }
-    }
-
     // NOT (Etsy API Terms): Receipt/sipariş yanıtları alıcı kişisel verisi (isim, adres) içerir.
     // Bu veriler BİLİNÇLİ olarak önbelleğe alınmaz; her seferinde canlı çekilir.
     public async Task<EtsyReceipt?> GetReceiptAsync(string shopId, string receiptId, EtsyCredentials credentials, CancellationToken cancellationToken = default)

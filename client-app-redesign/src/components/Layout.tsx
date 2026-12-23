@@ -8,7 +8,7 @@ import { DisplayControls, Wordmark } from './common/Brand';
 import { Package, Users, LogOut, Search } from 'lucide-react';
 import FeedbackModal from './ui/FeedbackModal';
 import AccountMenu from './AccountMenu';
-import CreditAlertBanner from './credits/CreditAlertBanner';
+import SellerAlertBanner from './seller/SellerAlertBanner';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -131,7 +131,7 @@ export default function Layout({ children }: LayoutProps) {
       </header>
 
       <main className="main-content">
-        {user.role === 'seller' && <CreditAlertBanner />}
+        {user.role === 'seller' && <SellerAlertBanner />}
         {children}
       </main>
       {user.role !== 'admin' && <FeedbackModal />}

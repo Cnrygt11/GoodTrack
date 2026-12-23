@@ -41,7 +41,6 @@ public class EtsyConnectionsSecretTests : IDisposable
 
         _controller = new EtsySyncController(
             _etsyServiceMock.Object,
-            Mock.Of<IProductService>(),
             new ConfigurationBuilder().Build(),
             Mock.Of<ILogger<EtsySyncController>>());
 

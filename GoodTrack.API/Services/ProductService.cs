@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Models;
@@ -28,7 +28,6 @@ public sealed class ProductService : IProductService
     private readonly IImageCleanupService _imageCleanupService;
     private readonly ICreditsService _creditsService;
     private readonly AppDbContext _context;
-    private readonly ILogger<ProductService> _logger;
 
     public ProductService(
         IProductRepository productRepository,
@@ -39,8 +38,7 @@ public sealed class ProductService : IProductService
         IImageStorageService imageStorageService,
         IImageCleanupService imageCleanupService,
         ICreditsService creditsService,
-        AppDbContext context,
-        ILogger<ProductService> logger)
+        AppDbContext context)
     {
         _productRepository = productRepository;
         _catalogRepository = catalogRepository;
@@ -51,13 +49,12 @@ public sealed class ProductService : IProductService
         _imageCleanupService = imageCleanupService;
         _creditsService = creditsService;
         _context = context;
-        _logger = logger;
     }
 
-    private async Task<User> ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
+    private async Task<UserDto> ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
     {
-        var manufacturer = await _userRepository.GetByIdAsync(manufacturerId, cancellationToken);
-        if (manufacturer == null || !manufacturer.Role.Equals(Roles.Mfr, StringComparison.OrdinalIgnoreCase))
+        var manufacturer = (await _userRepository.GetActiveSummariesAsync(new[] { manufacturerId }, cancellationToken)).SingleOrDefault();
+        if (manufacturer == null || manufacturer.Role != Roles.Mfr)
         {
             throw new ArgumentException("Seçilen üretici bulunamadı veya geçersiz.");
         }
@@ -74,19 +71,13 @@ public sealed class ProductService : IProductService
     private static void ValidateImageSize(string? base64Image, string fieldName = "Görsel")
         => ImageLimits.ValidateImageSize(base64Image, fieldName);
 
-    /// <summary>
-    /// Katalog görsel referansını doğrular: katalog ürünü var olmalı ve satıcıya ait olmalı.
-    /// Döndürülen katalog ürünü thumbnail fallback'i için kullanılır.
-    /// </summary>
-    private async Task<CatalogProduct> ValidateCatalogReferenceAsync(string sellerId, string catalogProductId, CancellationToken cancellationToken = default)
+    /// <summary>Katalog görsel referansı var olan ve satıcıya ait bir ürünü göstermelidir.</summary>
+    private static void EnsureOwnCatalogProduct([NotNull] CatalogProduct? catalogProduct, string sellerId)
     {
-        var catalogProduct = await _catalogRepository.GetByIdAsync(catalogProductId, cancellationToken);
         if (catalogProduct == null || catalogProduct.SellerId != sellerId)
         {
             throw new ArgumentException("Referans verilen katalog ürünü bulunamadı.");
         }
-
-        return catalogProduct;
     }
 
     /// <summary>
@@ -181,7 +172,8 @@ public sealed class ProductService : IProductService
         string? thumbnail = dto.ThumbnailImage;
         if (!string.IsNullOrWhiteSpace(dto.CatalogProductId))
         {
-            var catalogProduct = await ValidateCatalogReferenceAsync(sellerId, dto.CatalogProductId, cancellationToken);
+            var catalogProduct = await _catalogRepository.GetByIdAsync(dto.CatalogProductId, cancellationToken);
+            EnsureOwnCatalogProduct(catalogProduct, sellerId);
             image = null;
             thumbnail = ResolveCatalogThumbnail(dto.ThumbnailImage, catalogProduct);
         }
@@ -210,7 +202,8 @@ public sealed class ProductService : IProductService
             IsPendingApproval = true,
             Completed = false,
             IsDefective = false,
-            IsReadBySeller = true,
+            // Satıcının kendi girdiği sipariş okunmuştur; Etsy'den kendiliğinden gelen yeni sayılır.
+            IsReadBySeller = dto.EtsyTransactionId == null,
             IsReadByMfr = false,
             Logs = new List<OrderLog>
             {
@@ -298,10 +291,16 @@ public sealed class ProductService : IProductService
         if (!string.IsNullOrWhiteSpace(dto.CatalogProductId))
         {
             // Katalog referansı (korunuyor ya da yeni kuruluyor): tam görsel siparişte tutulmaz.
-            var catalogProduct = await ValidateCatalogReferenceAsync(sellerId, dto.CatalogProductId, cancellationToken);
-            existing.CatalogProductId = dto.CatalogProductId;
+            // Ürün sonradan katalogdan silinmişse siparişin kendi referansı ve küçük görseli korunur.
+            var catalogProduct = await _catalogRepository.GetByIdAsync(dto.CatalogProductId, cancellationToken);
+            if (catalogProduct != null || dto.CatalogProductId != existing.CatalogProductId)
+            {
+                EnsureOwnCatalogProduct(catalogProduct, sellerId);
+                existing.CatalogProductId = dto.CatalogProductId;
+                existing.ThumbnailImage = ResolveCatalogThumbnail(dto.ThumbnailImage, catalogProduct);
+            }
+
             existing.Image = null;
-            existing.ThumbnailImage = ResolveCatalogThumbnail(dto.ThumbnailImage, catalogProduct);
             if (!string.IsNullOrEmpty(oldImage))
             {
                 await _imageCleanupService.DeleteOrderImageIfUnusedAsync(oldImage, sellerId, orderId);
@@ -392,6 +391,15 @@ public sealed class ProductService : IProductService
         }
 
         return response;
+    }
+
+    public async Task<ProductResponseDto?> GetProductSummaryAsync(string userId, string role, string orderId, CancellationToken cancellationToken = default)
+    {
+        if (role != Roles.Seller && role != Roles.Mfr) return null;
+
+        var summary = await _productRepository.GetSummaryAsync(orderId, userId, asSeller: role == Roles.Seller, cancellationToken);
+        if (summary != null) MaskCustomerInfoForManufacturer(role, new[] { summary });
+        return summary;
     }
 
     public async Task MarkStatusAsReadAsync(string userId, string role, string status)

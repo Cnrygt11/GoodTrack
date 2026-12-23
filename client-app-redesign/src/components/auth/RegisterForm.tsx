@@ -1,229 +1,134 @@
-import React, { useState } from 'react';
+import { ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { TranslationKey } from '../../services/translations';
+import { Loader2 } from 'lucide-react';
+import { ROUTES } from '../../constants/routes';
+import { useSettings } from '../../context/SettingsContext';
+import useRegister, { type RegisterValues } from '../../hooks/useRegister';
+import PasswordInput from '../common/PasswordInput';
+import AuthField from './AuthField';
 
-interface RegisterFormProps {
-  t: (key: TranslationKey) => string;
-  firstName: string;
-  setFirstName: (v: string) => void;
-  lastName: string;
-  setLastName: (v: string) => void;
-  regUsername: string;
-  setRegUsername: (v: string) => void;
-  regEmail: string;
-  setRegEmail: (v: string) => void;
-  countryCode: string;
-  setCountryCode: (v: string) => void;
-  phoneBody: string;
-  setPhoneBody: (v: string) => void;
-  regPassword: string;
-  setRegPassword: (v: string) => void;
-  regConfirm: string;
-  setRegConfirm: (v: string) => void;
-  regRole: 'seller' | 'mfr';
-  setRegRole: (v: 'seller' | 'mfr') => void;
-  onSubmit: (e: React.FormEvent) => void;
-  submitting: boolean;
-  getFieldClassName: (fieldName: string) => string;
-  getSelectClassName: (fieldName: string) => string;
-  formErrors: Record<string, string>;
-  showErrors: boolean;
-}
+const COUNTRY_CODES = [
+  { code: '+90', flag: '🇹🇷' },
+  { code: '+1', flag: '🇺🇸' },
+  { code: '+44', flag: '🇬🇧' },
+  { code: '+49', flag: '🇩🇪' },
+  { code: '+33', flag: '🇫🇷' },
+  { code: '+39', flag: '🇮🇹' },
+  { code: '+34', flag: '🇪🇸' },
+  { code: '+994', flag: '🇦🇿' },
+];
 
-export default function RegisterForm({
-  t,
-  firstName,
-  setFirstName,
-  lastName,
-  setLastName,
-  regUsername,
-  setRegUsername,
-  regEmail,
-  setRegEmail,
-  countryCode,
-  setCountryCode,
-  phoneBody,
-  setPhoneBody,
-  regPassword,
-  setRegPassword,
-  regConfirm,
-  setRegConfirm,
-  regRole,
-  setRegRole,
-  onSubmit,
-  submitting,
-  getFieldClassName,
-  getSelectClassName,
-  formErrors,
-  showErrors,
-}: RegisterFormProps) {
-  const [showRegPassword, setShowRegPassword] = useState(false);
+export default function RegisterForm() {
+  const { t } = useSettings();
+  const { values, errors, change, submit, isBusy } = useRegister();
+
+  const field = (name: keyof RegisterValues) => ({
+    value: values[name],
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      change(name, e.target.value),
+    className: `auth-input-field${errors[name] ? ' has-error' : ''}`,
+    'aria-invalid': Boolean(errors[name]),
+  });
+  const errorText = (name: keyof RegisterValues) => {
+    const key = errors[name];
+    return key && t(key);
+  };
 
   return (
-    <form onSubmit={onSubmit} noValidate className="auth-form">
+    <form onSubmit={submit} noValidate>
       <div className="auth-heading">
         <h1>{t('registerTitle')}</h1>
         <p>{t('registerSubtitle')}</p>
       </div>
 
-      {/* Name Row */}
       <div className="auth-grid-2">
-        <div className="auth-field">
-          <label htmlFor="reg-firstname">{t('firstNameLabel')}</label>
+        <AuthField id="reg-firstname" label={t('firstNameLabel')} error={errorText('firstName')}>
           <input
+            {...field('firstName')}
             id="reg-firstname"
             type="text"
             autoComplete="given-name"
             placeholder={t('firstNamePlaceholder')}
-            value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-            className={getFieldClassName('firstName')}
           />
-          {showErrors && formErrors.firstName && (
-            <span className="auth-field-error">{formErrors.firstName}</span>
-          )}
-        </div>
-        <div className="auth-field">
-          <label htmlFor="reg-lastname">{t('lastNameLabel')}</label>
+        </AuthField>
+        <AuthField id="reg-lastname" label={t('lastNameLabel')} error={errorText('lastName')}>
           <input
+            {...field('lastName')}
             id="reg-lastname"
             type="text"
             autoComplete="family-name"
             placeholder={t('lastNamePlaceholder')}
-            value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
-            className={getFieldClassName('lastName')}
           />
-          {showErrors && formErrors.lastName && (
-            <span className="auth-field-error">{formErrors.lastName}</span>
-          )}
-        </div>
+        </AuthField>
       </div>
 
-      {/* Username Field */}
-      <div className="auth-field">
-        <label htmlFor="reg-username">{t('username')}</label>
+      <AuthField id="reg-username" label={t('username')} error={errorText('username')}>
         <input
+          {...field('username')}
           id="reg-username"
           type="text"
           autoComplete="username"
+          autoCapitalize="none"
           placeholder={t('username')}
-          value={regUsername}
-          onChange={(e) => setRegUsername(e.target.value.toLowerCase())}
-          className={getFieldClassName('regUsername')}
+          onChange={(e) => change('username', e.target.value.toLowerCase())}
         />
-        {showErrors && formErrors.regUsername && (
-          <span className="auth-field-error">{formErrors.regUsername}</span>
-        )}
-      </div>
+      </AuthField>
 
-      {/* Email Field */}
-      <div className="auth-field">
-        <label htmlFor="reg-email">{t('emailAddressLabel')}</label>
+      <AuthField id="reg-email" label={t('emailAddressLabel')} error={errorText('email')}>
         <input
+          {...field('email')}
           id="reg-email"
           type="email"
           autoComplete="email"
           placeholder={t('emailAddressPlaceholder')}
-          value={regEmail}
-          onChange={(e) => setRegEmail(e.target.value)}
-          className={getFieldClassName('regEmail')}
         />
-        {showErrors && formErrors.regEmail && (
-          <span className="auth-field-error">{formErrors.regEmail}</span>
-        )}
-      </div>
+      </AuthField>
 
-      {/* Phone Field */}
-      <div className="auth-field">
-        <label htmlFor="reg-phone">{t('phone')}</label>
+      <AuthField id="reg-phone" label={t('phone')} error={errorText('phone')}>
         <div className="auth-phone-row">
-          <select
-            value={countryCode}
-            onChange={(e) => setCountryCode(e.target.value)}
-            className={getSelectClassName('phoneBody')}
-            aria-label={t('phone')}
-          >
-            <option value="+90">🇹🇷 +90</option>
-            <option value="+1">🇺🇸 +1</option>
-            <option value="+44">🇬🇧 +44</option>
-            <option value="+49">🇩🇪 +49</option>
-            <option value="+33">🇫🇷 +33</option>
-            <option value="+39">🇮🇹 +39</option>
-            <option value="+34">🇪🇸 +34</option>
-            <option value="+994">🇦🇿 +994</option>
+          <select {...field('countryCode')} aria-label={t('countryCodeLabel')}>
+            {COUNTRY_CODES.map(({ code, flag }) => (
+              <option key={code} value={code}>
+                {flag} {code}
+              </option>
+            ))}
           </select>
           <input
+            {...field('phone')}
             id="reg-phone"
-            type="text"
+            type="tel"
             autoComplete="tel-national"
             placeholder="555 123 4567"
-            value={phoneBody}
-            onChange={(e) => setPhoneBody(e.target.value)}
-            className={getFieldClassName('phoneBody')}
           />
         </div>
-        {showErrors && formErrors.phoneBody && (
-          <span className="auth-field-error">{formErrors.phoneBody}</span>
-        )}
-      </div>
+      </AuthField>
 
-      {/* Passwords Row */}
       <div className="auth-grid-2">
-        <div className="auth-field">
-          <label htmlFor="reg-password">{t('password')}</label>
-          <div className="auth-input-wrap">
-            <input
-              id="reg-password"
-              type={showRegPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              placeholder={t('password')}
-              value={regPassword}
-              onChange={(e) => setRegPassword(e.target.value)}
-              className={getFieldClassName('regPassword')}
-            />
-            <button
-              type="button"
-              onClick={() => setShowRegPassword(!showRegPassword)}
-              className="auth-password-toggle"
-              aria-label={t('password')}
-            >
-              {showRegPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-            </button>
-          </div>
-          {showErrors && formErrors.regPassword ? (
-            <span className="auth-field-error">{formErrors.regPassword}</span>
-          ) : (
-            <span className="auth-field-hint">{t('passwordHint')}</span>
-          )}
-        </div>
-        <div className="auth-field">
-          <label htmlFor="reg-confirm">{t('confirmPassword')}</label>
-          <input
+        <AuthField
+          id="reg-password"
+          label={t('password')}
+          error={errorText('password')}
+          hint={t('passwordHint')}
+        >
+          <PasswordInput
+            {...field('password')}
+            id="reg-password"
+            autoComplete="new-password"
+            placeholder={t('password')}
+          />
+        </AuthField>
+        <AuthField id="reg-confirm" label={t('confirmPassword')} error={errorText('confirmation')}>
+          <PasswordInput
+            {...field('confirmation')}
             id="reg-confirm"
-            type={showRegPassword ? 'text' : 'password'}
             autoComplete="new-password"
             placeholder={t('confirmPassword')}
-            value={regConfirm}
-            onChange={(e) => setRegConfirm(e.target.value)}
-            className={getFieldClassName('regConfirm')}
           />
-          {showErrors && formErrors.regConfirm && (
-            <span className="auth-field-error">{formErrors.regConfirm}</span>
-          )}
-        </div>
+        </AuthField>
       </div>
 
-      {/* Role Field */}
-      <div className="auth-field">
-        <label htmlFor="reg-role">{t('selectRole')}</label>
-        <select
-          id="reg-role"
-          value={regRole}
-          onChange={(e) => setRegRole(e.target.value as 'seller' | 'mfr')}
-          className={getSelectClassName('regRole')}
-        >
+      <AuthField id="reg-role" label={t('selectRole')}>
+        <select {...field('role')} id="reg-role">
           <option value="seller">
             {t('seller')} {t('roleSellerInfo')}
           </option>
@@ -231,15 +136,15 @@ export default function RegisterForm({
             {t('mfr')} {t('roleMfrInfo')}
           </option>
         </select>
-      </div>
+      </AuthField>
 
-      <button type="submit" className="auth-submit mfr" disabled={submitting}>
-        {submitting ? <Loader2 className="animate-spin" size={18} /> : t('register')}
+      <button type="submit" className="auth-submit mfr" disabled={isBusy}>
+        {isBusy ? <Loader2 className="animate-spin" size={18} /> : t('register')}
       </button>
 
       <p className="auth-alt-action">
         {t('alreadyHaveAccount')}{' '}
-        <Link to="/login" className="auth-alt-link mfr">
+        <Link to={ROUTES.login} className="auth-alt-link">
           {t('login')}
         </Link>
       </p>

@@ -5,6 +5,7 @@ using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Models;
 using GoodTrack.API.Constants;
@@ -14,6 +15,9 @@ namespace GoodTrack.API.Infrastructure.Repositories;
 
 public sealed class PostgresProductRepository : IProductRepository
 {
+    private static readonly string[] ImageColumns =
+        { nameof(Product.Image), nameof(Product.ThumbnailImage), nameof(Product.DefectImage) };
+
     private readonly AppDbContext _context;
 
     public PostgresProductRepository(AppDbContext context)
@@ -69,6 +73,15 @@ public sealed class PostgresProductRepository : IProductRepository
             .ToListAsync(cancellationToken);
     }
 
+    public Task<ProductResponseDto?> GetSummaryAsync(string id, string userId, bool asSeller, CancellationToken cancellationToken = default)
+    {
+        return _context.Products
+            .AsNoTracking()
+            .Where(p => p.Id == id && (asSeller ? p.SellerId : p.ManufacturerId) == userId)
+            .Select(SummaryProjection)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<(List<ProductResponseDto> Items, int TotalCount)> GetArchivedSummariesPageAsync(
         string userId, bool asSeller, int page, int pageSize, CancellationToken cancellationToken = default)
     {
@@ -102,11 +115,13 @@ public sealed class PostgresProductRepository : IProductRepository
         return (items, totalCount);
     }
 
-    public Task<bool> ExistsByEtsyTransactionAsync(string sellerId, long transactionKey, CancellationToken cancellationToken = default)
+    public Task<HashSet<long>> GetExistingEtsyTransactionsAsync(string sellerId, IReadOnlyCollection<long> transactionKeys, CancellationToken cancellationToken = default)
     {
         return _context.Products
             .AsNoTracking()
-            .AnyAsync(p => p.SellerId == sellerId && p.EtsyTransactionId == transactionKey, cancellationToken);
+            .Where(p => p.SellerId == sellerId && p.EtsyTransactionId != null && transactionKeys.Contains(p.EtsyTransactionId.Value))
+            .Select(p => p.EtsyTransactionId!.Value)
+            .ToHashSetAsync(cancellationToken);
     }
 
     public Task<List<string>> GetIdsByEtsyReceiptAsync(string sellerId, long receiptId, CancellationToken cancellationToken = default)
@@ -130,10 +145,25 @@ public sealed class PostgresProductRepository : IProductRepository
         }
         else
         {
-            _context.Products.Update(product);
+            MarkForUpdate(product);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Görseller yüzlerce KB'tır; değişmediyse yeniden yazılmaz. Diğer alanların tamamı yazılır,
+    /// çünkü yerinde eklenen <see cref="Product.Logs"/> kaydını EF kendiliğinden fark etmez.
+    /// </summary>
+    private void MarkForUpdate(Product product)
+    {
+        var entry = _context.Entry(product);
+        var unchangedImages = entry.State == EntityState.Detached
+            ? new List<PropertyEntry>()
+            : ImageColumns.Select(column => entry.Property(column)).Where(image => !image.IsModified).ToList();
+
+        _context.Products.Update(product);
+        unchangedImages.ForEach(image => image.IsModified = false);
     }
 
     public async Task MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default)
@@ -150,7 +180,7 @@ public sealed class PostgresProductRepository : IProductRepository
             query = query.Where(p => p.ManufacturerId == userId && !p.IsReadByMfr);
         }
 
-        // 2. Filter by status buckets (matching MarkStatusAsReadAsync logic in ProductService)
+        // 2. Sekmede birlikte görünen durumlar (istemcideki statusesOfTab ile aynı olmalı)
         if (status.Equals("defective", StringComparison.OrdinalIgnoreCase))
         {
             query = query.Where(p => p.Status == OrderStatus.Defective || p.Status == OrderStatus.Missing);
@@ -166,8 +196,9 @@ public sealed class PostgresProductRepository : IProductRepository
                 query = query.Where(p => p.Status == OrderStatus.Shipped || p.Status == OrderStatus.Cancelled);
             }
         }
-        else if (status.Equals("awaiting", StringComparison.OrdinalIgnoreCase))
+        else if (role == Roles.Seller && status.Equals("awaiting", StringComparison.OrdinalIgnoreCase))
         {
+            // Düzeltilen siparişler üreticide ayrı sekmededir; satıcıda bekleyenlerle birlikte görünür.
             query = query.Where(p => p.Status == OrderStatus.Awaiting || p.Status == OrderStatus.Corrected);
         }
         else

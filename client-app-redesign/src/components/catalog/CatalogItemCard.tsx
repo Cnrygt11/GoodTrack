@@ -1,150 +1,144 @@
-import React from 'react';
-import { Package, Trash2, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
-import { api, CatalogProduct, ConnectionUser } from '../../services/apiClient';
-import Lightbox from '../ui/Lightbox';
-import { translateFieldName } from '../../services/translations';
+import { useState } from 'react';
+import { AlertCircle, CheckCircle2, Loader2, Package, Trash2 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
+import { api } from '../../services/apiClient';
+import { translateFieldName } from '../../services/translations';
+import type { CatalogProduct, ConnectionUser } from '../../types/api';
+import Lightbox from '../ui/Lightbox';
+
+const SAVED_NOTICE_MS = 1500;
 
 interface CatalogItemCardProps {
   product: CatalogProduct;
   connections: ConnectionUser[];
-  onDelete: (id: string) => void;
-  onAssignMfr: (productId: string, selectedMfrId: string) => Promise<void>;
+  isBusy: boolean;
+  onDelete: (product: CatalogProduct) => void;
+  onAssign: (product: CatalogProduct, mfrId: string) => Promise<boolean>;
 }
 
 export default function CatalogItemCard({
   product,
   connections,
+  isBusy,
   onDelete,
-  onAssignMfr,
+  onAssign,
 }: CatalogItemCardProps) {
   const { t, language } = useSettings();
-  const [isLightboxOpen, setIsLightboxOpen] = React.useState(false);
-  const [saveStatus, setSaveStatus] = React.useState<'idle' | 'saving' | 'saved'>('idle');
-  // Liste yanıtı yalnız thumbnail taşır; tam görsel lightbox ilk açıldığında çekilip cache'lenir.
-  const [fullImage, setFullImage] = React.useState<string | null>(null);
+  const [isImageOpen, setIsImageOpen] = useState(false);
+  // Liste yalnız küçük görseli taşır; tam görsel ilk büyütmede çekilir.
+  const [fullImage, setFullImage] = useState<string | null>(null);
+  const [chosenMfrId, setChosenMfrId] = useState<string | null>(null);
+  const [isJustSaved, setIsJustSaved] = useState(false);
 
-  // Kart görseli: liste yanıtındaki thumbnail (legacy kayıtlar için server tam görsele düşer).
-  const cardImage = product.thumbnailImage ?? product.image;
+  const thumbnail = product.thumbnailImage ?? product.image;
+  // Bağlantısı kaldırılmış üreticiye sipariş gitmez; atanmamış sayılır.
+  const assignedMfrId = connections.some((c) => c.id === product.mfrId) ? product.mfrId : '';
+  const fields = Object.entries(product.extras ?? {}).filter(([, field]) => field.value);
 
-  const openLightbox = () => {
-    setIsLightboxOpen(true);
-    if (fullImage || product.image) return; // Zaten çekilmiş veya listede tam görsel var.
+  const openImage = () => {
+    setIsImageOpen(true);
+    if (fullImage) return;
     api
       .getCatalogById(product.id)
-      .then((full) => {
-        if (full.image) setFullImage(full.image);
-      })
+      .then((full) => setFullImage(full.image))
       .catch(() => {
-        // Tam görsel alınamazsa thumbnail ile devam edilir.
+        // Tam görsel alınamazsa küçük görsel gösterilmeye devam eder.
       });
   };
 
-  const isUnassigned = !product.mfrId || product.mfrId === '00000000-0000-0000-0000-000000000000';
+  const assign = async (mfrId: string) => {
+    setChosenMfrId(mfrId);
+    const isSaved = await onAssign(product, mfrId);
+    setChosenMfrId(null);
+    if (!isSaved) return;
+    setIsJustSaved(true);
+    window.setTimeout(() => setIsJustSaved(false), SAVED_NOTICE_MS);
+  };
 
   return (
     <div className="product-card catalog-card">
-      {cardImage ? (
-        <div
+      {thumbnail ? (
+        <button
+          type="button"
           className="product-thumb product-thumb--clickable"
-          onClick={openLightbox}
+          onClick={openImage}
           title={t('clickToInspectDetails')}
         >
-          <img src={cardImage} alt={t('productImage')} />
-        </div>
+          <img src={thumbnail} alt={product.text || product.productCode} loading="lazy" />
+        </button>
       ) : (
         <div className="product-thumb product-thumb--placeholder">
-          <Package size={24} style={{ color: 'var(--muted)' }} />
+          <Package size={24} aria-hidden="true" />
         </div>
       )}
 
       <div className="product-info">
         <div className="product-code">{product.productCode}</div>
+        {product.text && <p className="catalog-card-title">{product.text}</p>}
 
-        {/* Warning Badge for Unassigned Manufacturer */}
-        {isUnassigned && (
+        {!assignedMfrId && (
           <div className="mfr-warning-badge">
-            <AlertCircle size={14} />
+            <AlertCircle size={14} aria-hidden="true" />
             {t('mfrNotAssigned')}
           </div>
         )}
 
         <div className="product-fields">
-          {product.extras &&
-            Object.values(product.extras).map((val, idx) => {
-              if (!val.value) return null;
-              const name = translateFieldName(val.name, language);
-              return (
-                <div className="product-field-chip" key={idx} title={`${name}: ${val.value}`}>
-                  <strong>{name}:</strong> {val.value}
-                </div>
-              );
-            })}
+          {fields.map(([id, field]) => {
+            const name = translateFieldName(field.name, language);
+            return (
+              <div className="product-field-chip" key={id} title={`${name}: ${field.value}`}>
+                <strong>{name}:</strong> {field.value}
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Bottom Dropdown & Action Area */}
       <div className="catalog-card-actions">
-        <span className="catalog-assign-label">{t('assignedManufacturerLabel')}:</span>
+        <label className="catalog-assign-label" htmlFor={`assign-${product.id}`}>
+          {t('assignedManufacturerLabel')}:
+        </label>
         <select
-          value={product.mfrId || ''}
-          onChange={async (e) => {
-            const val = e.target.value;
-            try {
-              setSaveStatus('saving');
-              await onAssignMfr(product.id, val);
-              setSaveStatus('saved');
-              setTimeout(() => setSaveStatus('idle'), 1500);
-            } catch {
-              setSaveStatus('idle');
-            }
-          }}
-          disabled={saveStatus === 'saving'}
+          id={`assign-${product.id}`}
+          value={chosenMfrId ?? assignedMfrId}
+          onChange={(e) => void assign(e.target.value)}
+          disabled={isBusy}
           className="catalog-mfr-select"
         >
-          <option value="">{t('selectManufacturerPlaceholder')}</option>
-          {connections.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.username}
+          <option value="" disabled>
+            {t('selectManufacturerPlaceholder')}
+          </option>
+          {connections.map((manufacturer) => (
+            <option key={manufacturer.id} value={manufacturer.id}>
+              {manufacturer.username}
             </option>
           ))}
         </select>
 
-        {/* Action Status Micro-animation Icon */}
-        {saveStatus !== 'idle' && (
-          <div className="catalog-save-status">
-            {saveStatus === 'saving' && (
-              <Loader2
-                size={16}
-                className="animate-spin"
-                style={{ color: 'var(--accent-seller)' }}
-              />
-            )}
-            {saveStatus === 'saved' && (
-              <CheckCircle2 size={16} style={{ color: 'var(--success)' }} />
-            )}
-          </div>
+        {isBusy && <Loader2 size={16} className="animate-spin catalog-save-status" />}
+        {!isBusy && isJustSaved && (
+          <CheckCircle2 size={16} className="catalog-save-status catalog-save-status--done" />
         )}
 
-        {/* Delete Button */}
         <button
           type="button"
           className="btn-secondary catalog-delete-btn"
-          onClick={() => onDelete(product.id)}
+          onClick={() => onDelete(product)}
+          disabled={isBusy}
           title={t('deleteBtn')}
+          aria-label={`${t('deleteBtn')}: ${product.productCode}`}
         >
           <Trash2 size={14} />
         </button>
       </div>
 
-      {cardImage && (
-        <Lightbox
-          isOpen={isLightboxOpen}
-          src={fullImage ?? product.image ?? cardImage}
-          onClose={() => setIsLightboxOpen(false)}
-          altText={product.productCode}
-        />
-      )}
+      <Lightbox
+        isOpen={isImageOpen}
+        src={fullImage ?? thumbnail}
+        onClose={() => setIsImageOpen(false)}
+        altText={product.text || product.productCode}
+      />
     </div>
   );
 }

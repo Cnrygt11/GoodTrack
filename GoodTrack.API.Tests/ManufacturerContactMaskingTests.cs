@@ -35,7 +35,7 @@ public class ManufacturerContactMaskingTests
         var credits = new Mock<ICreditsService>();
         credits.Setup(c => c.GetOrCreateCreditsAsync("me", It.IsAny<CancellationToken>())).ReturnsAsync(new UserCredit { UserId = "me", Plan = plan });
         var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "me"), new Claim(ClaimTypes.Role, role) }, "Test");
-        var controller = new ManufacturersController(Mock.Of<IConnectionService>(), profiles.Object, credits.Object, Mock.Of<ILogger<ManufacturersController>>())
+        var controller = new ManufacturersController(profiles.Object, credits.Object)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } }
         };

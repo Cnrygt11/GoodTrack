@@ -27,9 +27,9 @@ if (rawBaseUrl.startsWith('http')) {
 }
 export const BASE_URL = rawBaseUrl;
 
-export function getHubUrl(hubPath: string) {
-  const hubBaseUrl = BASE_URL.endsWith('/api') ? BASE_URL.slice(0, -4) : BASE_URL;
-  return `${hubBaseUrl}${hubPath}`;
+/** API dışındaki sunucu yolları (canlı bağlantı, sağlık kontrolü). */
+export function getServerUrl(path: string) {
+  return BASE_URL.replace(/\/api$/, '') + path;
 }
 
 // Domain tipleri types/api.ts'te tanımlıdır; mevcut import'lar kırılmasın diye
@@ -110,10 +110,18 @@ async function requestRefresh(token: string, refreshToken: string): Promise<User
   return envelope.data ?? null;
 }
 
-/** Geçerli access token'ı döner, gerekiyorsa önce yeniler (canlı bağlantı da bunu kullanır). */
+/** Oturumu kapatır; bu arada çıkış yapılmış veya hesap değişmişse yeni oturuma dokunmaz. */
+function expireSession(usedToken: string) {
+  if (getStoredToken() === usedToken) notifySessionExpired();
+}
+
+/** Canlı bağlantı için geçerli token; süresi dolduysa yenilenir, oturum bittiyse null döner. */
 export async function getValidToken(): Promise<string | null> {
   const token = getStoredToken();
-  return token && isTokenExpiring(token) ? refreshSession(token, requestRefresh) : token;
+  if (!token || !isTokenExpiring(token)) return token;
+  const renewed = await refreshSession(token, requestRefresh);
+  if (!renewed) expireSession(token);
+  return renewed;
 }
 
 /** Oturum gerektirmeyen uçlar: token gönderilmez, 401 yanıtı oturum sonu sayılmaz. */
@@ -132,12 +140,10 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
     // 401 isteğin işlenmediği anlamına gelir; yenilenen token ile bir kez güvenle tekrarlanır.
     const renewed = await refreshSession(token, requestRefresh);
     if (renewed) response = await sendRequest(endpoint, options, renewed);
-  }
-
-  if (response.status === 401 && token) {
-    // Çıkış yapılmış veya başka hesaba geçilmişse eski isteğin yanıtı yeni oturumu kapatmaz.
-    if (getStoredToken()) notifySessionExpired();
-    throw new ApiError('', response.status);
+    if (response.status === 401) {
+      expireSession(renewed ?? token);
+      throw new ApiError('', response.status);
+    }
   }
 
   if (response.status === 204) {
@@ -290,6 +296,11 @@ export const api = {
 
   getProductById(productId: string): Promise<Product> {
     return apiCall<Product>(`/products/${productId}`);
+  },
+
+  /** Siparişin listedeki hâli: tam görsel taşımaz. */
+  getProductSummary(productId: string): Promise<Product> {
+    return apiCall<Product>(`/products/${productId}?summary=true`);
   },
 
   /** Yanıt: oluşturulan sipariş (+ zarf mesajı apiCall tarafından iliştirilir). */
@@ -554,7 +565,7 @@ export const api = {
   },
 
   // ── Etsy Entegrasyonu API Çağrıları ────────────────────────────────────────
-  // Sipariş aktarımı polling iledir (Etsy'nin genel kullanıma açık webhook'u yoktur).
+  // Yeni siparişler sunucuya webhook ile gelir; buradaki eşitleme çağrıları elle tetiklenir.
   connectEtsy(payload: { callbackUrl: string; frontendUrl: string }): Promise<{ oauthUrl: string }> {
     return apiCall<{ oauthUrl: string }>('/etsyauth/connect', {
       method: 'POST',

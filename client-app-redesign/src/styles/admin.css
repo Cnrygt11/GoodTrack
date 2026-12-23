@@ -46,25 +46,6 @@
   color: var(--muted);
 }
 
-.admin-stat-value {
-  font-family: var(--font-heading);
-  font-size: 2.25rem;
-  font-weight: 800;
-  color: var(--text);
-}
-
-.admin-stat-card.admin-only .admin-stat-value {
-  color: var(--text);
-}
-
-.admin-stat-card.seller-only .admin-stat-value {
-  color: var(--accent-seller);
-}
-
-.admin-stat-card.mfr-only .admin-stat-value {
-  color: var(--accent-mfr);
-}
-
 /* Admin data tables */
 .admin-table-container {
   background: var(--surface);
@@ -153,10 +134,18 @@
   overflow-wrap: anywhere;
 }
 
-.admin-table th:first-child { width: 17%; }
-.admin-table th:nth-child(3) { width: 15%; }
-.admin-table th:nth-child(4) { width: 27%; }
-.admin-table th:nth-child(5) { width: 13%; }
+.admin-table th:first-child {
+  width: 17%;
+}
+.admin-table th:nth-child(3) {
+  width: 15%;
+}
+.admin-table th:nth-child(4) {
+  width: 27%;
+}
+.admin-table th:nth-child(5) {
+  width: 13%;
+}
 
 .admin-table :is(td, th):last-child {
   width: 120px;
@@ -241,6 +230,7 @@
 }
 
 .admin-feedback-message {
+  overflow-wrap: anywhere;
   font-size: 0.95rem;
   color: var(--text);
   line-height: 1.5;
@@ -270,13 +260,15 @@
 }
 
 .admin-feedback-sys-info {
-  background: rgba(0, 0, 0, 0.3);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  background: var(--surface2);
   border: 1px solid var(--border);
   padding: 14px;
   border-radius: 8px;
   font-family: monospace;
   font-size: 0.8rem;
-  color: #a78bfa;
+  color: var(--text);
   white-space: pre-wrap;
   animation: fadeIn 0.2s ease-out;
 }
@@ -316,19 +308,6 @@
   border-color: var(--ink);
 }
 
-.admin-feedbacks-error {
-  margin-bottom: 20px;
-}
-
-.admin-feedbacks-retry {
-  padding: 4px 8px;
-  font-size: 0.8rem;
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .admin-feedbacks-empty {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -358,13 +337,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.admin-feedback-sys {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 /* Dashboard stat total icon */
