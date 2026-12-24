@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../services/apiClient';
 import { toDataState } from '../utils/dataState';
+import useDebouncedValue from './useDebouncedValue';
 
 const PAGE_SIZE = 9;
-/** Yazarken her harfte istek gitmesin diye beklenen süre. */
-const SEARCH_DELAY_MS = 300;
 
 export type DirectorySort = 'completeness' | 'name' | 'city';
 
@@ -25,14 +24,9 @@ export default function useManufacturerDirectory() {
   const { t } = useSettings();
   const { showToast } = useToast();
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [searchedName, setSearchedName] = useState('');
   const { cities, categories, sort } = filters;
   const name = filters.name.trim();
-
-  useEffect(() => {
-    const timer = setTimeout(() => setSearchedName(name), SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [name]);
+  const searchedName = useDebouncedValue(name);
 
   const query = useInfiniteQuery({
     queryKey: ['manufacturerDirectory', { cities, categories, sort, name: searchedName }] as const,

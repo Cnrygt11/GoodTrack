@@ -75,8 +75,7 @@ function ArchivedOrder({ order }: { order: Product }) {
         <div className="product-code">{order.code}</div>
         <div className="product-fields">
           <span
-            className="product-field-chip product-field-chip--status"
-            style={{ color: status.color, background: status.bg, borderColor: status.border }}
+            className={`product-field-chip product-field-chip--status status-tone ${status.toneClass}`}
           >
             {status.icon} {status.label}
           </span>

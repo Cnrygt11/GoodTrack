@@ -20,7 +20,7 @@ public sealed class PostgresConnectionRequestRepository : IConnectionRequestRepo
 
     public async Task<ConnectionRequest?> GetByIdAsync(string id)
     {
-        return await _context.ConnectionRequests.FindAsync(id);
+        return await _context.ConnectionRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);
     }
 
     public async Task<List<ConnectionRequest>> GetIncomingPendingRequestsAsync(string receiverId)
@@ -46,20 +46,26 @@ public sealed class PostgresConnectionRequestRepository : IConnectionRequestRepo
             .ToListAsync();
     }
 
-    public async Task SaveAsync(ConnectionRequest request)
+    public async Task AddAsync(ConnectionRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Id))
+        request.Id = Guid.NewGuid().ToString();
+        _context.ConnectionRequests.Add(request);
+        try
         {
-            request.Id = Guid.NewGuid().ToString();
-            await _context.ConnectionRequests.AddAsync(request);
+            await _context.SaveChangesAsync();
         }
-        else
+        catch (DbUpdateException)
         {
-            _context.ConnectionRequests.Update(request);
+            // Eklenemeyen kayıt izlenmeye devam ederse sonraki her SaveChanges onu yeniden eklemeyi dener.
+            _context.Entry(request).State = EntityState.Detached;
+            throw;
         }
-
-        await _context.SaveChangesAsync();
     }
+
+    public async Task<bool> TryResolveAsync(string id, string status)
+        => await _context.ConnectionRequests
+            .Where(r => r.Id == id && r.Status == ConnectionRequestStatus.Pending)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Status, status)) > 0;
 
     public async Task DeleteAsync(string id)
     {

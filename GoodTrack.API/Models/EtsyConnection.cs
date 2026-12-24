@@ -41,5 +41,6 @@ public class EtsyConnection
     /// <summary>Mağazanın bağlandığı an. Sipariş eşitlemesi varsayılan olarak bundan sonraki siparişleri alır.</summary>
     public DateTime ConnectedAt { get; set; }
 
+    /// <summary>Etsy izni geçerli mi. Hesabın kapalı olması burada tutulmaz, sorgular hesabı ayrıca denetler.</summary>
     public bool IsActive { get; set; } = true;
 }

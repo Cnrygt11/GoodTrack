@@ -20,7 +20,6 @@ public sealed class ProductService : IProductService
 {
     private readonly IProductRepository _productRepository;
     private readonly ICatalogRepository _catalogRepository;
-    private readonly IUserRepository _userRepository;
     private readonly IUserConnectionRepository _userConnectionRepository;
     private readonly INotificationService _notificationService;
     private readonly IImageStorageService _imageStorageService;
@@ -31,7 +30,6 @@ public sealed class ProductService : IProductService
     public ProductService(
         IProductRepository productRepository,
         ICatalogRepository catalogRepository,
-        IUserRepository userRepository,
         IUserConnectionRepository userConnectionRepository,
         INotificationService notificationService,
         IImageStorageService imageStorageService,
@@ -41,7 +39,6 @@ public sealed class ProductService : IProductService
     {
         _productRepository = productRepository;
         _catalogRepository = catalogRepository;
-        _userRepository = userRepository;
         _userConnectionRepository = userConnectionRepository;
         _notificationService = notificationService;
         _imageStorageService = imageStorageService;
@@ -50,21 +47,14 @@ public sealed class ProductService : IProductService
         _transactionRunner = transactionRunner;
     }
 
-    private async Task<UserDto> ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
+    private async Task<ManufacturerAccess> ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken)
     {
-        var manufacturer = (await _userRepository.GetActiveSummariesAsync(new[] { manufacturerId }, cancellationToken)).SingleOrDefault();
-        if (manufacturer == null || manufacturer.Role != Roles.Mfr)
-        {
-            throw new ArgumentException("Seçilen üretici bulunamadı veya geçersiz.");
-        }
+        var manufacturer = await _userConnectionRepository.FindManufacturerAsync(sellerId, manufacturerId, cancellationToken)
+            ?? throw new ArgumentException("Seçilen üretici bulunamadı veya geçersiz.");
 
-        var isConnected = await _userConnectionRepository.AreConnectedAsync(sellerId, manufacturerId, cancellationToken);
-        if (!isConnected)
-        {
-            throw new UnauthorizedAccessException("Yalnızca bağlantılı olduğunuz üreticilere sipariş gönderebilirsiniz.");
-        }
-
-        return manufacturer;
+        return manufacturer.IsConnected
+            ? manufacturer
+            : throw new UnauthorizedAccessException("Yalnızca bağlantılı olduğunuz üreticilere sipariş gönderebilirsiniz.");
     }
 
     private static void ValidateImageSize(string? base64Image, string fieldName = "Görsel")
@@ -113,6 +103,38 @@ public sealed class ProductService : IProductService
         return products;
     }
 
+    public async Task<PagedResultDto<ProductResponseDto>> GetActiveOrdersAsync(string userId, string role, ActiveOrdersRequest request, CancellationToken cancellationToken = default)
+    {
+        EnsureTradeRole(role);
+        var (items, totalCount) = await _productRepository.GetActivePageAsync(
+            new ActiveOrderQuery(
+                userId, role == Roles.Seller, request.Tab, request.Search,
+                Descending: request.Sort != ActiveOrdersRequest.OldestFirst, request.Page, request.PageSize),
+            cancellationToken);
+
+        MaskCustomerInfoForManufacturer(role, items);
+        return new PagedResultDto<ProductResponseDto>
+        {
+            Items = items,
+            TotalCount = totalCount,
+            HasMore = request.Page * request.PageSize < totalCount,
+        };
+    }
+
+    public Task<ActiveOrderCountsDto> GetActiveOrderCountsAsync(string userId, string role, CancellationToken cancellationToken = default)
+    {
+        EnsureTradeRole(role);
+        return _productRepository.GetActiveCountsAsync(userId, asSeller: role == Roles.Seller, cancellationToken);
+    }
+
+    private static void EnsureTradeRole(string role)
+    {
+        if (role != Roles.Seller && role != Roles.Mfr)
+        {
+            throw new UnauthorizedAccessException(Messages.Auth.Forbidden);
+        }
+    }
+
     /// <summary>
     /// Üretici müşteri adı/adresi görmemeli — projeksiyonlar bu alanları taşır,
     /// üretici rolüne dönen tüm liste yanıtlarında burada maskelenir.
@@ -130,11 +152,7 @@ public sealed class ProductService : IProductService
 
     public async Task<PagedResultDto<ProductResponseDto>> GetArchivedProductsAsync(string userId, string role, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        if (role != Roles.Seller && role != Roles.Mfr)
-        {
-            throw new UnauthorizedAccessException(Messages.Auth.Forbidden);
-        }
-
+        EnsureTradeRole(role);
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
@@ -163,8 +181,6 @@ public sealed class ProductService : IProductService
             throw new ArgumentException(Messages.Order.ManufacturerRequired);
         }
 
-        var manufacturer = await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
-
         // Katalog referansı: tam görsel siparişe kopyalanmaz, yalnız küçük thumbnail taşınır.
         // Tam görsel detay yanıtında katalogtan çözülür (bkz. GetProductByIdAsync).
         string? image = dto.Image;
@@ -183,7 +199,7 @@ public sealed class ProductService : IProductService
             return MapToResponseDto(repeated);
         }
 
-        Product NewOrder() => new()
+        Product NewOrder(string manufacturerName) => new()
         {
             Id = orderId,
             Code = dto.Code,
@@ -200,7 +216,7 @@ public sealed class ProductService : IProductService
             ShippingAddress = dto.ShippingAddress,
             ManufacturerId = dto.ManufacturerId,
             // Ad istemciden alınmaz; siparişte yalnız gerçek üretici görünür.
-            ManufacturerName = manufacturer.Username,
+            ManufacturerName = manufacturerName,
             SellerId = sellerId,
             SellerName = sellerName,
             CreatedAt = DateTime.UtcNow,
@@ -231,7 +247,9 @@ public sealed class ProductService : IProductService
         {
             order = await _transactionRunner.RunAsync(async () =>
             {
-                var created = NewOrder();
+                // İzin, sipariş kaydıyla aynı işlemde okunur: kapanan hesaba veya kesilen bağlantıya sipariş gitmez.
+                var manufacturer = await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
+                var created = NewOrder(manufacturer.Username);
                 created.PaidWithPurchasedCredit = await _creditsService.DeductForOrderAsync(created);
                 created.Image = await _imageStorageService.StoreImageAsync(created.Image);
                 await _productRepository.AddAsync(created);
@@ -287,10 +305,8 @@ public sealed class ProductService : IProductService
             throw new ArgumentException(Messages.Order.ManufacturerRequired);
         }
 
-        var manufacturer = await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
-
         var (updated, oldMfrId) = await _transactionRunner.RunAsync(
-            () => ApplyUpdateAsync(sellerId, orderId, dto, manufacturer, cancellationToken), cancellationToken);
+            () => ApplyUpdateAsync(sellerId, orderId, dto, cancellationToken), cancellationToken);
 
         var usersToNotify = new[] { sellerId, updated.ManufacturerId, oldMfrId }.Distinct().ToList();
         await _notificationService.NotifyUsersAsync(usersToNotify, SignalRMethods.ReceiveOrderUpdate, updated.Id);
@@ -298,8 +314,9 @@ public sealed class ProductService : IProductService
         return MapToResponseDto(updated);
     }
 
-    private async Task<(Product Order, string OldManufacturerId)> ApplyUpdateAsync(string sellerId, string orderId, UpdateProductDto dto, UserDto manufacturer, CancellationToken cancellationToken)
+    private async Task<(Product Order, string OldManufacturerId)> ApplyUpdateAsync(string sellerId, string orderId, UpdateProductDto dto, CancellationToken cancellationToken)
     {
+        var manufacturer = await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
         var existing = await _productRepository.GetByIdAsync(orderId, cancellationToken);
         if (existing == null)
         {
@@ -436,10 +453,8 @@ public sealed class ProductService : IProductService
         return summary;
     }
 
-    public async Task MarkStatusAsReadAsync(string userId, string role, string status)
-    {
-        await _productRepository.MarkProductsAsReadAsync(userId, role, status);
-    }
+    public Task<List<string>> MarkStatusAsReadAsync(string userId, string role, string status)
+        => _productRepository.MarkProductsAsReadAsync(userId, role, status);
 
     /// <summary>Detay eşlemesinin tek kaynağı <see cref="ProductMappings.ToDetailDto"/>'dur.</summary>
     private static ProductResponseDto MapToResponseDto(Product product, bool includeCustomerInfo = true)

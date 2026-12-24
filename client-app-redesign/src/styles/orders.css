@@ -384,7 +384,7 @@
   border-color: var(--border-hover);
 }
 
-/* Left accent bar (moc: renk inline style ile dinamik; seller: durum sınıfıyla) */
+/* Kartın sol çubuğu; rengi durum sınıfından gelir. */
 .moc-accent-bar,
 .seller-order-card-accent-bar {
   position: absolute;
@@ -395,7 +395,7 @@
   border-radius: var(--radius) 0 0 var(--radius);
 }
 
-/* Unseen indicator dot (arka plan rengi: moc'ta inline, seller'da durum sınıfıyla) */
+/* Görülmemiş sipariş noktası; rengi durum sınıfından gelir. */
 .moc-unseen-dot,
 .seller-order-card-unseen-dot {
   position: absolute;
@@ -523,7 +523,7 @@
   color: var(--accent-mfr);
 }
 
-/* Status badge (bg/border/color set inline — dynamic) */
+/* Durum rozeti; renkleri status.css'te. */
 .moc-status-badge,
 .seller-order-card-status {
   display: inline-flex;

@@ -7,7 +7,10 @@ function handleEscape(e: KeyboardEvent) {
   if (e.key === 'Escape') openLayers.at(-1)?.();
 }
 
-/** Açık menü veya pencereyi Escape ile ve (alan verilirse) dışına tıklanınca kapatır. */
+/**
+ * Açık menü veya pencereyi Escape ile ve (alan verilirse) dışına tıklanınca kapatır. Klavye odağı
+ * kapanan alanın içinde kaldıysa açan düğmeye döner.
+ */
 export default function useDismiss(
   isOpen: boolean,
   onDismiss: () => void,
@@ -20,12 +23,15 @@ export default function useDismiss(
 
   useEffect(() => {
     if (!isOpen) return;
+    const opener = document.activeElement;
     const dismiss = () => latest.current();
     openLayers.push(dismiss);
     if (openLayers.length === 1) window.addEventListener('keydown', handleEscape);
     return () => {
       openLayers.splice(openLayers.indexOf(dismiss), 1);
       if (openLayers.length === 0) window.removeEventListener('keydown', handleEscape);
+      const isFocusLost = !document.activeElement || document.activeElement === document.body;
+      if (isFocusLost && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, [isOpen]);
 

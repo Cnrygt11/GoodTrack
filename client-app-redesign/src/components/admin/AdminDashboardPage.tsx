@@ -1,10 +1,10 @@
-import { useMemo } from 'react';
 import { CreditGrantDialog } from './CreditGrantDialog';
 import { PasswordResetLinkCard } from './PasswordResetLinkCard';
 import { Plus, Trash2, Users, UserCheck, ShieldCheck, Loader2, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useAdminUsers } from '../../hooks/useAdminUsers';
+import Pagination from '../ui/Pagination';
 import styles from './AdminDashboardPage.module.css';
 
 export default function AdminDashboardPage() {
@@ -12,6 +12,12 @@ export default function AdminDashboardPage() {
   const { user } = useAuth();
   const {
     users,
+    stats,
+    search,
+    setSearch,
+    page,
+    totalPages,
+    setPage,
     plans,
     loading,
     error,
@@ -29,22 +35,6 @@ export default function AdminDashboardPage() {
     assignPlan,
   } = useAdminUsers();
 
-  // Statistics calculations
-  const stats = useMemo(() => {
-    const result = {
-      total: users.length,
-      sellers: 0,
-      mfrs: 0,
-      admins: 0,
-    };
-    users.forEach((u) => {
-      if (u.role === 'seller') result.sellers++;
-      else if (u.role === 'mfr') result.mfrs++;
-      else if (u.role === 'admin') result.admins++;
-    });
-    return result;
-  }, [users]);
-
   if (loading) {
     return (
       <div className="profile-loading-container profile-loading-container--full">
@@ -60,7 +50,7 @@ export default function AdminDashboardPage() {
         <div className="admin-stat-card">
           <div className="admin-stat-title">{t('totalUsers')}</div>
           <div className={styles.statRow}>
-            <span>{stats.total}</span>
+            <span>{stats?.total ?? '—'}</span>
             <Users size={28} className="text-muted admin-stat-total-icon" />
           </div>
         </div>
@@ -68,7 +58,7 @@ export default function AdminDashboardPage() {
         <div className="admin-stat-card seller-only">
           <div className="admin-stat-title">{t('roleSellerLabel')}</div>
           <div className={styles.statRow}>
-            <span>{stats.sellers}</span>
+            <span>{stats?.sellers ?? '—'}</span>
             <UserCheck size={28} className={styles.statIcon} />
           </div>
         </div>
@@ -76,7 +66,7 @@ export default function AdminDashboardPage() {
         <div className="admin-stat-card mfr-only">
           <div className="admin-stat-title">{t('roleMfrLabel')}</div>
           <div className={styles.statRow}>
-            <span>{stats.mfrs}</span>
+            <span>{stats?.manufacturers ?? '—'}</span>
             <UserCheck size={28} className={styles.statIcon} />
           </div>
         </div>
@@ -84,7 +74,7 @@ export default function AdminDashboardPage() {
         <div className="admin-stat-card admin-only">
           <div className="admin-stat-title">{t('roleAdminLabel')}</div>
           <div className={styles.statRow}>
-            <span>{stats.admins}</span>
+            <span>{stats?.admins ?? '—'}</span>
             <ShieldCheck size={28} className={styles.statIcon} />
           </div>
         </div>
@@ -110,6 +100,14 @@ export default function AdminDashboardPage() {
       <div className="admin-table-container">
         <div className="admin-table-header">
           <h2>{t('tabUsers')}</h2>
+          <input
+            type="search"
+            className={styles.search}
+            aria-label={t('adminUserSearch')}
+            placeholder={t('adminUserSearch')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <button
             type="button"
             className="btn-secondary btn-icon"
@@ -249,6 +247,7 @@ export default function AdminDashboardPage() {
             </table>
           )}
         </div>
+        <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
       </div>
       {recipient && (
         <CreditGrantDialog

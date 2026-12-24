@@ -55,8 +55,8 @@ public class EtsyDisconnectTests : IDisposable
         new PostgresEtsyConnectionRepository(_context),
         new PostgresCatalogRepository(_context),
         new PostgresProductRepository(_context),
-        new PostgresUserRepository(_context),
-        Mock.Of<IProductService>(),
+        Mock.Of<IEtsyReceiptReader>(),
+        Mock.Of<IEtsyReceiptImporter>(),
         Mock.Of<IOrderWorkflowService>(),
         new CreditsService(new PostgresCreditsRepository(_context)),
         new PostgresSkippedEtsyOrderRepository(_context), Mock.Of<INotificationService>(), Mock.Of<ILogger<EtsyService>>());

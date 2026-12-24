@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Package, Trash2 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
-import { api } from '../../services/apiClient';
+import useCatalogImage from '../../hooks/useCatalogImage';
 import { translateFieldName } from '../../services/translations';
 import type { CatalogProduct, ConnectionUser } from '../../types/api';
 import Lightbox from '../ui/Lightbox';
@@ -24,27 +24,13 @@ export default function CatalogItemCard({
   onAssign,
 }: CatalogItemCardProps) {
   const { t, language } = useSettings();
-  const [isImageOpen, setIsImageOpen] = useState(false);
-  // Liste yalnız küçük görseli taşır; tam görsel ilk büyütmede çekilir.
-  const [fullImage, setFullImage] = useState<string | null>(null);
+  const image = useCatalogImage(product);
   const [chosenMfrId, setChosenMfrId] = useState<string | null>(null);
   const [isJustSaved, setIsJustSaved] = useState(false);
 
-  const thumbnail = product.thumbnailImage ?? product.image;
   // Bağlantısı kaldırılmış üreticiye sipariş gitmez; atanmamış sayılır.
   const assignedMfrId = connections.some((c) => c.id === product.mfrId) ? product.mfrId : '';
   const fields = Object.entries(product.extras ?? {}).filter(([, field]) => field.value);
-
-  const openImage = () => {
-    setIsImageOpen(true);
-    if (fullImage) return;
-    api
-      .getCatalogById(product.id)
-      .then((full) => setFullImage(full.image))
-      .catch(() => {
-        // Tam görsel alınamazsa küçük görsel gösterilmeye devam eder.
-      });
-  };
 
   const assign = async (mfrId: string) => {
     setChosenMfrId(mfrId);
@@ -57,14 +43,14 @@ export default function CatalogItemCard({
 
   return (
     <div className="product-card catalog-card">
-      {thumbnail ? (
+      {image.thumbnail ? (
         <button
           type="button"
           className="product-thumb product-thumb--clickable"
-          onClick={openImage}
+          onClick={image.open}
           title={t('clickToInspectDetails')}
         >
-          <img src={thumbnail} alt={product.text || product.productCode} loading="lazy" />
+          <img src={image.thumbnail} alt={product.text || product.productCode} loading="lazy" />
         </button>
       ) : (
         <div className="product-thumb product-thumb--placeholder">
@@ -134,9 +120,9 @@ export default function CatalogItemCard({
       </div>
 
       <Lightbox
-        isOpen={isImageOpen}
-        src={fullImage ?? thumbnail}
-        onClose={() => setIsImageOpen(false)}
+        isOpen={image.isOpen}
+        src={image.source}
+        onClose={image.close}
         altText={product.text || product.productCode}
       />
     </div>

@@ -7,6 +7,31 @@
   margin: 0 auto;
 }
 
+.search {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 320px;
+  height: 42px;
+  margin: 0 16px 0 auto;
+  padding: 0 12px;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--field-font-size, 14px);
+}
+
+/* Dar ekranda arama kutusu başlığın altında tam satır olur. */
+@media (max-width: 560px) {
+  .search {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+    margin: 0;
+  }
+}
+
 .statRow {
   display: flex;
   align-items: center;

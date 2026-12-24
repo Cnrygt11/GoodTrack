@@ -1,13 +1,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../services/apiClient';
 import { toDataState } from '../utils/dataState';
+import { orderKeys } from './useProductsData';
 
 const PAGE_SIZE = 20;
 
 /** Kargolanan ve iptal edilen siparişlerin istenen sayfası. */
 export default function useArchivedOrders(page: number) {
   const query = useQuery({
-    queryKey: ['archive', page] as const,
+    queryKey: orderKeys.archive(page),
     queryFn: () => api.getArchivedProducts(page, PAGE_SIZE),
     placeholderData: keepPreviousData, // Yeni sayfa gelene kadar eskisi durur.
     refetchOnMount: 'always', // Sipariş az önce kargolanmış olabilir.

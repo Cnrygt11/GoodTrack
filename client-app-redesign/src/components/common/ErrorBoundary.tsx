@@ -37,12 +37,10 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="error-boundary">
           <div className="error-boundary-icon">
-            <AlertTriangle size={48} style={{ color: 'var(--danger)' }} />
+            <AlertTriangle size={48} />
           </div>
           <h2 className="error-boundary-title">{labels.boundaryTitle}</h2>
-          <p className="error-boundary-text">
-            {labels.boundaryMessage}
-          </p>
+          <p className="error-boundary-text">{labels.boundaryMessage}</p>
           <div className="error-boundary-actions">
             <button
               className="btn-secondary error-boundary-retry"

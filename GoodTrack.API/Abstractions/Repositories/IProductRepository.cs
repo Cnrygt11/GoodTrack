@@ -34,7 +34,13 @@ public interface IProductRepository
     Task<List<ProductResponseDto>> GetProductSummariesBySellerAsync(string sellerId, CancellationToken cancellationToken = default);
     Task<List<ProductResponseDto>> GetProductSummariesByManufacturerAsync(string mfrId, CancellationToken cancellationToken = default);
 
-    /// <summary>Tek siparişin aynı hafif projeksiyonla okunan özeti; kullanıcı siparişin tarafı değilse null döner.</summary>
+    /// <summary>Etkin listenin bir sekmesinden istenen sayfa; tarih eşitse id ile sıralanır, sayfalar arasında kayıt atlanmaz.</summary>
+    Task<(List<ProductResponseDto> Items, int TotalCount)> GetActivePageAsync(ActiveOrderQuery query, CancellationToken cancellationToken = default);
+
+    /// <summary>Etkin siparişlerin toplamı ve sekme başına okunmamış sayısı.</summary>
+    Task<ActiveOrderCountsDto> GetActiveCountsAsync(string userId, bool asSeller, CancellationToken cancellationToken = default);
+
+    /// <summary>Tek siparişin aynı hafif projeksiyonla okunan özeti; sipariş kullanıcının etkin listesinde değilse null döner.</summary>
     Task<ProductResponseDto?> GetSummaryAsync(string id, string userId, bool asSeller, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -58,7 +64,8 @@ public interface IProductRepository
     /// <summary>Kimliği önceden belirlenmiş yeni siparişi ekler.</summary>
     Task AddAsync(Product product, CancellationToken cancellationToken = default);
     Task SaveAsync(Product product, CancellationToken cancellationToken = default);
-    Task MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default);
+    /// <summary>Sekmedeki okunmamış siparişleri okundu yapar ve onların id'lerini döner.</summary>
+    Task<List<string>> MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// <paramref name="cutoffUtc"/> tarihinden önce arşivlenmiş ve henüz küçültülmemiş siparişleri
@@ -68,3 +75,7 @@ public interface IProductRepository
     /// </summary>
     Task<int> SlimOrdersArchivedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
 }
+
+/// <param name="Tab">Sekmenin adı (bkz. <see cref="Constants.OrderTabs"/>).</param>
+/// <param name="Search">Boşsa arama yapılmaz.</param>
+public sealed record ActiveOrderQuery(string UserId, bool AsSeller, string Tab, string? Search, bool Descending, int Page, int PageSize);

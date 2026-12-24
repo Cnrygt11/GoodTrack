@@ -8,6 +8,10 @@ public interface IConnectionRequestRepository
     Task<List<ConnectionRequest>> GetIncomingPendingRequestsAsync(string receiverId);
     Task<bool> HasPendingRequestAsync(string senderId, string receiverId);
     Task<List<ConnectionRequest>> GetSentRequestsAsync(string senderId);
-    Task SaveAsync(ConnectionRequest request);
+    Task AddAsync(ConnectionRequest request);
+
+    /// <summary>İstek hâlâ beklemedeyse durumunu değiştirir. Başka bir işlem önce davrandıysa dokunmaz ve false döner.</summary>
+    Task<bool> TryResolveAsync(string id, string status);
+
     Task DeleteAsync(string id);
 }

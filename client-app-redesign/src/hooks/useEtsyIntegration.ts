@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../constants/routes';
 import { useConfirm } from '../context/ConfirmContext';
 import { useSettings } from '../context/SettingsContext';
-import { api, BASE_URL } from '../services/apiClient';
+import { api } from '../services/apiClient';
+import { BASE_URL } from '../services/http';
 import type { Language, TranslationKey } from '../services/translations';
 import type { EtsyOrderSyncResult } from '../types/api';
 import { extractErrorMessage, isServerMessage } from '../utils/errorUtils';
@@ -16,7 +17,7 @@ import {
 import { catalogKeys } from './useCatalogData';
 import { creditsKeys } from './useCredits';
 import useEtsyShops, { etsyShopsKey } from './useEtsyShops';
-import { productKeys } from './useProductsData';
+import { refreshOrders } from './useProductsData';
 import { waitingOrdersKey } from './useSellerAlert';
 
 const webhookConfigKey = ['etsyWebhookConfig'] as const;
@@ -125,7 +126,7 @@ export default function useEtsyIntegration() {
     });
 
   const reportOrders = (result: EtsyOrderSyncResult): Outcome => {
-    void queryClient.invalidateQueries({ queryKey: productKeys.products });
+    void refreshOrders(queryClient);
     // Aktarılan her sipariş bir kredi düşürür.
     void queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
     void queryClient.invalidateQueries({ queryKey: waitingOrdersKey });

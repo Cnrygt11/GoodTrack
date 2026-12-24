@@ -1,8 +1,8 @@
 import { ORDER_STATUS } from './constants';
 
-type OrderRole = 'seller' | 'mfr';
+export type OrderRole = 'seller' | 'mfr';
 
-/** Birden çok durumu birlikte gösteren sekmeler (sunucudaki MarkProductsAsReadAsync ile aynı olmalı). */
+/** Birden çok durumu birlikte gösteren sekmeler (sunucudaki OrderTabs ile aynı olmalı). */
 const COMBINED_TABS: Record<OrderRole, Record<string, readonly string[]>> = {
   seller: {
     [ORDER_STATUS.AWAITING]: [ORDER_STATUS.AWAITING, ORDER_STATUS.CORRECTED],

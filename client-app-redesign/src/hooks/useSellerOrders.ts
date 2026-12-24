@@ -29,12 +29,7 @@ export default function useSellerOrders() {
   );
 
   const list = useOrderList('seller', listFilter);
-  const unseen = useUnseenOrders(
-    list.products,
-    'seller',
-    LIST_FILTER_TABS,
-    activeTab === 'list' ? listFilter : null,
-  );
+  const unseen = useUnseenOrders(list.orders, 'seller', activeTab === 'list' ? listFilter : null);
   return {
     activeTab,
     listFilter,

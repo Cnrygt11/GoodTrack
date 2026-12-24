@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { ApiError } from './apiClient';
+import { ApiError } from './http';
 
 const FRESH_MS = 30_000;
 

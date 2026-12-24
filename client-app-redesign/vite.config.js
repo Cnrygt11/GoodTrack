@@ -10,10 +10,6 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src')
     }
   },
-  build: {
-    outDir: (process.env.VERCEL || process.env.RENDER || process.env.NETLIFY) ? 'dist' : '../GoodTrack.API/wwwroot',
-    emptyOutDir: true, // clear directory before building
-  },
   server: {
     proxy: {
       '/api': {

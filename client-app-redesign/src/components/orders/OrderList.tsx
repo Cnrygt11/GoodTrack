@@ -2,13 +2,10 @@ import type { ReactNode } from 'react';
 import { Package } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import type useOrderList from '../../hooks/useOrderList';
-import usePagination from '../../hooks/usePagination';
 import type { TranslationKey } from '../../services/translations';
 import type { Product } from '../../types/api';
 import DataStatus from '../common/DataStatus';
 import Pagination from '../ui/Pagination';
-
-const PAGE_SIZE = 20;
 
 export interface OrderTab {
   key: string;
@@ -38,12 +35,7 @@ export default function OrderList({
   emptyHint,
 }: OrderListProps) {
   const { t } = useSettings();
-  const { products, orders, state, search, setSearch, sortOrder, setSortOrder } = list;
-  const { pageItems, currentPage, totalPages, setCurrentPage } = usePagination(
-    orders,
-    PAGE_SIZE,
-    `${activeTab}|${sortOrder}|${search}`,
-  );
+  const { orders, state, search, setSearch, sortOrder, setSortOrder } = list;
   const activeLabel = tabs.find((tab) => tab.key === activeTab)?.label;
 
   return (
@@ -92,19 +84,23 @@ export default function OrderList({
 
       <DataStatus state={state}>
         {orders.length > 0 ? (
-          <div className="product-list">{pageItems.map(renderOrder)}</div>
+          <div className="product-list">{orders.map(renderOrder)}</div>
         ) : (
           <div className="empty-state">
             <div className="empty-icon">
               <Package size={36} aria-hidden="true" />
             </div>
             <p>{t(search.trim() ? 'noOrdersFoundInTab' : 'noOrdersInTab')}</p>
-            {products.length === 0 && emptyHint}
+            {list.isFirstUse && emptyHint}
           </div>
         )}
       </DataStatus>
 
-      <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+      <Pagination
+        currentPage={list.page}
+        totalPages={list.totalPages}
+        onPageChange={list.setPage}
+      />
     </>
   );
 }

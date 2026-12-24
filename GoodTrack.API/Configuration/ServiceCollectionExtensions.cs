@@ -151,6 +151,8 @@ public static class ServiceCollectionExtensions
         })
         .AddHttpMessageHandler<EtsyRateLimitingHandler>();
         services.AddScoped<IEtsyOAuthService, EtsyOAuthService>();
+        services.AddScoped<IEtsyReceiptReader, EtsyReceiptReader>();
+        services.AddScoped<IEtsyReceiptImporter, EtsyReceiptImporter>();
         services.AddScoped<IEtsyService, EtsyService>();
         services.AddHostedService<EtsyCatalogSyncService>();
 

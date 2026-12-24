@@ -230,6 +230,7 @@ body {
 }
 
 .error-boundary-icon {
+  color: var(--danger);
   background-color: rgba(239, 68, 68, 0.1);
   padding: 20px;
   border-radius: 50%;

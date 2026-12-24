@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../context/ToastContext';
 import type { Product } from '../types/api';
 import { runOrderJob } from '../utils/orderRefresh';
-import { patchProduct, productKeys, upsertProduct } from './useProductsData';
+import { patchOrder } from './useProductsData';
 import useRequest from './useRequest';
 
 interface OrderMutation {
@@ -26,14 +26,11 @@ export default function useOrderMutation() {
   const run = useCallback(
     ({ orderId, patch, request: send, successMessage }: OrderMutation) =>
       request(orderId, async () => {
-        const before = queryClient
-          .getQueryData<Product[]>(productKeys.products)
-          ?.find((p) => p.id === orderId);
-        patchProduct(queryClient, orderId, patch);
+        const restore = patchOrder(queryClient, orderId, patch);
         try {
           await runOrderJob(queryClient, orderId, send);
         } catch (err: unknown) {
-          if (before) upsertProduct(queryClient, before);
+          restore();
           throw err;
         }
         showToast(successMessage);

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using GoodTrack.API.Abstractions.Repositories;
+using GoodTrack.API.Constants;
 using GoodTrack.API.Models;
 
 namespace GoodTrack.API.Infrastructure.Repositories;
@@ -32,6 +33,18 @@ public sealed class PostgresUserConnectionRepository : IUserConnectionRepository
             .AsNoTracking()
             .AnyAsync(c => (c.SellerId == sellerId && c.ManufacturerId == manufacturerId) ||
                            (c.SellerId == manufacturerId && c.ManufacturerId == sellerId), cancellationToken);
+    }
+
+    public Task<ManufacturerAccess?> FindManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
+    {
+        return _context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == manufacturerId && u.Role == Roles.Mfr && u.DeactivatedAt == null)
+            .Select(u => new ManufacturerAccess(
+                u.Username,
+                _context.UserConnections.Any(c => (c.SellerId == sellerId && c.ManufacturerId == manufacturerId) ||
+                                                  (c.SellerId == manufacturerId && c.ManufacturerId == sellerId))))
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task SaveAsync(UserConnection connection, CancellationToken cancellationToken = default)

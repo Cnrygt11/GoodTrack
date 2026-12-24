@@ -5,14 +5,15 @@ import { ROUTES } from '../constants/routes';
 import { useConfirm } from '../context/ConfirmContext';
 import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
-import { api, ApiError, CatalogProduct, Product } from '../services/apiClient';
+import { api, CatalogProduct, Product } from '../services/apiClient';
+import { ApiError } from '../services/http';
 import { ORDER_STATUS } from '../utils/constants';
 import { toExtraFields, toValues } from '../utils/extraFields';
 import { compressWithThumbnail, takeFiles } from '../utils/imageHelper';
 import { queueOrderRefresh } from '../utils/orderRefresh';
 import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
 import { useConnectionsQuery } from './useConnectionsData';
-import { upsertProduct } from './useProductsData';
+import { refreshOrders } from './useProductsData';
 import useRequest from './useRequest';
 import useRequestId from './useRequestId';
 
@@ -176,7 +177,7 @@ export default function useSellerOrderForm(
           completed: false,
           requestId: requestIdFor(JSON.stringify(payload)),
         });
-    upsertProduct(queryClient, saved);
+    void refreshOrders(queryClient);
     queueOrderRefresh(queryClient, saved.id);
     showToast(t(editingOrder ? 'orderUpdatedSuccess' : 'orderSentSuccess'));
     clear();

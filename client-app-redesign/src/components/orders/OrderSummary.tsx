@@ -39,10 +39,7 @@ export default function OrderSummary({ order }: { order: Product }) {
     <div className="card order-detail-left-col">
       <div className="order-detail-header-row">
         <h2 className="order-detail-code-title">{order.code}</h2>
-        <span
-          className="order-detail-status-badge"
-          style={{ background: status.bg, borderColor: status.border, color: status.color }}
-        >
+        <span className={`order-detail-status-badge status-tone ${status.toneClass}`}>
           {status.icon} {status.label}
         </span>
         {order.cancelRequested && (
