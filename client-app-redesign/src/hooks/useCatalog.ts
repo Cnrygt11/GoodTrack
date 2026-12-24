@@ -5,6 +5,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
 import { api, CatalogProduct } from '../services/apiClient';
 import { combineDataStates } from '../utils/dataState';
+import { summarizeListingSync } from '../utils/etsySyncSummary';
 import { toExtraFields } from '../utils/extraFields';
 import { catalogKeys, useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
 import { useConnectionsQuery } from './useConnectionsData';
@@ -65,8 +66,11 @@ export default function useCatalog() {
   };
 
   const importFromEtsy = async () => {
-    if (await change(IMPORT_KEY, () => api.syncEtsyListings()))
-      showToast(t('etsyListingsImported'));
+    let problem: string | null = null;
+    const isImported = await change(IMPORT_KEY, async () => {
+      problem = summarizeListingSync(await api.syncEtsyListings(), t).problem;
+    });
+    if (isImported) showToast(problem ?? t('etsyListingsImported'), problem !== null);
   };
 
   const removeProduct = async (product: CatalogProduct) => {

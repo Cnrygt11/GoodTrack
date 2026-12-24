@@ -115,6 +115,8 @@ internal sealed class CatalogMatchIndex
             return bySku;
         }
 
+        // Listing katalogda hiç yoksa (ör. yeniden açılan ilan henüz eşitlenmemiş) aynı SKU'lu ürün son çaredir:
+        // aksi halde sipariş üreticiye hiç ulaşmaz.
         return FindByListing(listingId) ?? bySku;
     }
 

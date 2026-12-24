@@ -31,6 +31,8 @@ export const translations = {
     etsySyncUnassigned:
       '{count} sipariş aktarılamadı: ürün kataloğunuzda yok veya üreticisi seçilmemiş. Kataloğu düzenleyip tekrar eşitleyin.',
     etsySyncFailed: '{count} sipariş beklenmeyen bir hata nedeniyle işlenemedi. Lütfen tekrar eşitleyin.',
+    etsySyncFailedShops:
+      '{count} mağaza Etsy\'den okunamadı. Lütfen biraz sonra tekrar eşitleyin.',
     loginTitle: 'Tekrar hoş geldiniz',
     loginSubtitle: 'Devam etmek için hesabınıza giriş yapın.',
     registerTitle: 'Hesabınızı oluşturun',
@@ -725,6 +727,8 @@ export const translations = {
     etsySyncUnassigned:
       'Orders not imported because the product is missing from your catalog or has no manufacturer: {count}. Update your catalog and sync again.',
     etsySyncFailed: 'Orders that failed because of an unexpected error: {count}. Please sync again.',
+    etsySyncFailedShops:
+      'Shops that could not be read from Etsy: {count}. Please sync again in a few minutes.',
     loginTitle: 'Welcome back',
     loginSubtitle: 'Sign in to your account to continue.',
     registerTitle: 'Create your account',

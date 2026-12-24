@@ -80,6 +80,12 @@ public sealed class EtsyReceipt
     [JsonPropertyName("status")]
     public string Status { get; set; } = string.Empty;
 
+    [JsonPropertyName("is_paid")]
+    public bool? IsPaid { get; set; }
+
+    [JsonPropertyName("is_shipped")]
+    public bool? IsShipped { get; set; }
+
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 

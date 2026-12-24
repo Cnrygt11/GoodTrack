@@ -8,7 +8,11 @@ import { api, BASE_URL } from '../services/apiClient';
 import type { Language, TranslationKey } from '../services/translations';
 import type { EtsyOrderSyncResult } from '../types/api';
 import { extractErrorMessage, isServerMessage } from '../utils/errorUtils';
-import { summarizeOrderSync } from '../utils/etsySyncSummary';
+import {
+  failedShopsText,
+  summarizeListingSync,
+  summarizeOrderSync,
+} from '../utils/etsySyncSummary';
 import { catalogKeys } from './useCatalogData';
 import { creditsKeys } from './useCredits';
 import useEtsyShops, { etsyShopsKey } from './useEtsyShops';
@@ -115,9 +119,9 @@ export default function useEtsyIntegration() {
 
   const syncListings = () =>
     run('listings', async () => {
-      await api.syncEtsyListings();
+      const result = await api.syncEtsyListings();
       void queryClient.invalidateQueries({ queryKey: catalogKeys.catalog });
-      return { success: t('etsyListingsImported') };
+      return summarizeListingSync(result, t);
     });
 
   const reportOrders = (result: EtsyOrderSyncResult): Outcome => {
@@ -137,15 +141,18 @@ export default function useEtsyIntegration() {
       const unassigned = preview.unassigned
         ? t('etsyOlderUnassigned').replace('{count}', String(preview.unassigned))
         : '';
-      if (preview.importable === 0)
-        return { success: `${t('etsyOlderNone')} ${unassigned}`.trim() };
+      const failedShops = failedShopsText(preview.failedShops, t);
+      if (preview.importable === 0) {
+        const problem = [unassigned, failedShops].filter(Boolean).join(' ') || null;
+        return { success: problem ? null : t('etsyOlderNone'), problem };
+      }
 
       const message = t('etsyOlderConfirm')
         .replaceAll('{count}', String(preview.importable))
         .replace('{credits}', String(preview.credits));
       const approved = await confirm({
         title: t('etsyOlderTitle'),
-        message: `${message} ${unassigned}`.trim(),
+        message: [message, unassigned, failedShops].filter(Boolean).join(' '),
         confirmText: t('etsyOlderImport'),
         isDestructive: false,
       });

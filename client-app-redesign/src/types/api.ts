@@ -312,6 +312,12 @@ export interface EtsyOrderSyncResult {
   skippedInsufficientCredits: number;
   skippedUnassigned: number;
   failed: number;
+  failedShops: number;
+}
+
+export interface EtsyListingSyncResult {
+  count: number;
+  failedShops: number;
 }
 
 /** Mağaza bağlanmadan önceki siparişler; importable aynı zamanda harcanacak kredidir. */
@@ -319,6 +325,7 @@ export interface EtsyOlderOrdersPreview {
   importable: number;
   unassigned: number;
   credits: number;
+  failedShops: number;
 }
 
 export interface PasswordResetLink {

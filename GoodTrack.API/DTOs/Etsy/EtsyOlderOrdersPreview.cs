@@ -11,4 +11,7 @@ public sealed class EtsyOlderOrdersPreview
 
     /// <summary>Satıcının mevcut kredi bakiyesi.</summary>
     public int Credits { get; set; }
+
+    /// <summary>Etsy'den okunamayan mağaza sayısı; sayılar bu mağazaları içermez.</summary>
+    public int FailedShops { get; set; }
 }

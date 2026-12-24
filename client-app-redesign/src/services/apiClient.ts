@@ -53,6 +53,7 @@ import type {
   CreditPackage,
   RegisterPayload,
   AdminUser,
+  EtsyListingSyncResult,
   EtsyOlderOrdersPreview,
   PasswordResetLink,
   Feedback,
@@ -611,10 +612,8 @@ export const api = {
     });
   },
 
-  syncEtsyListings(): Promise<{ count: number; message: string }> {
-    return apiCall<{ count: number; message: string }>('/etsysync/sync-listings', {
-      method: 'POST',
-    });
+  syncEtsyListings(): Promise<EtsyListingSyncResult> {
+    return apiCall<EtsyListingSyncResult>('/etsysync/sync-listings', { method: 'POST' });
   },
 
   previewOlderEtsyOrders(): Promise<EtsyOlderOrdersPreview> {

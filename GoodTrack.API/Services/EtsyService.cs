@@ -223,14 +223,14 @@ public sealed class EtsyService : IEtsyService
 
         _connectionRepository.Remove(connection);
         await _connectionRepository.SaveChangesAsync(cancellationToken);
-        await _skippedOrderRepository.RemoveResolvedForShopAsync(userId, shopId, Array.Empty<SkippedEtsyOrder>(), cancellationToken);
+        await _skippedOrderRepository.RemoveForShopAsync(userId, shopId, cancellationToken);
     }
 
     public async Task<int> CountOrdersWaitingForCreditsAsync(string userId, CancellationToken cancellationToken = default)
         => await HasEtsyPlanAsync(userId, cancellationToken) ? await _skippedOrderRepository.CountAsync(userId, cancellationToken) : 0;
 
-    public async Task<List<CatalogProduct>> FetchAndImportEtsyListingsAsync(string userId, CancellationToken cancellationToken = default)
-        => (await ImportListingsAsync(userId, restoreDeleted: true, cancellationToken)).Products;
+    public async Task<EtsyListingSyncResult> FetchAndImportEtsyListingsAsync(string userId, CancellationToken cancellationToken = default)
+        => (await ImportListingsAsync(userId, restoreDeleted: true, cancellationToken)).Result;
 
     public async Task<bool> SyncCatalogAsync(string userId, CancellationToken cancellationToken = default)
         => (await ImportListingsAsync(userId, restoreDeleted: false, cancellationToken)).ChangedRows > 0;
@@ -238,14 +238,14 @@ public sealed class EtsyService : IEtsyService
     /// <summary>Etsy'de satışta olan bir ürün. SKU okunamadıysa <c>CodeKnown</c> false olur ve kayıtlı ürün kodu değişmez.</summary>
     private sealed record ShopListing(long ListingId, string? Title, string? ImageUrl, string ProductCode, bool CodeKnown);
 
-    private async Task<(List<CatalogProduct> Products, int ChangedRows)> ImportListingsAsync(string userId, bool restoreDeleted, CancellationToken cancellationToken)
+    private async Task<(EtsyListingSyncResult Result, int ChangedRows)> ImportListingsAsync(string userId, bool restoreDeleted, CancellationToken cancellationToken)
     {
         await EnsureEtsyPlanAsync(userId, cancellationToken);
         var connections = await _connectionRepository.GetActiveForUserAsync(userId, cancellationToken);
         EnsureHasActiveConnection(connections);
 
         // Önce bütün mağazalar okunur: aynı SKU'yu taşıyan ürünler ancak hepsi bir arada görülünce ayırt edilir.
-        Exception? failure = null;
+        var failures = new List<Exception>();
         var listings = new Dictionary<long, ShopListing>();
         foreach (var connection in connections)
         {
@@ -259,9 +259,11 @@ public sealed class EtsyService : IEtsyService
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Failed to import listings for shop {ShopId}", connection.EtsyShopId);
-                failure = ex;
+                failures.Add(ex);
             }
         }
+
+        ThrowIfAllShopsFailed(failures, connections, Messages.Etsy.ListingsUnavailable);
 
         var index = await BuildCatalogIndexAsync(userId, cancellationToken);
         var matches = index.Match(listings.Values.Select(l => (l.ListingId, l.ProductCode)).ToList());
@@ -271,28 +273,27 @@ public sealed class EtsyService : IEtsyService
         // Ürünlerden SONRA okunur: tur sırasında silinen ürünün kaydı da görülür ve ürün geri gelmez.
         var hiddenListings = await _catalogRepository.GetHiddenEtsyListingsAsync(userId, cancellationToken);
 
-        var importedProducts = new List<CatalogProduct>();
+        var importedCount = 0;
         foreach (var listing in listings.Values)
         {
             if (matches.TryGetValue(listing.ListingId, out var match) && existingProducts.TryGetValue(match.Id, out var existing))
             {
                 UpdateFromListing(existing, listing, index);
-                importedProducts.Add(existing);
+                importedCount++;
             }
-            else if ((failure == null || !index.HasCode(listing.ProductCode)) && TryRestoreHidden(listing, hiddenListings, restoreDeleted))
+            else if ((failures.Count == 0 || !index.HasCode(listing.ProductCode)) && TryRestoreHidden(listing, hiddenListings, restoreDeleted))
             {
                 // Okunamayan mağaza varken bu SKU'nun kime ait olduğu bilinemez; öyle bir ürün sonraki eşitlemeyi bekler.
                 var added = CreateFromListing(userId, listing, index);
                 await _catalogRepository.AddAsync(added, cancellationToken);
-                importedProducts.Add(added);
+                importedCount++;
             }
         }
 
         var changedRows = await _catalogRepository.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Imported/Updated {Count} Etsy active listings into Catalog for User {UserId}", importedProducts.Count, userId);
-        ThrowIfShopFailed(failure, Messages.Etsy.ListingsUnavailable);
+        _logger.LogInformation("Imported/Updated {Count} Etsy active listings into Catalog for User {UserId}", importedCount, userId);
 
-        return (importedProducts, changedRows);
+        return (new EtsyListingSyncResult(importedCount, failures.Count), changedRows);
     }
 
     /// <summary>Mağazanın satıştaki ürünleri. Görsel ve SKU, ürün başına ayrı istek yerine yüzlük gruplarla okunur.</summary>
@@ -387,18 +388,19 @@ public sealed class EtsyService : IEtsyService
     /// </summary>
     private bool TryRestoreHidden(ShopListing listing, List<HiddenEtsyListing> hiddenListings, bool restoreDeleted)
     {
-        var hidden = hiddenListings.FindAll(h => h.ListingId == listing.ListingId || h.ProductCode == listing.ProductCode);
-        if (hidden.Count > 0 && !restoreDeleted)
+        var hidden = hiddenListings.Find(h => h.ListingId == listing.ListingId);
+        if (hidden == null)
+        {
+            return true;
+        }
+
+        if (!restoreDeleted)
         {
             return false;
         }
 
-        foreach (var restored in hidden)
-        {
-            _catalogRepository.Unhide(restored);
-            hiddenListings.Remove(restored);
-        }
-
+        _catalogRepository.Unhide(hidden);
+        hiddenListings.Remove(hidden);
         return true;
     }
 
@@ -435,19 +437,24 @@ public sealed class EtsyService : IEtsyService
         _logger.LogInformation("Processing Etsy order sync. ReceiptId: {ReceiptId}", receiptId);
 
         var credentials = EtsyCredentials.FromConnection(connection);
-        var receipt = await _apiClient.GetReceiptAsync(shopId, receiptId, credentials, cancellationToken);
-        var catalog = await BuildCatalogIndexAsync(userId, cancellationToken);
-        var imported = await GetImportedTransactionsAsync(userId, new[] { receipt }, cancellationToken);
-        result = await CreateOrdersFromReceiptAsync(userId, shopId, receiptId, receipt, catalog, imported, cancellationToken);
-
-        if (receipt != null)
+        using (await LockReceiptAsync(userId, receiptId, cancellationToken))
         {
-            await _skippedOrderRepository.RemoveResolvedForReceiptAsync(userId, receipt.ReceiptId, result.SkippedOrders, cancellationToken);
+            // Kilitten sonra okunur: bu sırada işlenen bir iptal, siparişin güncel durumunda görünür.
+            var receipt = await _apiClient.GetReceiptAsync(shopId, receiptId, credentials, cancellationToken);
+            if (receipt == null)
+            {
+                _logger.LogWarning("Etsy receipt {ReceiptId} was not found.", receiptId);
+                result.Failed++;
+                return result;
+            }
+
+            var catalog = await BuildCatalogIndexAsync(userId, cancellationToken);
+            var imported = await GetImportedTransactionsAsync(userId, new[] { receipt }, cancellationToken);
+            result = await ProcessReceiptAsync(userId, shopId, receipt, catalog, imported, cancellationToken);
         }
 
         if (result.SkippedOrders.Count > 0)
         {
-            await _skippedOrderRepository.AddMissingAsync(userId, result.SkippedOrders, cancellationToken);
             // Sipariş oluşmadı; bildirim yalnız satıcının ekranındaki uyarıyı tazeler.
             await _notificationService.NotifyUsersAsync(new[] { userId }, SignalRMethods.ReceiveSkippedEtsyOrder, cancellationToken: cancellationToken);
         }
@@ -455,13 +462,60 @@ public sealed class EtsyService : IEtsyService
         return result;
     }
 
-    private async Task<EtsyOrderSyncResult> CreateOrdersFromReceiptAsync(string userId, string shopId, string receiptId, EtsyReceipt? receipt, CatalogMatchIndex catalog, HashSet<long> imported, CancellationToken cancellationToken)
+    private const int ReceiptLockCount = 64;
+
+    private static readonly SemaphoreSlim[] ReceiptLocks =
+        Enumerable.Range(0, ReceiptLockCount).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+
+    /// <summary>
+    /// Aynı Etsy siparişinin ödeme ve iptal bildirimleri sırayla işlenir. Aksi halde iptal, henüz kaydedilmemiş
+    /// siparişi bulamaz ve iptal edilmiş sipariş üretimde kalır.
+    /// </summary>
+    private static async Task<IDisposable> LockReceiptAsync(string userId, string receiptId, CancellationToken cancellationToken)
+    {
+        var receiptLock = ReceiptLocks[(uint)HashCode.Combine(userId, receiptId) % ReceiptLockCount];
+        await receiptLock.WaitAsync(cancellationToken);
+        return new Releaser(receiptLock);
+    }
+
+    private sealed class Releaser(SemaphoreSlim semaphore) : IDisposable
+    {
+        public void Dispose() => semaphore.Release();
+    }
+
+    /// <summary>Etsy siparişinin satırlarını siparişe çevirir ve kredi bekleyenlerin kaydını güncel sonuca göre düzeltir.</summary>
+    private async Task<EtsyOrderSyncResult> ProcessReceiptAsync(string userId, string shopId, EtsyReceipt receipt, CatalogMatchIndex catalog, HashSet<long> imported, CancellationToken cancellationToken)
+    {
+        var result = new EtsyOrderSyncResult();
+        var state = EtsyReceiptRules.GetState(receipt);
+        if (state == EtsyReceiptState.AwaitingPayment)
+        {
+            _logger.LogInformation("Etsy receipt {ReceiptId} is not paid yet.", receipt.ReceiptId);
+            result.Failed++;
+            return result;
+        }
+
+        if (state == EtsyReceiptState.Open)
+        {
+            result = await CreateOrdersFromReceiptAsync(userId, shopId, receipt, catalog, imported, cancellationToken);
+        }
+        else
+        {
+            _logger.LogInformation("Etsy receipt {ReceiptId} is closed ({Status}); no order is created.", receipt.ReceiptId, receipt.Status);
+        }
+
+        await _skippedOrderRepository.RemoveResolvedForReceiptAsync(userId, receipt.ReceiptId, result.SkippedOrders, cancellationToken);
+        await _skippedOrderRepository.AddMissingAsync(userId, result.SkippedOrders, cancellationToken);
+        return result;
+    }
+
+    private async Task<EtsyOrderSyncResult> CreateOrdersFromReceiptAsync(string userId, string shopId, EtsyReceipt receipt, CatalogMatchIndex catalog, HashSet<long> imported, CancellationToken cancellationToken)
     {
         var result = new EtsyOrderSyncResult();
 
-        if (receipt == null || receipt.Transactions == null || !receipt.Transactions.Any())
+        if (receipt.Transactions == null || !receipt.Transactions.Any())
         {
-            _logger.LogWarning("Etsy receipt has no transactions to sync. ReceiptId: {ReceiptId}", receiptId);
+            _logger.LogWarning("Etsy receipt has no transactions to sync. ReceiptId: {ReceiptId}", receipt.ReceiptId);
             return result;
         }
 
@@ -470,6 +524,14 @@ public sealed class EtsyService : IEtsyService
 
         foreach (var transaction in receipt.Transactions)
         {
+            if (!HasTransactionId(transaction))
+            {
+                // Numarasız satırın daha önce aktarılıp aktarılmadığı bilinemez.
+                _logger.LogError("Etsy receipt {ReceiptId} has a transaction without an id. ListingId: {ListingId}", receipt.ReceiptId, transaction.ListingId);
+                result.Failed++;
+                continue;
+            }
+
             var catalogProduct = FindAssignableProduct(catalog, transaction);
             if (catalogProduct == null)
             {
@@ -485,7 +547,7 @@ public sealed class EtsyService : IEtsyService
 
             // Duplicate önleme transaction bazlıdır: aynı receipt içinde aynı ürünün farklı ekstra
             // özelliklerle alınması Etsy'de ayrı transaction'lara bölünür → ayrı siparişler oluşur.
-            var transactionKey = TransactionKey(transaction);
+            var transactionKey = transaction.TransactionId;
             if (imported.Contains(transactionKey))
             {
                 _logger.LogInformation("Order for Etsy transaction {TransactionId} already exists. Skipping.", transactionKey);
@@ -613,15 +675,13 @@ public sealed class EtsyService : IEtsyService
     }
 
     /// <summary>Verilen Etsy siparişlerindeki satırlardan GoodTrack'e daha önce aktarılmış olanlar.</summary>
-    private Task<HashSet<long>> GetImportedTransactionsAsync(string userId, IEnumerable<EtsyReceipt?> receipts, CancellationToken cancellationToken)
+    private Task<HashSet<long>> GetImportedTransactionsAsync(string userId, IEnumerable<EtsyReceipt> receipts, CancellationToken cancellationToken)
         => _productRepository.GetExistingEtsyTransactionsAsync(
             userId,
-            receipts.SelectMany(r => r?.Transactions ?? new List<EtsyTransaction>()).Select(TransactionKey).Distinct().ToList(),
+            receipts.SelectMany(r => r.Transactions ?? new List<EtsyTransaction>()).Where(HasTransactionId).Select(t => t.TransactionId).Distinct().ToList(),
             cancellationToken);
 
-    /// <summary>transaction_id yoksa geriye dönük uyum için listing_id'ye düşülür.</summary>
-    private static long TransactionKey(EtsyTransaction transaction)
-        => transaction.TransactionId != 0 ? transaction.TransactionId : transaction.ListingId;
+    private static bool HasTransactionId(EtsyTransaction transaction) => transaction.TransactionId > 0;
 
     /// <summary>
     /// Receipt adres alanlarını tek satıra birleştirir. Boş alanlar atlanır
@@ -659,6 +719,7 @@ public sealed class EtsyService : IEtsyService
             return result;
         }
 
+        using var receiptLock = await LockReceiptAsync(userId, receiptId, cancellationToken);
         await _skippedOrderRepository.RemoveResolvedForReceiptAsync(userId, receiptIdValue, Array.Empty<SkippedEtsyOrder>(), cancellationToken);
         var orderIds = await _productRepository.GetIdsByEtsyReceiptAsync(userId, receiptIdValue, cancellationToken);
 
@@ -697,50 +758,98 @@ public sealed class EtsyService : IEtsyService
     public async Task<EtsyOrderSyncResult> SyncRecentOrdersAsync(string userId, CancellationToken cancellationToken = default)
     {
         var total = new EtsyOrderSyncResult();
-        await ForEachShopAsync(userId, async (shop, credentials) =>
+        total.FailedShops = await ForEachShopAsync(userId, async (shop, credentials) =>
         {
-            var windowStart = DateTimeOffset.UtcNow - SyncWindow;
+            var startedAt = DateTimeOffset.UtcNow;
+            var windowStart = startedAt - SyncWindow;
 
-            // Önce iptaller: Etsy'de iptal edilmiş siparişin üretimi bir an önce dursun.
-            foreach (var receipt in await _apiClient.GetCanceledReceiptsAsync(shop.EtsyShopId, credentials, windowStart, cancellationToken))
-            {
-                total.Add(await ProcessEtsyOrderCancellationAsync(userId, shop.EtsyShopId, receipt.ReceiptId.ToString(), cancellationToken));
-            }
+            // Önce iptaller: Etsy'de iptal edilmiş siparişin üretimi bir an önce dursun ve iade edilen kredi kullanılabilsin.
+            await ApplyCancellationsAsync(userId, shop.EtsyShopId, credentials, windowStart, total, cancellationToken);
 
             // Bağlantıdan önceki siparişler üreticiye zaten iletilmiş olabilir; satıcı onları ayrıca seçer.
             var connectedAt = ConnectedAt(shop);
             var since = connectedAt > windowStart ? connectedAt : windowStart;
-            var receipts = await _apiClient.GetUnshippedPaidReceiptsAsync(shop.EtsyShopId, credentials, since, null, cancellationToken);
+            var recent = await _apiClient.GetUnshippedPaidReceiptsAsync(shop.EtsyShopId, credentials, since, null, cancellationToken);
+            var waiting = await GetWaitingReceiptsAsync(shop, credentials, recent, total, cancellationToken);
+
             var shopResult = new EtsyOrderSyncResult();
-            await CreateOrdersAsync(userId, shop.EtsyShopId, receipts, shopResult, cancellationToken);
+            await CreateOrdersAsync(userId, shop.EtsyShopId, recent.Concat(waiting).ToList(), shopResult, cancellationToken);
             total.Add(shopResult);
 
-            // Tarama eksiksizse listede olmayanlar artık beklemiyordur (aktarıldı veya Etsy'de kargolandı).
-            if (shopResult.Failed == 0)
+            if (shopResult.Created > 0)
             {
-                await _skippedOrderRepository.RemoveResolvedForShopAsync(userId, shop.EtsyShopId, shopResult.SkippedOrders, cancellationToken);
+                // Liste okunduktan sonra iptal edilen sipariş üretimde kalmasın.
+                await ApplyCancellationsAsync(userId, shop.EtsyShopId, credentials, startedAt, total, cancellationToken);
             }
-
-            await _skippedOrderRepository.AddMissingAsync(userId, shopResult.SkippedOrders, cancellationToken);
         }, cancellationToken);
         return total;
+    }
+
+    private async Task ApplyCancellationsAsync(string userId, string shopId, EtsyCredentials credentials, DateTimeOffset modifiedAfter, EtsyOrderSyncResult total, CancellationToken cancellationToken)
+    {
+        foreach (var receipt in await _apiClient.GetCanceledReceiptsAsync(shopId, credentials, modifiedAfter, cancellationToken))
+        {
+            total.Add(await ProcessEtsyOrderCancellationAsync(userId, shopId, receipt.ReceiptId.ToString(), cancellationToken));
+        }
+    }
+
+    /// <summary>
+    /// Kredi beklerken taranan listenin dışında kalan siparişler: bağlantıdan önce verilmiş, kargolanmış veya 60 günü
+    /// geçmiş olabilir. Etsy'den tek tek doğrulanır; doğrulanamayan sipariş beklemede kalır.
+    /// </summary>
+    private async Task<List<EtsyReceipt>> GetWaitingReceiptsAsync(EtsyConnection shop, EtsyCredentials credentials, List<EtsyReceipt> scanned, EtsyOrderSyncResult total, CancellationToken cancellationToken)
+    {
+        var waitingIds = (await _skippedOrderRepository.GetReceiptIdsForShopAsync(shop.UserId, shop.EtsyShopId, cancellationToken))
+            .Except(scanned.Select(r => r.ReceiptId))
+            .ToHashSet();
+        if (waitingIds.Count == 0)
+        {
+            return new List<EtsyReceipt>();
+        }
+
+        var receipts = (await GetOlderReceiptsAsync(shop, credentials, cancellationToken)).FindAll(r => waitingIds.Contains(r.ReceiptId));
+        waitingIds.ExceptWith(receipts.Select(r => r.ReceiptId));
+        foreach (var receiptId in waitingIds)
+        {
+            try
+            {
+                var receipt = await _apiClient.GetReceiptAsync(shop.EtsyShopId, receiptId.ToString(), credentials, cancellationToken);
+                if (receipt != null)
+                {
+                    receipts.Add(receipt);
+                    continue;
+                }
+
+                await _skippedOrderRepository.RemoveResolvedForReceiptAsync(shop.UserId, receiptId, Array.Empty<SkippedEtsyOrder>(), cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Waiting Etsy receipt {ReceiptId} could not be checked.", receiptId);
+                total.Failed++;
+            }
+        }
+
+        return receipts;
     }
 
     public async Task<EtsyOlderOrdersPreview> PreviewOlderOrdersAsync(string userId, CancellationToken cancellationToken = default)
     {
         var preview = new EtsyOlderOrdersPreview();
-        await ForEachShopAsync(userId, async (shop, credentials) =>
+        preview.FailedShops = await ForEachShopAsync(userId, async (shop, credentials) =>
         {
             var catalog = await BuildCatalogIndexAsync(userId, cancellationToken);
             var receipts = await GetOlderReceiptsAsync(shop, credentials, cancellationToken);
             var imported = await GetImportedTransactionsAsync(userId, receipts, cancellationToken);
-            foreach (var transaction in receipts.SelectMany(r => r.Transactions ?? new List<EtsyTransaction>()))
+            foreach (var transaction in receipts
+                .Where(r => EtsyReceiptRules.GetState(r) == EtsyReceiptState.Open)
+                .SelectMany(r => r.Transactions ?? new List<EtsyTransaction>())
+                .Where(HasTransactionId))
             {
                 if (FindAssignableProduct(catalog, transaction) == null)
                 {
                     preview.Unassigned++;
                 }
-                else if (!imported.Contains(TransactionKey(transaction)))
+                else if (!imported.Contains(transaction.TransactionId))
                 {
                     preview.Importable++;
                 }
@@ -753,7 +862,7 @@ public sealed class EtsyService : IEtsyService
     public async Task<EtsyOrderSyncResult> ImportOlderOrdersAsync(string userId, CancellationToken cancellationToken = default)
     {
         var total = new EtsyOrderSyncResult();
-        await ForEachShopAsync(userId, async (shop, credentials) =>
+        total.FailedShops = await ForEachShopAsync(userId, async (shop, credentials) =>
             await CreateOrdersAsync(userId, shop.EtsyShopId, await GetOlderReceiptsAsync(shop, credentials, cancellationToken), total, cancellationToken), cancellationToken);
         return total;
     }
@@ -779,7 +888,8 @@ public sealed class EtsyService : IEtsyService
         {
             try
             {
-                total.Add(await CreateOrdersFromReceiptAsync(userId, shopId, receipt.ReceiptId.ToString(), receipt, catalog, imported, cancellationToken));
+                using var receiptLock = await LockReceiptAsync(userId, receipt.ReceiptId.ToString(), cancellationToken);
+                total.Add(await ProcessReceiptAsync(userId, shopId, receipt, catalog, imported, cancellationToken));
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
@@ -789,14 +899,14 @@ public sealed class EtsyService : IEtsyService
         }
     }
 
-    /// <summary>Plan ve bağlantı kontrolünden sonra işlemi her aktif mağazada çalıştırır; taranamayan mağaza hata olarak bildirilir.</summary>
-    private async Task ForEachShopAsync(string userId, Func<EtsyConnection, EtsyCredentials, Task> work, CancellationToken cancellationToken)
+    /// <summary>Plan ve bağlantı kontrolünden sonra işlemi her aktif mağazada çalıştırır; taranamayan mağaza sayısını döner. Hiçbiri taranamazsa hata verir.</summary>
+    private async Task<int> ForEachShopAsync(string userId, Func<EtsyConnection, EtsyCredentials, Task> work, CancellationToken cancellationToken)
     {
         await EnsureEtsyPlanAsync(userId, cancellationToken);
         var connections = await _connectionRepository.GetActiveForUserAsync(userId, cancellationToken);
         EnsureHasActiveConnection(connections);
 
-        Exception? failure = null;
+        var failures = new List<Exception>();
         foreach (var connection in connections)
         {
             try
@@ -808,11 +918,12 @@ public sealed class EtsyService : IEtsyService
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Failed to sync orders for shop {ShopId}", connection.EtsyShopId);
-                failure = ex;
+                failures.Add(ex);
             }
         }
 
-        ThrowIfShopFailed(failure, Messages.Etsy.OrdersUnavailable);
+        ThrowIfAllShopsFailed(failures, connections, Messages.Etsy.OrdersUnavailable);
+        return failures.Count;
     }
 
     private static void EnsureHasActiveConnection(List<EtsyConnection> connections)
@@ -823,10 +934,10 @@ public sealed class EtsyService : IEtsyService
         }
     }
 
-    /// <summary>Mağaza taranamadıysa kullanıcıya başarı bildirilmez. Kullanıcıya dönük hata aynen, diğerleri genel mesajla iletilir.</summary>
-    private static void ThrowIfShopFailed(Exception? failure, string message)
+    /// <summary>Hiçbir mağaza okunamadıysa kullanıcıya başarı bildirilmez. Kullanıcıya dönük hata aynen, diğerleri genel mesajla iletilir.</summary>
+    private static void ThrowIfAllShopsFailed(List<Exception> failures, List<EtsyConnection> connections, string message)
     {
-        if (failure == null) return;
-        throw failure as BusinessRuleException ?? new BusinessRuleException(message);
+        if (failures.Count < connections.Count) return;
+        throw failures.OfType<BusinessRuleException>().FirstOrDefault() ?? new BusinessRuleException(message);
     }
 }

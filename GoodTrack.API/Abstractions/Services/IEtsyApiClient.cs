@@ -18,6 +18,7 @@ public interface IEtsyApiClient
 
     Task<EtsyShopResult?> GetShopByEtsyUserAsync(string etsyUserId, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
+    /// <summary>Mağazanın satıştaki bütün ürünleri; herhangi bir sayfa okunamazsa null.</summary>
     Task<EtsyListingsContainer?> GetActiveListingsAsync(string shopId, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -36,6 +37,7 @@ public interface IEtsyApiClient
     /// </summary>
     Task<EtsyBatchInventoryContainer?> GetListingsInventoryBatchAsync(IEnumerable<long> listingIds, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
+    /// <summary>Tek sipariş; Etsy'de artık yoksa null, okunamazsa hata.</summary>
     Task<EtsyReceipt?> GetReceiptAsync(string shopId, string receiptId, EtsyCredentials credentials, CancellationToken cancellationToken = default);
 
     /// <summary>Ödenmiş, iptal edilmemiş ve henüz kargolanmamış tüm receipt'ler (sayfalama içeride yapılır).</summary>

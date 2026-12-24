@@ -182,7 +182,7 @@ public class EtsyWebhookController : BaseApiController
             // Kredi yetersizliğinde bilinçli olarak yeniden deneme istenir: satıcı kredi yükleyince sipariş
             // sonraki denemede (veya manuel eşitlemede) oluşur.
             var result = await _etsyService.ProcessEtsyOrderSyncAsync(connection.UserId, connection.EtsyShopId, receiptId, cancellationToken);
-            return result.SkippedInsufficientCredits == 0;
+            return result.SkippedInsufficientCredits == 0 && result.Failed == 0;
         }
         catch (Exception ex)
         {
