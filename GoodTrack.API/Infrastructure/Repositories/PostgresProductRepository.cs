@@ -119,14 +119,14 @@ public sealed class PostgresProductRepository : IProductRepository
             .ToListAsync(cancellationToken);
 
         return candidates
-            .Where(p => new[]
+            .Where(p => TextFolding.AnyContains(
+                new[]
                 {
                     p.Code, p.Text, p.ManufacturerName, p.SellerName, p.EtsyReceiptId?.ToString(),
                     // Üretici müşteri adını göremez; arayarak da öğrenememelidir.
                     query.AsSeller ? p.CustomerName : null
-                }
-                .Concat(p.Extras?.Values.Select(field => field.Value) ?? Enumerable.Empty<string?>())
-                .Any(value => !string.IsNullOrEmpty(value) && TextFolding.Fold(value).Contains(search, StringComparison.Ordinal)))
+                }.Concat(p.Extras?.Values.Select(field => field.Value) ?? Enumerable.Empty<string?>()),
+                search))
             .Select(p => p.Id)
             .ToList();
     }

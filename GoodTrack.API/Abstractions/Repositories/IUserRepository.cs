@@ -24,7 +24,10 @@ public interface IUserRepository
     /// </summary>
     Task<(List<UserProfileDto> Items, int TotalCount)> SearchManufacturersAsync(string? city, string? keyword, string? name, string? sort, int page, int pageSize, bool mustHaveGallery = false, bool mustHaveAvatar = false, CancellationToken cancellationToken = default);
     Task SaveAsync(User user, CancellationToken cancellationToken = default);
-    Task<List<UserAdminDto>> GetAdminUsersAsync(CancellationToken cancellationToken = default);
+    /// <summary>Yönetici listesinin bir sayfası, en yeni kayıt üstte. Arama boşsa bütün kullanıcılar listelenir.</summary>
+    Task<(List<UserAdminDto> Items, int TotalCount)> GetAdminUsersPageAsync(string? search, int page, int pageSize, CancellationToken cancellationToken = default);
+
+    Task<UserStatsDto> GetUserStatsAsync(CancellationToken cancellationToken = default);
     Task<User?> GetByPasswordResetTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default);
 
     /// <summary>Access token'daki rol ve oturum sürümü hâlâ geçerli mi ve hesap aktif mi? (Görsel sütunları okunmaz.)</summary>

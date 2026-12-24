@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -14,4 +16,8 @@ public static class TextFolding
             .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark);
         return string.Concat(letters).ToLowerInvariant().Replace('ı', 'i');
     }
+
+    /// <summary>Alanlardan herhangi biri, <see cref="Fold"/> ile hazırlanmış aranan metni içeriyor mu?</summary>
+    public static bool AnyContains(IEnumerable<string?> fields, string foldedSearch)
+        => fields.Any(field => !string.IsNullOrEmpty(field) && Fold(field).Contains(foldedSearch, StringComparison.Ordinal));
 }

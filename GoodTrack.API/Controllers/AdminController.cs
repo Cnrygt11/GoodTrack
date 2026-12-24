@@ -45,15 +45,23 @@ public class AdminController : BaseApiController
         _logger = logger;
     }
 
-    [HttpGet("users")]
-    public async Task<IActionResult> GetUsers(CancellationToken cancellationToken)
+    [HttpGet("users/page")]
+    public async Task<IActionResult> GetUsers([FromQuery] AdminUsersRequest request, CancellationToken cancellationToken)
     {
-        var currentAdminId = GetCurrentUserId();
-        _logger.LogInformation("Admin {AdminId} requested users list.", currentAdminId);
+        _logger.LogInformation("Admin {AdminId} requested users page {Page}.", GetCurrentUserId(), request.Page);
 
-        var users = await _userRepository.GetAdminUsersAsync(cancellationToken);
-        return Ok(ApiResponse<List<UserAdminDto>>.Ok(users));
+        var (items, totalCount) = await _userRepository.GetAdminUsersPageAsync(request.Search, request.Page, request.PageSize, cancellationToken);
+        return Ok(ApiResponse<PagedResultDto<UserAdminDto>>.Ok(new PagedResultDto<UserAdminDto>
+        {
+            Items = items,
+            TotalCount = totalCount,
+            HasMore = request.Page * request.PageSize < totalCount
+        }));
     }
+
+    [HttpGet("users/stats")]
+    public async Task<IActionResult> GetUserStats(CancellationToken cancellationToken)
+        => Ok(ApiResponse<UserStatsDto>.Ok(await _userRepository.GetUserStatsAsync(cancellationToken)));
 
     [HttpPut("users/{id}/plan")]
     public async Task<IActionResult> AssignPlan(string id, [FromBody] UpgradePlanRequest request, CancellationToken cancellationToken)

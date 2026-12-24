@@ -32,7 +32,7 @@ public class AdminPlanTests
         var users = new PostgresUserRepository(db);
         var credits = new CreditsService(new PostgresCreditsRepository(db));
 
-        var initial = await users.GetAdminUsersAsync();
+        var initial = (await users.GetAdminUsersPageAsync(null, 1, 20)).Items;
         initial.Single(u => u.Id == seller.Id).Plan.Should().Be(SubscriptionPlan.Free);
         initial.Single(u => u.Id == maker.Id).Credits.Should().BeNull();
         (await db.UserCredits.CountAsync()).Should().Be(0);
@@ -54,7 +54,7 @@ public class AdminPlanTests
         await credits.AssignPlanAsync(seller, "Pro");
         balance.Credits.Should().Be(170);
         await credits.AssignPlanAsync(seller, "Free");
-        var updated = (await users.GetAdminUsersAsync()).Single(u => u.Id == seller.Id);
+        var updated = (await users.GetAdminUsersPageAsync(null, 1, 20)).Items.Single(u => u.Id == seller.Id);
         updated.Plan.Should().Be(SubscriptionPlan.Free);
         updated.Credits.Should().Be(25); // Free 5 + eklenen 20
     }

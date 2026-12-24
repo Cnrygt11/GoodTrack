@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Models;
+using GoodTrack.API.Utils;
 using GoodTrack.API.Constants;
 using GoodTrack.API.DTOs.Auth;
 
@@ -169,29 +170,76 @@ public sealed class PostgresUserRepository : IUserRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public Task<List<UserAdminDto>> GetAdminUsersAsync(CancellationToken cancellationToken = default)
+    public async Task<(List<UserAdminDto> Items, int TotalCount)> GetAdminUsersPageAsync(string? search, int page, int pageSize, CancellationToken cancellationToken = default)
     {
+        var users = _context.Users.AsNoTracking().Where(u => u.DeletedAt == null);
+        int totalCount;
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            totalCount = await users.CountAsync(cancellationToken);
+        }
+        else
+        {
+            var matches = await FindUserIdsAsync(users, search, cancellationToken);
+            totalCount = matches.Count;
+            users = users.Where(u => matches.Contains(u.Id));
+        }
+
         // A seller may not have opened the credits page yet. Do not create records on read.
         var free = SubscriptionPlanCatalog.ResolveOrFree(SubscriptionPlan.Free);
-        var users = from u in _context.Users.AsNoTracking()
-                    where u.DeletedAt == null
-                    join c in _context.UserCredits on u.Id equals c.UserId into balances
-                    from credit in balances.DefaultIfEmpty()
-                    select new UserAdminDto
-                    {
-                        Id = u.Id,
-                        Username = u.Username,
-                        Role = u.Role,
-                        FirstName = u.FirstName,
-                        LastName = u.LastName,
-                        Email = u.Email,
-                        PhoneNumber = u.PhoneNumber,
-                        CreatedAt = u.CreatedAt,
-                        IsActive = u.IsActive,
-                        Plan = u.Role == Roles.Seller ? (credit == null ? free.Plan : credit.Plan) : null,
-                        Credits = u.Role == Roles.Seller ? (credit == null ? free.MonthlyCredits : credit.Credits) : null
-                    };
-        return users.ToListAsync(cancellationToken);
+        var pageOfUsers = users
+            .OrderByDescending(u => u.CreatedAt) // ISO 8601 metni; sırası tarih sırasıdır.
+            .ThenBy(u => u.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize);
+        var rows = from u in pageOfUsers
+                   join c in _context.UserCredits on u.Id equals c.UserId into balances
+                   from credit in balances.DefaultIfEmpty()
+                   orderby u.CreatedAt descending, u.Id
+                   select new UserAdminDto
+                   {
+                       Id = u.Id,
+                       Username = u.Username,
+                       Role = u.Role,
+                       FirstName = u.FirstName,
+                       LastName = u.LastName,
+                       Email = u.Email,
+                       PhoneNumber = u.PhoneNumber,
+                       CreatedAt = u.CreatedAt,
+                       IsActive = u.IsActive,
+                       Plan = u.Role == Roles.Seller ? (credit == null ? free.Plan : credit.Plan) : null,
+                       Credits = u.Role == Roles.Seller ? (credit == null ? free.MonthlyCredits : credit.Credits) : null
+                   };
+        return (await rows.ToListAsync(cancellationToken), totalCount);
+    }
+
+    private static async Task<List<string>> FindUserIdsAsync(IQueryable<User> users, string search, CancellationToken cancellationToken)
+    {
+        var folded = TextFolding.Fold(search.Trim());
+        var candidates = await users
+            .Select(u => new { u.Id, u.Username, u.FirstName, u.LastName, u.Email, u.PhoneNumber })
+            .ToListAsync(cancellationToken);
+        return candidates
+            .Where(u => TextFolding.AnyContains(new[] { u.Username, $"{u.FirstName} {u.LastName}", u.Email, u.PhoneNumber }, folded))
+            .Select(u => u.Id)
+            .ToList();
+    }
+
+    public async Task<UserStatsDto> GetUserStatsAsync(CancellationToken cancellationToken = default)
+    {
+        var counts = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.DeletedAt == null)
+            .GroupBy(u => u.Role)
+            .Select(g => new { Role = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Role, g => g.Count, cancellationToken);
+        return new UserStatsDto
+        {
+            Total = counts.Values.Sum(),
+            Sellers = counts.GetValueOrDefault(Roles.Seller),
+            Manufacturers = counts.GetValueOrDefault(Roles.Mfr),
+            Admins = counts.GetValueOrDefault(Roles.Admin)
+        };
     }
 
     public Task<User?> GetByPasswordResetTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
