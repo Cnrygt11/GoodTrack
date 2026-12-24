@@ -10,6 +10,7 @@ using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Models;
 using GoodTrack.API.Constants;
 using GoodTrack.API.DTOs.Product;
+using GoodTrack.API.Utils;
 
 namespace GoodTrack.API.Infrastructure.Repositories;
 
@@ -73,11 +74,84 @@ public sealed class PostgresProductRepository : IProductRepository
             .ToListAsync(cancellationToken);
     }
 
+    private IQueryable<Product> OrdersOf(string userId, bool asSeller)
+        => _context.Products.AsNoTracking().Where(p => (asSeller ? p.SellerId : p.ManufacturerId) == userId);
+
+    /// <summary>Kullanıcının sekmelerinde görünen siparişler; geri kalanların hepsi arşivdedir.</summary>
+    private IQueryable<Product> ActiveOrdersOf(string userId, bool asSeller)
+    {
+        var closed = OrderTabs.ClosedStatuses(asSeller);
+        return OrdersOf(userId, asSeller).Where(p => p.ArchivedAt == null && !closed.Contains(p.Status));
+    }
+
+    public async Task<(List<ProductResponseDto> Items, int TotalCount)> GetActivePageAsync(ActiveOrderQuery query, CancellationToken cancellationToken = default)
+    {
+        var statuses = OrderTabs.StatusesOf(query.Tab, query.AsSeller);
+        var orders = ActiveOrdersOf(query.UserId, query.AsSeller).Where(p => statuses.Contains(p.Status));
+        // Aynı andaki siparişler id ile sıralanır; yoksa sayfalar arasında kayıt tekrarlanır veya atlanırdı.
+        var sorted = query.Descending
+            ? orders.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id)
+            : orders.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id);
+        var skip = (query.Page - 1) * query.PageSize;
+
+        if (string.IsNullOrWhiteSpace(query.Search))
+        {
+            var totalCount = await orders.CountAsync(cancellationToken);
+            var items = await sorted.Skip(skip).Take(query.PageSize).Select(SummaryProjection).ToListAsync(cancellationToken);
+            return (items, totalCount);
+        }
+
+        var matches = await FindMatchesAsync(sorted, query, cancellationToken);
+        var pageIds = matches.Skip(skip).Take(query.PageSize).ToList();
+        var page = await orders.Where(p => pageIds.Contains(p.Id)).Select(SummaryProjection).ToListAsync(cancellationToken);
+        return (page.OrderBy(o => pageIds.IndexOf(o.Id)).ToList(), matches.Count);
+    }
+
+    /// <summary>
+    /// Aramaya uyan siparişlerin id'leri, verilen sırayla. Türkçe harfler ve ek alanlar veritabanında güvenilir biçimde
+    /// eşleştirilemediği için yalnız aranan alanlar (görseller hariç) okunup burada karşılaştırılır.
+    /// </summary>
+    private static async Task<List<string>> FindMatchesAsync(IQueryable<Product> orders, ActiveOrderQuery query, CancellationToken cancellationToken)
+    {
+        var search = TextFolding.Fold(query.Search!.Trim());
+        var candidates = await orders
+            .Select(p => new { p.Id, p.Code, p.Text, p.CustomerName, p.ManufacturerName, p.SellerName, p.EtsyReceiptId, p.Extras })
+            .ToListAsync(cancellationToken);
+
+        return candidates
+            .Where(p => new[]
+                {
+                    p.Code, p.Text, p.ManufacturerName, p.SellerName, p.EtsyReceiptId?.ToString(),
+                    // Üretici müşteri adını göremez; arayarak da öğrenememelidir.
+                    query.AsSeller ? p.CustomerName : null
+                }
+                .Concat(p.Extras?.Values.Select(field => field.Value) ?? Enumerable.Empty<string?>())
+                .Any(value => !string.IsNullOrEmpty(value) && TextFolding.Fold(value).Contains(search, StringComparison.Ordinal)))
+            .Select(p => p.Id)
+            .ToList();
+    }
+
+    public async Task<ActiveOrderCountsDto> GetActiveCountsAsync(string userId, bool asSeller, CancellationToken cancellationToken = default)
+    {
+        var groups = await ActiveOrdersOf(userId, asSeller)
+            .GroupBy(p => new { p.Status, IsRead = asSeller ? p.IsReadBySeller : p.IsReadByMfr })
+            .Select(g => new { g.Key.Status, g.Key.IsRead, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        return new ActiveOrderCountsDto
+        {
+            Total = groups.Sum(g => g.Count),
+            Unread = groups
+                .Where(g => !g.IsRead)
+                .GroupBy(g => OrderTabs.TabOf(g.Status, asSeller))
+                .ToDictionary(tab => tab.Key, tab => tab.Sum(g => g.Count))
+        };
+    }
+
     public Task<ProductResponseDto?> GetSummaryAsync(string id, string userId, bool asSeller, CancellationToken cancellationToken = default)
     {
-        return _context.Products
-            .AsNoTracking()
-            .Where(p => p.Id == id && (asSeller ? p.SellerId : p.ManufacturerId) == userId)
+        return ActiveOrdersOf(userId, asSeller)
+            .Where(p => p.Id == id)
             .Select(SummaryProjection)
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -85,27 +159,14 @@ public sealed class PostgresProductRepository : IProductRepository
     public async Task<(List<ProductResponseDto> Items, int TotalCount)> GetArchivedSummariesPageAsync(
         string userId, bool asSeller, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        IQueryable<Product> query;
-
-        if (asSeller)
-        {
-            // Satıcı arşivi: yalnız ArchivedAt set edilmiş (shipped/cancelled) siparişler.
-            query = _context.Products.AsNoTracking()
-                .Where(p => p.SellerId == userId && p.ArchivedAt != null);
-        }
-        else
-        {
-            // Üretici arşivi: ArchivedAt set edilmiş VEYA to_ship statüsündeki siparişler.
-            // to_ship üretici için terminal sayılır ancak ArchivedAt henüz null'dur
-            // (satıcı kargolayana kadar set edilmez).
-            query = _context.Products.AsNoTracking()
-                .Where(p => p.ManufacturerId == userId &&
-                    (p.ArchivedAt != null || p.Status == OrderStatus.ToShip));
-        }
+        // Arşiv, etkin listenin tam tersidir. ArchivedAt boş olabilir: üreticide biten to_ship siparişlerinde
+        // ve arşiv alanı eklenmeden önce kapanmış eski siparişlerde.
+        var closed = OrderTabs.ClosedStatuses(asSeller);
+        var query = OrdersOf(userId, asSeller).Where(p => p.ArchivedAt != null || closed.Contains(p.Status));
 
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
-            .OrderByDescending(p => p.ArchivedAt ?? p.CreatedAt) // to_ship'lerde ArchivedAt null; CreatedAt'e düş.
+            .OrderByDescending(p => p.ArchivedAt ?? p.CreatedAt)
             .ThenByDescending(p => p.Id) // Aynı andaki kayıtlar için deterministik sıra.
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -174,55 +235,25 @@ public sealed class PostgresProductRepository : IProductRepository
         unchangedImages.ForEach(image => image.IsModified = false);
     }
 
-    public async Task MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default)
+    public async Task<List<string>> MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default)
     {
-        var query = _context.Products.AsQueryable();
-
-        // 1. Filter by role ownership
-        if (role == Roles.Seller)
+        var asSeller = role == Roles.Seller;
+        var statuses = OrderTabs.StatusesOf(status, asSeller);
+        var ids = await OrdersOf(userId, asSeller)
+            .Where(p => !(asSeller ? p.IsReadBySeller : p.IsReadByMfr) && statuses.Contains(p.Status))
+            .Select(p => p.Id)
+            .ToListAsync(cancellationToken);
+        if (ids.Count == 0)
         {
-            query = query.Where(p => p.SellerId == userId && !p.IsReadBySeller);
-        }
-        else
-        {
-            query = query.Where(p => p.ManufacturerId == userId && !p.IsReadByMfr);
-        }
-
-        // 2. Sekmede birlikte görünen durumlar (istemcideki statusesOfTab ile aynı olmalı)
-        if (status.Equals("defective", StringComparison.OrdinalIgnoreCase))
-        {
-            query = query.Where(p => p.Status == OrderStatus.Defective || p.Status == OrderStatus.Missing);
-        }
-        else if (status.Equals("shipped", StringComparison.OrdinalIgnoreCase))
-        {
-            if (role == Roles.Mfr)
-            {
-                query = query.Where(p => p.Status == OrderStatus.Shipped || p.Status == OrderStatus.Cancelled || p.Status == OrderStatus.ToShip);
-            }
-            else
-            {
-                query = query.Where(p => p.Status == OrderStatus.Shipped || p.Status == OrderStatus.Cancelled);
-            }
-        }
-        else if (role == Roles.Seller && status.Equals("awaiting", StringComparison.OrdinalIgnoreCase))
-        {
-            // Düzeltilen siparişler üreticide ayrı sekmededir; satıcıda bekleyenlerle birlikte görünür.
-            query = query.Where(p => p.Status == OrderStatus.Awaiting || p.Status == OrderStatus.Corrected);
-        }
-        else
-        {
-            query = query.Where(p => p.Status == status);
+            return ids;
         }
 
-        // 3. Execute bulk update
-        if (role == Roles.Seller)
-        {
-            await query.ExecuteUpdateAsync(setters => setters.SetProperty(p => p.IsReadBySeller, true), cancellationToken);
-        }
-        else
-        {
-            await query.ExecuteUpdateAsync(setters => setters.SetProperty(p => p.IsReadByMfr, true), cancellationToken);
-        }
+        // Yalnız okunan id'ler güncellenir: bu sırada gelen sipariş görülmeden okundu sayılmaz.
+        var marked = _context.Products.Where(p => ids.Contains(p.Id));
+        await (asSeller
+            ? marked.ExecuteUpdateAsync(setters => setters.SetProperty(p => p.IsReadBySeller, true), cancellationToken)
+            : marked.ExecuteUpdateAsync(setters => setters.SetProperty(p => p.IsReadByMfr, true), cancellationToken));
+        return ids;
     }
 
     public async Task<int> SlimOrdersArchivedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default)

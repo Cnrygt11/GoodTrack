@@ -103,6 +103,38 @@ public sealed class ProductService : IProductService
         return products;
     }
 
+    public async Task<PagedResultDto<ProductResponseDto>> GetActiveOrdersAsync(string userId, string role, ActiveOrdersRequest request, CancellationToken cancellationToken = default)
+    {
+        EnsureTradeRole(role);
+        var (items, totalCount) = await _productRepository.GetActivePageAsync(
+            new ActiveOrderQuery(
+                userId, role == Roles.Seller, request.Tab, request.Search,
+                Descending: request.Sort != ActiveOrdersRequest.OldestFirst, request.Page, request.PageSize),
+            cancellationToken);
+
+        MaskCustomerInfoForManufacturer(role, items);
+        return new PagedResultDto<ProductResponseDto>
+        {
+            Items = items,
+            TotalCount = totalCount,
+            HasMore = request.Page * request.PageSize < totalCount,
+        };
+    }
+
+    public Task<ActiveOrderCountsDto> GetActiveOrderCountsAsync(string userId, string role, CancellationToken cancellationToken = default)
+    {
+        EnsureTradeRole(role);
+        return _productRepository.GetActiveCountsAsync(userId, asSeller: role == Roles.Seller, cancellationToken);
+    }
+
+    private static void EnsureTradeRole(string role)
+    {
+        if (role != Roles.Seller && role != Roles.Mfr)
+        {
+            throw new UnauthorizedAccessException(Messages.Auth.Forbidden);
+        }
+    }
+
     /// <summary>
     /// Üretici müşteri adı/adresi görmemeli — projeksiyonlar bu alanları taşır,
     /// üretici rolüne dönen tüm liste yanıtlarında burada maskelenir.
@@ -120,11 +152,7 @@ public sealed class ProductService : IProductService
 
     public async Task<PagedResultDto<ProductResponseDto>> GetArchivedProductsAsync(string userId, string role, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        if (role != Roles.Seller && role != Roles.Mfr)
-        {
-            throw new UnauthorizedAccessException(Messages.Auth.Forbidden);
-        }
-
+        EnsureTradeRole(role);
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
@@ -425,10 +453,8 @@ public sealed class ProductService : IProductService
         return summary;
     }
 
-    public async Task MarkStatusAsReadAsync(string userId, string role, string status)
-    {
-        await _productRepository.MarkProductsAsReadAsync(userId, role, status);
-    }
+    public Task<List<string>> MarkStatusAsReadAsync(string userId, string role, string status)
+        => _productRepository.MarkProductsAsReadAsync(userId, role, status);
 
     /// <summary>Detay eşlemesinin tek kaynağı <see cref="ProductMappings.ToDetailDto"/>'dur.</summary>
     private static ProductResponseDto MapToResponseDto(Product product, bool includeCustomerInfo = true)

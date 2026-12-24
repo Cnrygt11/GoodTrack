@@ -48,6 +48,7 @@ public class ProductsController : BaseApiController
         _logger = logger;
     }
 
+    /// <summary>Yayından önce açılmış sekmeler için (bkz. <see cref="IProductService.GetUserProductsAsync"/>).</summary>
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
@@ -55,6 +56,28 @@ public class ProductsController : BaseApiController
 
         var products = await _productService.GetUserProductsAsync(userId, role, cancellationToken);
         return Ok(new ApiResponse<List<ProductResponseDto>>(products));
+    }
+
+    [HttpGet("active")]
+    public async Task<IActionResult> GetActive([FromQuery] ActiveOrdersRequest request, CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUser(out var userId, out var role, out var authError)) return authError;
+
+        if (!ValidStatuses.Contains(request.Tab))
+        {
+            return BadRequest(ApiResponse.Fail($"Geçersiz durum bilgisi: {request.Tab}"));
+        }
+
+        var result = await _productService.GetActiveOrdersAsync(userId, role, request, cancellationToken);
+        return Ok(new ApiResponse<DTOs.Auth.PagedResultDto<ProductResponseDto>>(result));
+    }
+
+    [HttpGet("active/counts")]
+    public async Task<IActionResult> GetActiveCounts(CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUser(out var userId, out var role, out var authError)) return authError;
+
+        return Ok(new ApiResponse<ActiveOrderCountsDto>(await _productService.GetActiveOrderCountsAsync(userId, role, cancellationToken)));
     }
 
     /// <summary>
@@ -178,8 +201,8 @@ public class ProductsController : BaseApiController
         }
 
         _logger.LogInformation("Marking status {Status} as read for User: {UserId} with Role: {Role}", request.Status, userId, role);
-        await _productService.MarkStatusAsReadAsync(userId, role, request.Status);
-        return Ok(ApiResponse.Ok("Siparişler başarıyla okundu olarak işaretlendi."));
+        var orderIds = await _productService.MarkStatusAsReadAsync(userId, role, request.Status);
+        return Ok(new ApiResponse<object>(new { orderIds }, "Siparişler başarıyla okundu olarak işaretlendi."));
     }
 
     [HttpPost("{id}/cancellation-requests")]
