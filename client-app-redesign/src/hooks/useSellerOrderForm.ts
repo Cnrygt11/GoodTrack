@@ -30,16 +30,9 @@ interface FormValues {
   extras: Record<string, string>;
 }
 
-const EMPTY_FORM: FormValues = {
-  code: '',
-  text: '',
-  mfrId: '',
-  image: null,
-  thumbnail: null,
-  imageLabel: '',
-  catalogProductId: null,
-  extras: {},
-};
+const NO_IMAGE = { image: null, thumbnail: null, imageLabel: '', catalogProductId: null };
+
+const EMPTY_FORM: FormValues = { code: '', text: '', mfrId: '', ...NO_IMAGE, extras: {} };
 
 const previewOf = (order: Product) => order.image ?? order.thumbnailImage ?? null;
 
@@ -78,7 +71,10 @@ export default function useSellerOrderForm(
 
   function fillFromCatalog(product: CatalogProduct) {
     const preview = product.thumbnailImage ?? product.image;
-    update({
+    setValues((prev) => ({
+      ...prev,
+      // Önceki katalog ürününün görseli yeni ürüne taşınmaz; kullanıcının kendi yüklediği görsel kalır.
+      ...(prev.catalogProductId !== null && NO_IMAGE),
       text: product.text ?? '',
       mfrId: connections.some((c) => c.id === product.mfrId) ? product.mfrId : '',
       extras: toValues(product.extras),
@@ -88,7 +84,7 @@ export default function useSellerOrderForm(
         imageLabel: t('catalogImageLabel'),
         catalogProductId: product.id,
       }),
-    });
+    }));
   }
 
   function clearCatalogValues(product: CatalogProduct) {
