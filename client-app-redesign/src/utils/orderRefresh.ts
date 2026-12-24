@@ -1,13 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { creditsKeys } from '../hooks/useCredits';
 import { orderDetailKey } from '../hooks/useOrderDetail';
-import { productKeys, removeProduct, upsertProduct } from '../hooks/useProductsData';
+import { refreshOrders } from '../hooks/useProductsData';
 import { waitingOrdersKey } from '../hooks/useSellerAlert';
-import { api, ApiError } from '../services/apiClient';
 
 const FIRST_DELAY_MS = 300;
 const MIN_INTERVAL_MS = 3000;
-const MAX_SINGLE_READS = 3;
 
 interface RefreshQueue {
   pendingIds: Set<string>;
@@ -81,17 +79,6 @@ function refreshPending(queryClient: QueryClient, queue: RefreshQueue) {
   void queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
 
   ids.forEach((id) => void queryClient.invalidateQueries({ queryKey: orderDetailKey(id) }));
-  if (ids.length > MAX_SINGLE_READS) {
-    void queryClient.invalidateQueries({ queryKey: productKeys.products });
-    return;
-  }
-  ids.forEach((id) => {
-    api
-      .getProductSummary(id)
-      .then((order) => upsertProduct(queryClient, order))
-      .catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 404) removeProduct(queryClient, id);
-        else void queryClient.invalidateQueries({ queryKey: productKeys.products });
-      });
-  });
+  // Kaç sipariş değişirse değişsin yol aynıdır: açık sayfa, rozetler ve arşiv sunucudaki hâliyle değişir.
+  void refreshOrders(queryClient);
 }

@@ -12,7 +12,7 @@ import { compressWithThumbnail, takeFiles } from '../utils/imageHelper';
 import { queueOrderRefresh } from '../utils/orderRefresh';
 import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
 import { useConnectionsQuery } from './useConnectionsData';
-import { upsertProduct } from './useProductsData';
+import { refreshOrders } from './useProductsData';
 import useRequest from './useRequest';
 import useRequestId from './useRequestId';
 
@@ -176,7 +176,7 @@ export default function useSellerOrderForm(
           completed: false,
           requestId: requestIdFor(JSON.stringify(payload)),
         });
-    upsertProduct(queryClient, saved);
+    void refreshOrders(queryClient);
     queueOrderRefresh(queryClient, saved.id);
     showToast(t(editingOrder ? 'orderUpdatedSuccess' : 'orderSentSuccess'));
     clear();

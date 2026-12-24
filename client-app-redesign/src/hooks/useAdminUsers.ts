@@ -1,13 +1,23 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { creditsKeys } from './useCredits';
 import { api, type AdminUser, type SubscriptionPlanDetail } from '../services/apiClient';
 import { useSettings } from '../context/SettingsContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { extractErrorMessage } from '../utils/errorUtils';
+import useDebouncedValue from './useDebouncedValue';
 import useRequestId from './useRequestId';
+import useServerPage, { pageCount } from './useServerPage';
 
+const PAGE_SIZE = 20;
+
+const adminUserKeys = {
+  all: ['adminUsers'] as const,
+  pages: ['adminUsers', 'page'] as const,
+  page: (search: string, page: number) => ['adminUsers', 'page', { search, page }] as const,
+  stats: ['adminUsers', 'stats'] as const,
+};
 const GRANT_KEY = ['adminUsers', 'grant'];
 
 export function useAdminUsers() {
@@ -16,31 +26,28 @@ export function useAdminUsers() {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
 
-  const {
-    data: users = [],
-    isLoading,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ['adminUsers'],
-    queryFn: api.getAdminUsers,
-    select: (data) =>
-      [...data].sort((a, b) => {
-        if (a.createdAt && b.createdAt) {
-          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-        }
-        return a.username.localeCompare(b.username);
-      }),
+  const [search, setSearch] = useState('');
+  const searched = useDebouncedValue(search.trim());
+  const { page, setPage } = useServerPage(searched);
+  const list = useQuery({
+    queryKey: adminUserKeys.page(searched, page),
+    queryFn: () => api.getAdminUsers(searched, page, PAGE_SIZE),
+    placeholderData: keepPreviousData,
   });
+  const stats = useQuery({ queryKey: adminUserKeys.stats, queryFn: () => api.getUserStats() });
+  const totalPages = pageCount(list.data?.totalCount ?? 0, PAGE_SIZE);
+  if (list.data && !list.isPlaceholderData && page > totalPages) setPage(totalPages);
 
   const plans = useQuery({ queryKey: creditsKeys.plans, queryFn: api.getPlans });
   const onError = (err: Error) => showToast(extractErrorMessage(err), true);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+  /** Plan ve kredi yalnız satırı, silme ve yetki verme kullanıcı sayılarını da değiştirir. */
+  const refreshRows = () => queryClient.invalidateQueries({ queryKey: adminUserKeys.pages });
+  const refreshAll = () => queryClient.invalidateQueries({ queryKey: adminUserKeys.all });
   const deletion = useMutation({
     mutationFn: api.deleteUser,
     onSuccess: () => {
       showToast(t('adminDeleted'));
-      return refresh();
+      return refreshAll();
     },
     onError,
   });
@@ -49,7 +56,7 @@ export function useAdminUsers() {
       api.assignPlan(userId, plan),
     onSuccess: () => {
       showToast(t('adminSaved'));
-      return refresh();
+      return refreshRows();
     },
     onError,
   });
@@ -58,7 +65,7 @@ export function useAdminUsers() {
     mutationFn: (user: AdminUser) => api.promoteToAdmin(user.id),
     onSuccess: (_, user) => {
       showToast(t('promoteSuccess').replace('{user}', user.username));
-      return refresh();
+      return refreshAll();
     },
     onError,
   });
@@ -79,7 +86,7 @@ export function useAdminUsers() {
           .replace('{amount}', String(amount))
           .replace('{balance}', String(balance)),
       );
-      return refresh();
+      return refreshRows();
     },
   });
 
@@ -116,11 +123,17 @@ export function useAdminUsers() {
     }
   }
 
-  const failure = error ?? plans.error;
+  const failure = list.error ?? stats.error ?? plans.error;
   return {
-    users,
+    users: list.data?.items ?? [],
+    stats: stats.data,
+    search,
+    setSearch,
+    page,
+    totalPages,
+    setPage,
     plans: plans.data ?? [],
-    loading: isLoading,
+    loading: list.isLoading,
     error: failure ? extractErrorMessage(failure, language) : null,
     busy: deletion.isPending || assignment.isPending || grant.isPending || promotion.isPending,
     recipient,
@@ -141,7 +154,7 @@ export function useAdminUsers() {
     promoting: promotion.isPending ? promotion.variables.id : null,
     deleting: deletion.isPending ? deletion.variables : null,
     assigning: assignment.isPending ? assignment.variables.userId : null,
-    fetchUsers: () => Promise.all([refetch(), plans.refetch()]),
+    fetchUsers: () => Promise.all([list.refetch(), stats.refetch(), plans.refetch()]),
     deleteUser,
     promoteUser,
     assignPlan,

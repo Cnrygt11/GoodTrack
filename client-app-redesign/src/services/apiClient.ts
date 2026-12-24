@@ -53,6 +53,9 @@ import type {
   CreditPackage,
   RegisterPayload,
   AdminUser,
+  UserStats,
+  OrderCounts,
+  OrderPageRequest,
   EtsyListingSyncResult,
   EtsyOlderOrdersPreview,
   PasswordResetLink,
@@ -306,8 +309,20 @@ export const api = {
   },
 
   // Products
-  getProducts(): Promise<Product[]> {
-    return apiCall<Product[]>('/products');
+  /** Etkin siparişlerin bir sekmesinden istenen sayfa. */
+  getActiveOrders({ tab, search, sort, page, pageSize }: OrderPageRequest) {
+    const query = new URLSearchParams({
+      tab,
+      sort,
+      page: String(page),
+      pageSize: String(pageSize),
+      ...(search && { search }),
+    });
+    return apiCall<PagedResult<Product>>(`/products/active?${query}`);
+  },
+
+  getOrderCounts(): Promise<OrderCounts> {
+    return apiCall<OrderCounts>('/products/active/counts');
   },
 
   /** Arşivlenmiş (kargolandı/iptal) siparişlerin sunucu tarafı sayfalı listesi. */
@@ -317,11 +332,6 @@ export const api = {
 
   getProductById(productId: string): Promise<Product> {
     return apiCall<Product>(`/products/${productId}`);
-  },
-
-  /** Siparişin listedeki hâli: tam görsel taşımaz. */
-  getProductSummary(productId: string): Promise<Product> {
-    return apiCall<Product>(`/products/${productId}?summary=true`);
   },
 
   /** Yanıt: oluşturulan sipariş (+ zarf mesajı apiCall tarafından iliştirilir). */
@@ -344,8 +354,9 @@ export const api = {
     });
   },
 
-  markStatusAsRead(status: string): Promise<{ message: string }> {
-    return apiCall<{ message: string }>('/products/read-status', {
+  /** Yanıt: bu istekle okundu olan siparişler. */
+  markStatusAsRead(status: string): Promise<{ orderIds: string[] }> {
+    return apiCall<{ orderIds: string[] }>('/products/read-status', {
       method: 'POST',
       body: JSON.stringify({ status }),
     });
@@ -501,8 +512,17 @@ export const api = {
     });
   },
 
-  getAdminUsers(): Promise<AdminUser[]> {
-    return apiCall<AdminUser[]>('/admin/users');
+  getAdminUsers(search: string, page: number, pageSize: number): Promise<PagedResult<AdminUser>> {
+    const query = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+      ...(search && { search }),
+    });
+    return apiCall<PagedResult<AdminUser>>(`/admin/users/page?${query}`);
+  },
+
+  getUserStats(): Promise<UserStats> {
+    return apiCall<UserStats>('/admin/users/stats');
   },
 
   deleteUser(userId: string): Promise<{ message: string }> {

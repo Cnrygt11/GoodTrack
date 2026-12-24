@@ -32,7 +32,7 @@ export default function useMfrOrders() {
   );
 
   const list = useOrderList('mfr', activeTab);
-  const unseen = useUnseenOrders(list.products, 'mfr', MFR_TABS, activeTab);
+  const unseen = useUnseenOrders(list.orders, 'mfr', activeTab);
 
   const [brokenOrderId, setBrokenOrderId] = useState<string | null>(null);
   const [defectOrder, setDefectOrder] = useState<Product | null>(null);

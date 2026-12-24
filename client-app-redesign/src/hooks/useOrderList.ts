@@ -1,39 +1,53 @@
-import { useMemo, useState } from 'react';
-import type { Product } from '../types/api';
-import { isInTab } from '../utils/orderStatus';
-import { foldText } from '../utils/text';
-import { useProductsQuery } from './useProductsData';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../services/apiClient';
+import { toDataState } from '../utils/dataState';
+import type { OrderRole } from '../utils/orderStatus';
+import useDebouncedValue from './useDebouncedValue';
+import { orderKeys, useOrderCounts, type OrderPageView } from './useProductsData';
+import useServerPage, { pageCount } from './useServerPage';
 
-const createdAt = (order: Product) => (order.createdAt ? Date.parse(order.createdAt) : 0);
+const PAGE_SIZE = 20;
 
-const searchText = (order: Product) =>
-  foldText(
-    [
-      order.code,
-      order.text,
-      order.customerName,
-      order.mfrName,
-      order.sellerName,
-      order.etsyReceiptId,
-      ...Object.values(order.extras ?? {}).map((field) => field.value),
-    ]
-      .filter(Boolean)
-      .join('\n'),
-  );
-
-/** Sipariş sayfalarının listesi: sekme, arama ve tarih sıralaması. */
-export default function useOrderList(role: 'seller' | 'mfr', tab: string) {
-  const { products, state } = useProductsQuery();
+/** Sipariş sayfalarının listesi: sekme, arama, tarih sıralaması ve sayfalama sunucuda yapılır. */
+export default function useOrderList(role: OrderRole, tab: string) {
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [search, setSearch] = useState('');
+  const searched = useDebouncedValue(search.trim());
+  const { page, setPage } = useServerPage(`${tab}|${sortOrder}|${searched}`);
+  const counts = useOrderCounts();
 
-  const orders = useMemo(() => {
-    const query = foldText(search.trim());
-    const direction = sortOrder === 'desc' ? -1 : 1;
-    return products
-      .filter((p) => isInTab(p, tab, role) && (!query || searchText(p).includes(query)))
-      .sort((a, b) => direction * (createdAt(a) - createdAt(b)));
-  }, [products, tab, role, search, sortOrder]);
+  const view: OrderPageView = {
+    role,
+    tab,
+    sort: sortOrder,
+    search: searched,
+    page,
+    pageSize: PAGE_SIZE,
+  };
+  const query = useQuery({
+    queryKey: orderKeys.page(view),
+    queryFn: () => api.getActiveOrders(view),
+    // Yeni sayfa gelene kadar eskisi durur; başka sekmenin siparişleri ise gösterilmez.
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey[2] as OrderPageView | undefined)?.tab === tab ? previous : undefined,
+  });
 
-  return { products, orders, state, search, setSearch, sortOrder, setSortOrder };
+  const totalPages = pageCount(query.data?.totalCount ?? 0, PAGE_SIZE);
+  // Son sayfadaki son sipariş başka sekmeye geçince boş sayfada kalınmaz.
+  if (query.data && !query.isPlaceholderData && page > totalPages) setPage(totalPages);
+
+  return {
+    orders: query.data?.items ?? [],
+    /** Hiçbir sekmede sipariş yok; sayı bilinmiyorsa false. */
+    isFirstUse: counts?.total === 0,
+    state: toDataState(query),
+    page,
+    totalPages,
+    setPage,
+    search,
+    setSearch,
+    sortOrder,
+    setSortOrder,
+  };
 }

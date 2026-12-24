@@ -134,8 +134,23 @@ export interface Product {
 /** Sunucu tarafı sayfalı liste yanıtı (ör. arşiv). */
 export interface PagedResult<T> {
   items: T[];
-  totalCount?: number | null;
+  totalCount: number;
   hasMore: boolean;
+}
+
+export interface OrderPageRequest {
+  tab: string;
+  sort: 'asc' | 'desc';
+  search: string;
+  page: number;
+  pageSize: number;
+}
+
+export interface OrderCounts {
+  /** Bütün sekmelerdeki etkin siparişler. */
+  total: number;
+  /** Sekme başına okunmamış sipariş; okunmamışı olmayan sekme yer almaz. */
+  unread: Record<string, number>;
 }
 
 export interface UserCredit {
@@ -237,6 +252,13 @@ export interface AdminUser {
   phoneNumber: string;
   createdAt: string;
   isActive: boolean;
+}
+
+export interface UserStats {
+  total: number;
+  sellers: number;
+  manufacturers: number;
+  admins: number;
 }
 
 export interface Feedback {

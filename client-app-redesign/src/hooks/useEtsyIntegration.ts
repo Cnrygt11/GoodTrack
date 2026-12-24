@@ -16,7 +16,7 @@ import {
 import { catalogKeys } from './useCatalogData';
 import { creditsKeys } from './useCredits';
 import useEtsyShops, { etsyShopsKey } from './useEtsyShops';
-import { productKeys } from './useProductsData';
+import { refreshOrders } from './useProductsData';
 import { waitingOrdersKey } from './useSellerAlert';
 
 const webhookConfigKey = ['etsyWebhookConfig'] as const;
@@ -125,7 +125,7 @@ export default function useEtsyIntegration() {
     });
 
   const reportOrders = (result: EtsyOrderSyncResult): Outcome => {
-    void queryClient.invalidateQueries({ queryKey: productKeys.products });
+    void refreshOrders(queryClient);
     // Aktarılan her sipariş bir kredi düşürür.
     void queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });
     void queryClient.invalidateQueries({ queryKey: waitingOrdersKey });
