@@ -174,8 +174,9 @@ public class EtsyWebhookController : BaseApiController
             _logger.LogInformation("Processing Etsy webhook. Paid: {IsPaid}, ReceiptId: {ReceiptId}, Seller: {UserId}", isPaid, receiptId, connection.UserId);
             if (!isPaid)
             {
-                await _etsyService.ProcessEtsyOrderCancellationAsync(connection.UserId, connection.EtsyShopId, receiptId, cancellationToken);
-                return true;
+                // İptali işlenemeyen sipariş üretimde kalmasın; işlenmiş siparişler ikinci denemede değişmez.
+                var cancellation = await _etsyService.ProcessEtsyOrderCancellationAsync(connection.UserId, connection.EtsyShopId, receiptId, cancellationToken);
+                return cancellation.Failed == 0;
             }
 
             // Kredi yetersizliğinde bilinçli olarak yeniden deneme istenir: satıcı kredi yükleyince sipariş

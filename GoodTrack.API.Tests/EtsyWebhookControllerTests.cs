@@ -183,6 +183,28 @@ public class EtsyWebhookControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task HandleWebhook_OrderCanceled_FailedCancellation_AsksEtsyToRetry()
+    {
+        SeedActiveConnection();
+        SeedOrder("o1", etsyReceiptId: 555);
+        SeedOrder("o2", etsyReceiptId: 555);
+        _orderWorkflowMock
+            .SetupSequence(w => w.ApplyExternalCancellationAsync("u1", "o1", It.IsAny<string>()))
+            .ThrowsAsync(new DbUpdateException("Veritabanına ulaşılamadı."))
+            .ReturnsAsync(ExternalCancellationOutcome.Cancelled);
+
+        SetRequest(CanceledPayload(receiptId: 555));
+        (await _controller.HandleWebhook(CancellationToken.None))
+            .Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
+        // Bir siparişin hatası diğerinin iptalini engellemez.
+        _orderWorkflowMock.Verify(w => w.ApplyExternalCancellationAsync("u1", "o2", It.IsAny<string>()), Times.Once);
+
+        SetRequest(CanceledPayload(receiptId: 555));
+        (await _controller.HandleWebhook(CancellationToken.None)).Should().BeOfType<OkResult>();
+        _orderWorkflowMock.Verify(w => w.ApplyExternalCancellationAsync("u1", "o1", It.IsAny<string>()), Times.Exactly(2));
+    }
+
+    [Fact]
     public async Task HandleWebhook_VersionPrefixedSignature_IsAccepted()
     {
         // Svix "v1,<base64>" biçimi de kabul edilmeli.
