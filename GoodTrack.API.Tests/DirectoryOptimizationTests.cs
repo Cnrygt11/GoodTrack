@@ -49,7 +49,6 @@ public class DirectoryOptimizationTests : IDisposable
         _profileService = new ProfileService(
             _repository,
             Mock.Of<IImageStorageService>(),
-            Mock.Of<IEtsyConnectionRepository>(),
             Mock.Of<IPasswordHasher<User>>(),
             Mock.Of<ILogger<ProfileService>>());
     }

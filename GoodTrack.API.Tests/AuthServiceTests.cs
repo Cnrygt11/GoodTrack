@@ -252,7 +252,7 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task Login_DeactivatedUser_CorrectPassword_ReactivatesAndReenablesEtsy()
+    public async Task Login_DeactivatedUser_CorrectPassword_ReactivatesWithoutRestoringRevokedEtsyPermission()
     {
         var user = new User
         {
@@ -278,8 +278,7 @@ public class AuthServiceTests
 
         result.Token.Should().NotBeNullOrEmpty();
         user.DeactivatedAt.Should().BeNull();                 // reaktive oldu
-        connections.Should().OnlyContain(c => c.IsActive);    // Etsy geri açıldı
-        _etsyConnectionRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        connections.Should().OnlyContain(c => !c.IsActive);   // Etsy'nin iptal ettiği izin geri gelmez
 
         Environment.SetEnvironmentVariable("JWT_KEY", null);
     }

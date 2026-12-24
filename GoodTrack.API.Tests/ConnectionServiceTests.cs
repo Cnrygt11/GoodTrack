@@ -36,7 +36,8 @@ public class ConnectionServiceTests
             _connectionRequestRepositoryMock.Object,
             _userConnectionRepositoryMock.Object,
             Mock.Of<ICatalogRepository>(),
-            _notificationServiceMock.Object);
+            _notificationServiceMock.Object,
+            new DirectTransactionRunner());
     }
 
     [Fact]
@@ -127,7 +128,7 @@ public class ConnectionServiceTests
         await _connectionService.SendConnectionRequestAsync(senderId, "sender_user", Roles.Seller, targetUsername);
 
         // Assert
-        _connectionRequestRepositoryMock.Verify(r => r.SaveAsync(It.Is<ConnectionRequest>(
+        _connectionRequestRepositoryMock.Verify(r => r.AddAsync(It.Is<ConnectionRequest>(
             req => req.SenderId == senderId && req.ReceiverId == receiverUser.Id && req.Status == "pending")), Times.Once);
 
         _notificationServiceMock.Verify(n => n.NotifyUsersAsync(It.IsAny<IReadOnlyList<string>>(), It.Is<string>(m => m == "ReceiveConnectionRequest" || m == "ReceiveConnectionUpdate"), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.AtLeastOnce);
@@ -159,7 +160,7 @@ public class ConnectionServiceTests
         await act.Should().ThrowAsync<ArgumentException>()
             .WithMessage("Bu kullanıcı zaten listenizde ekli.");
 
-        _connectionRequestRepositoryMock.Verify(r => r.SaveAsync(It.IsAny<ConnectionRequest>()), Times.Never);
+        _connectionRequestRepositoryMock.Verify(r => r.AddAsync(It.IsAny<ConnectionRequest>()), Times.Never);
     }
 
     [Fact]
@@ -195,6 +196,10 @@ public class ConnectionServiceTests
             .Setup(r => r.AreConnectedAsync(receiverId, senderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
+        _connectionRequestRepositoryMock
+            .Setup(r => r.TryResolveAsync(requestId, ConnectionRequestStatus.Accepted))
+            .ReturnsAsync(true);
+
         // Act
         await _connectionService.AcceptConnectionRequestAsync(receiverId, requestId);
 
@@ -202,8 +207,7 @@ public class ConnectionServiceTests
         _userConnectionRepositoryMock.Verify(r => r.SaveAsync(It.Is<UserConnection>(
             c => c.SellerId == receiverId && c.ManufacturerId == senderId), It.IsAny<CancellationToken>()), Times.Once);
 
-        request.Status.Should().Be("accepted");
-        _connectionRequestRepositoryMock.Verify(r => r.SaveAsync(request), Times.Once);
+        _connectionRequestRepositoryMock.Verify(r => r.TryResolveAsync(requestId, ConnectionRequestStatus.Accepted), Times.Once);
 
         _notificationServiceMock.Verify(n => n.NotifyUsersAsync(It.IsAny<IReadOnlyList<string>>(), It.Is<string>(m => m == "ReceiveConnectionUpdate" || m == "ReceiveConnectionRequest"), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.AtLeastOnce);
     }

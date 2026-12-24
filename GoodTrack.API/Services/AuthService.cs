@@ -70,16 +70,10 @@ public sealed class AuthService : IAuthService
         }
 
         // Deaktive (soft-delete) hesap, doğru şifreyle girişte otomatik reaktive olur.
-        // Deaktivasyonda pasifleştirilen Etsy bağlantıları da geri açılır.
+        // Etsy bağlantılarına dokunulmaz: hesap kapalıyken zaten çalışmazlar, Etsy'nin iptal ettiği izin de geri gelmez.
         if (user.DeactivatedAt != null)
         {
             user.DeactivatedAt = null;
-            var connections = await _etsyConnectionRepository.GetAllForUserAsync(user.Id);
-            foreach (var connection in connections)
-            {
-                connection.IsActive = true;
-            }
-            await _etsyConnectionRepository.SaveChangesAsync();
             _logger.LogInformation("User {UserId} reactivated their account on login.", user.Id);
         }
 

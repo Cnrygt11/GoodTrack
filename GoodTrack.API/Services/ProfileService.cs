@@ -17,20 +17,17 @@ public sealed class ProfileService : IProfileService
 {
     private readonly IUserRepository _userRepository;
     private readonly IImageStorageService _imageStorageService;
-    private readonly IEtsyConnectionRepository _etsyConnectionRepository;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly ILogger<ProfileService> _logger;
 
     public ProfileService(
         IUserRepository userRepository,
         IImageStorageService imageStorageService,
-        IEtsyConnectionRepository etsyConnectionRepository,
         IPasswordHasher<User> passwordHasher,
         ILogger<ProfileService> logger)
     {
         _userRepository = userRepository;
         _imageStorageService = imageStorageService;
-        _etsyConnectionRepository = etsyConnectionRepository;
         _passwordHasher = passwordHasher;
         _logger = logger;
     }
@@ -55,15 +52,6 @@ public sealed class ProfileService : IProfileService
         user.DeactivatedAt = DateTime.UtcNow;
         RefreshSessions.CloseAll(user);
         await _userRepository.SaveAsync(user);
-
-        // Etsy senkronu dursun: bağlantıları pasifleştir (webhook reddedilir, otomatik sync durur).
-        // Token/bağlantı kaydı KORUNUR; reaktivasyonda geri açılır.
-        var connections = await _etsyConnectionRepository.GetAllForUserAsync(userId);
-        foreach (var connection in connections)
-        {
-            connection.IsActive = false;
-        }
-        await _etsyConnectionRepository.SaveChangesAsync();
 
         _logger.LogInformation("User {UserId} deactivated their account (soft-delete).", userId);
     }

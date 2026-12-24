@@ -18,19 +18,22 @@ public sealed class ConnectionService : IConnectionService
     private readonly IUserConnectionRepository _userConnectionRepository;
     private readonly ICatalogRepository _catalogRepository;
     private readonly INotificationService _notificationService;
+    private readonly ITransactionRunner _transactionRunner;
 
     public ConnectionService(
         IUserRepository userRepository,
         IConnectionRequestRepository connectionRequestRepository,
         IUserConnectionRepository userConnectionRepository,
         ICatalogRepository catalogRepository,
-        INotificationService notificationService)
+        INotificationService notificationService,
+        ITransactionRunner transactionRunner)
     {
         _userRepository = userRepository;
         _connectionRequestRepository = connectionRequestRepository;
         _userConnectionRepository = userConnectionRepository;
         _catalogRepository = catalogRepository;
         _notificationService = notificationService;
+        _transactionRunner = transactionRunner;
     }
 
     public async Task<List<UserDto>> GetConnectionsAsync(string userId)
@@ -95,17 +98,7 @@ public sealed class ConnectionService : IConnectionService
             throw new ArgumentException("Bu kullanıcı zaten listenizde ekli.");
         }
 
-        var isPendingFromSender = await _connectionRequestRepository.HasPendingRequestAsync(senderId, receiver.Id);
-        if (isPendingFromSender)
-        {
-            throw new ArgumentException("Bu kullanıcıya zaten beklemede olan bir bağlantı isteği gönderdiniz.");
-        }
-
-        var isPendingFromReceiver = await _connectionRequestRepository.HasPendingRequestAsync(receiver.Id, senderId);
-        if (isPendingFromReceiver)
-        {
-            throw new ArgumentException("Bu kullanıcıdan size zaten gelen bir bağlantı isteği var. Lütfen gelen istekler bölümünden kabul edin.");
-        }
+        await EnsureNoPendingRequestAsync(senderId, receiver.Id);
 
         var connectionRequest = new ConnectionRequest
         {
@@ -117,10 +110,32 @@ public sealed class ConnectionService : IConnectionService
             CreatedAt = DateTime.UtcNow.ToString("o")
         };
 
-        await _connectionRequestRepository.SaveAsync(connectionRequest);
+        try
+        {
+            await _connectionRequestRepository.AddAsync(connectionRequest);
+        }
+        catch (DbUpdateException)
+        {
+            // Kontrol ile kayıt arasında aynı istek veya karşı tarafın isteği gelmiş olabilir (unique index). Başka bir hata yutulmaz.
+            await EnsureNoPendingRequestAsync(senderId, receiver.Id);
+            throw;
+        }
 
         // Real-time notification: connection request sent
         await _notificationService.NotifyUsersAsync(new[] { receiver.Id, senderId }, SignalRMethods.ReceiveConnectionRequest);
+    }
+
+    private async Task EnsureNoPendingRequestAsync(string senderId, string receiverId)
+    {
+        if (await _connectionRequestRepository.HasPendingRequestAsync(senderId, receiverId))
+        {
+            throw new ArgumentException("Bu kullanıcıya zaten beklemede olan bir bağlantı isteği gönderdiniz.");
+        }
+
+        if (await _connectionRequestRepository.HasPendingRequestAsync(receiverId, senderId))
+        {
+            throw new ArgumentException("Bu kullanıcıdan size zaten gelen bir bağlantı isteği var. Lütfen gelen istekler bölümünden kabul edin.");
+        }
     }
 
     public async Task<List<ConnectionRequestDto>> GetIncomingRequestsAsync(string receiverId)
@@ -137,6 +152,21 @@ public sealed class ConnectionService : IConnectionService
 
     public async Task AcceptConnectionRequestAsync(string receiverId, string requestId)
     {
+        // İstek ile bağlantı birlikte kaydedilir; bildirim kayıt kesinleştikten sonra gider.
+        var senderId = await _transactionRunner.RunAsync(() => AcceptPendingRequestAsync(receiverId, requestId));
+        if (senderId == null)
+        {
+            return;
+        }
+
+        // Real-time notification: connection request accepted (update both connections list and requests list)
+        await _notificationService.NotifyUsersAsync(new[] { receiverId, senderId }, SignalRMethods.ReceiveConnectionUpdate);
+        await _notificationService.NotifyUsersAsync(new[] { receiverId, senderId }, SignalRMethods.ReceiveConnectionRequest);
+    }
+
+    /// <summary>İsteği kabul edip gönderenin id'sini döner; istek daha önce kabul edildiyse null.</summary>
+    private async Task<string?> AcceptPendingRequestAsync(string receiverId, string requestId)
+    {
         var request = await _connectionRequestRepository.GetByIdAsync(requestId);
         if (request == null)
         {
@@ -150,7 +180,7 @@ public sealed class ConnectionService : IConnectionService
 
         if (request.Status == ConnectionRequestStatus.Accepted)
         {
-            return; // Çift tıklama: istek zaten kabul edildi.
+            return null; // Çift tıklama: istek zaten kabul edildi.
         }
 
         if (request.Status != ConnectionRequestStatus.Pending)
@@ -186,35 +216,24 @@ public sealed class ConnectionService : IConnectionService
             throw new ArgumentException("Bağlantı yalnızca bir satıcı ile bir üretici arasında kurulabilir.");
         }
 
-        await ConnectAsync(sellerId, mfrId);
-
-        request.Status = ConnectionRequestStatus.Accepted;
-        await _connectionRequestRepository.SaveAsync(request);
-
-        // Real-time notification: connection request accepted (update both connections list and requests list)
-        await _notificationService.NotifyUsersAsync(new[] { receiverId, request.SenderId }, SignalRMethods.ReceiveConnectionUpdate);
-        await _notificationService.NotifyUsersAsync(new[] { receiverId, request.SenderId }, SignalRMethods.ReceiveConnectionRequest);
-    }
-
-    private async Task ConnectAsync(string sellerId, string manufacturerId)
-    {
-        if (await _userConnectionRepository.AreConnectedAsync(sellerId, manufacturerId))
+        // Önce istek kilitlenir: aynı anda gelen ikinci kabul veya ret burada bekler ve isteği işlenmiş bulur.
+        if (!await _connectionRequestRepository.TryResolveAsync(requestId, ConnectionRequestStatus.Accepted))
         {
-            return;
-        }
-
-        try
-        {
-            await _userConnectionRepository.SaveAsync(new UserConnection { SellerId = sellerId, ManufacturerId = manufacturerId });
-        }
-        catch (DbUpdateException)
-        {
-            // Kontrol ile kayıt arasında aynı bağlantıyı başka bir istek kurmuş olabilir (unique index). Başka bir hata yutulmaz.
-            if (!await _userConnectionRepository.AreConnectedAsync(sellerId, manufacturerId))
+            var current = await _connectionRequestRepository.GetByIdAsync(requestId);
+            if (current?.Status == ConnectionRequestStatus.Accepted)
             {
-                throw;
+                return null;
             }
+
+            throw new ArgumentException(Messages.Connection.AlreadyProcessed);
         }
+
+        if (!await _userConnectionRepository.AreConnectedAsync(sellerId, mfrId))
+        {
+            await _userConnectionRepository.SaveAsync(new UserConnection { SellerId = sellerId, ManufacturerId = mfrId });
+        }
+
+        return request.SenderId;
     }
 
     public async Task RejectConnectionRequestAsync(string receiverId, string requestId)
@@ -235,8 +254,10 @@ public sealed class ConnectionService : IConnectionService
             throw new ArgumentException(Messages.Connection.AlreadyProcessed);
         }
 
-        request.Status = ConnectionRequestStatus.Rejected;
-        await _connectionRequestRepository.SaveAsync(request);
+        if (!await _connectionRequestRepository.TryResolveAsync(requestId, ConnectionRequestStatus.Rejected))
+        {
+            throw new ArgumentException(Messages.Connection.AlreadyProcessed);
+        }
 
         // Real-time notification: connection request rejected
         await _notificationService.NotifyUsersAsync(new[] { receiverId, request.SenderId }, SignalRMethods.ReceiveConnectionRequest);

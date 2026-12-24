@@ -30,6 +30,8 @@ public sealed class ConnectionRequestConfiguration : IEntityTypeConfiguration<Co
         builder.Property(r => r.Status).IsRequired().HasMaxLength(20).HasDefaultValue("pending");
         builder.Property(r => r.CreatedAt).HasMaxLength(50);
 
+        // İki kişi arasında, kim gönderirse göndersin, en çok bir bekleyen istek olabilir. EF ifadeli dizini
+        // tanımlayamadığı için ux_connection_requests_pending_pair dizini migration'da SQL ile kurulur.
         builder.HasIndex(r => r.ReceiverId);
         builder.HasIndex(r => r.SenderId);
     }

@@ -19,7 +19,6 @@ public class ProfileServiceTests
 {
     private readonly Mock<IUserRepository> _userRepositoryMock = new();
     private readonly Mock<IImageStorageService> _imageStorageServiceMock = new();
-    private readonly Mock<IEtsyConnectionRepository> _etsyConnectionRepositoryMock = new();
     private readonly Mock<Microsoft.AspNetCore.Identity.IPasswordHasher<User>> _passwordHasherMock = new();
     private readonly ProfileService _service;
 
@@ -28,7 +27,6 @@ public class ProfileServiceTests
         _service = new ProfileService(
             _userRepositoryMock.Object,
             _imageStorageServiceMock.Object,
-            _etsyConnectionRepositoryMock.Object,
             _passwordHasherMock.Object,
             Mock.Of<ILogger<ProfileService>>());
 
@@ -38,23 +36,19 @@ public class ProfileServiceTests
     }
 
     [Fact]
-    public async Task DeactivateAccount_ValidPassword_SetsDeactivated_ClearsSession_DisablesEtsy()
+    public async Task DeactivateAccount_ValidPassword_SetsDeactivated_ClearsSession()
     {
         var user = new User { Id = "u1", PasswordHash = "hash", RefreshToken = "rt" };
         _userRepositoryMock.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _passwordHasherMock
             .Setup(h => h.VerifyHashedPassword(user, "hash", "correct"))
             .Returns(Microsoft.AspNetCore.Identity.PasswordVerificationResult.Success);
-        var connections = new List<EtsyConnection> { new() { IsActive = true }, new() { IsActive = true } };
-        _etsyConnectionRepositoryMock.Setup(r => r.GetAllForUserAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(connections);
 
         await _service.DeactivateAccountAsync("u1", "correct");
 
         user.DeactivatedAt.Should().NotBeNull();
         user.RefreshToken.Should().BeEmpty();
-        connections.Should().OnlyContain(c => c.IsActive == false);
         _userRepositoryMock.Verify(r => r.SaveAsync(user, It.IsAny<CancellationToken>()), Times.Once);
-        _etsyConnectionRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
