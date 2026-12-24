@@ -145,17 +145,35 @@ public class AuthController : BaseApiController
     }
 
     /// <summary>
-    /// Logs out current user.
+    /// Logs out current user. Access token'ın süresi dolmuşsa oturum, istekteki token ikilisiyle kapatılır.
     /// </summary>
-    [Authorize]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.AuthRefresh)]
     [HttpPost("logout")]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Logout([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] LogoutRequest? request)
     {
-        if (!TryGetCurrentUserId(out var userId, out var authError)) return authError;
+        if (TryGetCurrentUserId(out var userId, out var authError))
+        {
+            await _authService.LogoutAsync(userId, request?.RefreshToken);
+        }
+        else if (string.IsNullOrEmpty(request?.Token) || string.IsNullOrEmpty(request.RefreshToken))
+        {
+            return authError;
+        }
+        else
+        {
+            try
+            {
+                await _authService.LogoutExpiredSessionAsync(request.Token, request.RefreshToken);
+            }
+            catch (Microsoft.IdentityModel.Tokens.SecurityTokenException ex)
+            {
+                return Unauthorized(ApiResponse.Fail(ex.Message));
+            }
+        }
 
-        await _authService.LogoutAsync(userId, request?.RefreshToken);
         return Ok(ApiResponse.Ok("Başarıyla çıkış yapıldı."));
     }
 

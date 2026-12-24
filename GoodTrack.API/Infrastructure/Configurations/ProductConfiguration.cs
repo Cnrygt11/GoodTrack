@@ -44,11 +44,13 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         if (!_isSqlite)
         {
+            builder.Property(p => p.RowVersion).IsRowVersion();
             builder.Property(p => p.Extras).HasColumnType("jsonb");
             builder.Property(p => p.Logs).HasColumnType("jsonb");
         }
         else
         {
+            builder.Ignore(p => p.RowVersion);
             var jsonOptions = new System.Text.Json.JsonSerializerOptions();
             builder.Property(p => p.Extras).HasConversion(
                 v => System.Text.Json.JsonSerializer.Serialize(v, jsonOptions),

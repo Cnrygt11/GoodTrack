@@ -78,7 +78,7 @@ public class AdminController : BaseApiController
             return NotFound(ApiResponse.Fail(Messages.Auth.UserNotFound));
         }
 
-        var balance = await _creditsService.GrantCreditsAsync(user, request.Amount, cancellationToken);
+        var balance = await _creditsService.GrantCreditsAsync(user, request.Amount, request.RequestId, cancellationToken);
         _logger.LogInformation(
             "Admin {AdminId} granted {Amount} credits to user {UserId}. New balance: {Balance}.",
             GetCurrentUserId(), request.Amount, id, balance);

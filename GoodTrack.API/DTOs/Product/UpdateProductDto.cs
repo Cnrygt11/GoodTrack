@@ -8,6 +8,9 @@ namespace GoodTrack.API.DTOs.Product;
 
 public class UpdateProductDto
 {
+    /// <summary>Düzenlemeye başlanan siparişin <see cref="ProductResponseDto.Revision"/> değeri; sipariş bu arada değiştiyse kayıt reddedilir.</summary>
+    public int? Revision { get; set; }
+
     [Required(ErrorMessage = "Ürün kodu zorunludur.")]
     [MaxLength(100)]
     public string Code { get; set; } = string.Empty;

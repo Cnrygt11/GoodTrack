@@ -32,7 +32,8 @@ public class CreditsServiceTests
         {
             UserId = userId,
             Plan = SubscriptionPlan.Pro,
-            Credits = 50
+            Credits = 50,
+            RenewsAt = DateTime.UtcNow.AddDays(1)
         };
 
         _creditsRepositoryMock
@@ -79,7 +80,8 @@ public class CreditsServiceTests
         {
             UserId = userId,
             Plan = SubscriptionPlan.Free,
-            Credits = 5
+            Credits = 5,
+            RenewsAt = DateTime.UtcNow.AddDays(1)
         };
 
         _creditsRepositoryMock
@@ -129,7 +131,8 @@ public class CreditsServiceTests
         {
             UserId = userId,
             Plan = SubscriptionPlan.Free,
-            Credits = 2
+            Credits = 2,
+            RenewsAt = DateTime.UtcNow.AddDays(1)
         };
 
         _creditsRepositoryMock
@@ -149,7 +152,7 @@ public class CreditsServiceTests
     public async Task UpgradePlanAsync_PurchasedCredits_ArePreserved()
     {
         var userId = "user-upgrade-max";
-        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Free, Credits = 300, PurchasedCredits = 297 };
+        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Free, Credits = 300, PurchasedCredits = 297, RenewsAt = DateTime.UtcNow.AddDays(1) };
         _creditsRepositoryMock
             .Setup(r => r.GetByUserIdAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingRecord);
@@ -164,7 +167,7 @@ public class CreditsServiceTests
     public async Task UpgradePlanAsync_Downgrade_ShouldThrow()
     {
         var userId = "user-downgrade";
-        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Enterprise, Credits = 400 };
+        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Enterprise, Credits = 400, RenewsAt = DateTime.UtcNow.AddDays(1) };
         _creditsRepositoryMock
             .Setup(r => r.GetByUserIdAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingRecord);
@@ -179,7 +182,7 @@ public class CreditsServiceTests
     public async Task TopUpAsync_ValidPackage_AddsCredits()
     {
         var userId = "user-topup";
-        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Free, Credits = 3 };
+        var existingRecord = new UserCredit { UserId = userId, Plan = SubscriptionPlan.Free, Credits = 3, RenewsAt = DateTime.UtcNow.AddDays(1) };
         _creditsRepositoryMock
             .Setup(r => r.GetByUserIdAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingRecord);
@@ -289,7 +292,8 @@ public class CreditsServiceTests
         {
             UserId = userId,
             Plan = SubscriptionPlan.Pro,
-            Credits = 100
+            Credits = 100,
+            RenewsAt = DateTime.UtcNow.AddDays(1)
         };
 
         _creditsRepositoryMock

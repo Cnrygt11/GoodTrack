@@ -113,7 +113,10 @@ export interface Product {
   isReproduction?: boolean;
   cancelRequested?: boolean;
   status?: string;
+  /** Yalnız sipariş ayrıntısında dolu gelir. */
   logs?: OrderLog[];
+  /** Sipariş her değiştiğinde artar; düzenleme formu açtığı sürümü geri gönderir. */
+  revision?: number;
   mfrId: string;
   mfrName: string;
   sellerId: string;
@@ -248,6 +251,8 @@ export interface Feedback {
 }
 
 export interface CreateProductPayload {
+  /** Aynı gönderme tekrarlanırsa sunucu ikinci sipariş açmaz. */
+  requestId: string;
   code: string;
   image: string | null;
   thumbnailImage?: string | null;
@@ -312,6 +317,12 @@ export interface EtsyOrderSyncResult {
   skippedInsufficientCredits: number;
   skippedUnassigned: number;
   failed: number;
+  failedShops: number;
+}
+
+export interface EtsyListingSyncResult {
+  count: number;
+  failedShops: number;
 }
 
 /** Mağaza bağlanmadan önceki siparişler; importable aynı zamanda harcanacak kredidir. */
@@ -319,6 +330,7 @@ export interface EtsyOlderOrdersPreview {
   importable: number;
   unassigned: number;
   credits: number;
+  failedShops: number;
 }
 
 export interface PasswordResetLink {

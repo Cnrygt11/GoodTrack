@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
 using GoodTrack.API.Models;
@@ -19,19 +18,22 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
     private readonly IImageStorageService _imageStorageService;
     private readonly IImageCleanupService _imageCleanupService;
     private readonly ICreditsService _creditsService;
+    private readonly ITransactionRunner _transactionRunner;
 
     public OrderWorkflowService(
         IProductRepository productRepository,
         INotificationService notificationService,
         IImageStorageService imageStorageService,
         IImageCleanupService imageCleanupService,
-        ICreditsService creditsService)
+        ICreditsService creditsService,
+        ITransactionRunner transactionRunner)
     {
         _productRepository = productRepository;
         _notificationService = notificationService;
         _imageStorageService = imageStorageService;
         _imageCleanupService = imageCleanupService;
         _creditsService = creditsService;
+        _transactionRunner = transactionRunner;
     }
 
     /// <summary>
@@ -219,6 +221,12 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
 
     public async Task UpdateOrderStatusAsync(string userId, string role, string orderId, string newStatus, string? defectNote = null, string? defectImage = null)
     {
+        var product = await _transactionRunner.RunAsync(() => ChangeStatusAsync(userId, role, orderId, newStatus, defectNote, defectImage));
+        await NotifyPartiesAsync(product);
+    }
+
+    private async Task<Product> ChangeStatusAsync(string userId, string role, string orderId, string newStatus, string? defectNote, string? defectImage)
+    {
         var product = await _productRepository.GetByIdAsync(orderId);
         if (product == null)
             throw new KeyNotFoundException(Messages.Order.NotFound);
@@ -248,10 +256,16 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             product.IsReadBySeller = false;
         }
         await _productRepository.SaveAsync(product);
-        await _notificationService.NotifyUsersAsync(new[] { product.ManufacturerId, product.SellerId }, SignalRMethods.ReceiveOrderUpdate, product.Id);
+        return product;
     }
 
     public async Task RequestOrderCancellationAsync(string sellerId, string orderId)
+    {
+        var product = await _transactionRunner.RunAsync(() => AddCancellationRequestAsync(sellerId, orderId));
+        await NotifyPartiesAsync(product);
+    }
+
+    private async Task<Product> AddCancellationRequestAsync(string sellerId, string orderId)
     {
         var product = await _productRepository.GetByIdAsync(orderId);
         if (product == null)
@@ -272,10 +286,16 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         product.IsReadByMfr = false;
         AppendLog(product, sellerId, product.SellerName, "Sipariş için satıcı tarafından iptal talebi gönderildi.");
         await _productRepository.SaveAsync(product);
-        await _notificationService.NotifyUsersAsync(new[] { product.ManufacturerId, product.SellerId }, SignalRMethods.ReceiveOrderUpdate, product.Id);
+        return product;
     }
 
     public async Task RespondToOrderCancellationAsync(string mfrId, string orderId, bool approve)
+    {
+        var product = await _transactionRunner.RunAsync(() => ApplyCancellationResponseAsync(mfrId, orderId, approve));
+        await NotifyPartiesAsync(product);
+    }
+
+    private async Task<Product> ApplyCancellationResponseAsync(string mfrId, string orderId, bool approve)
     {
         var product = await _productRepository.GetByIdAsync(orderId);
         if (product == null)
@@ -312,26 +332,22 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         product.IsReadByMfr = true;
         product.IsReadBySeller = false;
         await _productRepository.SaveAsync(product);
-        await _notificationService.NotifyUsersAsync(new[] { product.ManufacturerId, product.SellerId }, SignalRMethods.ReceiveOrderUpdate, product.Id);
+        return product;
     }
 
     public async Task<ExternalCancellationOutcome> ApplyExternalCancellationAsync(string sellerId, string orderId, string reason)
     {
-        try
-        {
-            return await ApplyExternalCancellationOnceAsync(sellerId, orderId, reason);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            // Durum bu arada değişti (ör. üretici üretime aldı). Dış platform iptali tekrar
-            // bildirmeyeceğinden, yeniden yüklenen siparişin güncel durumuna göre bir kez daha uygulanır.
-            var stale = await _productRepository.GetByIdAsync(orderId);
-            if (stale != null) await _productRepository.ReloadAsync(stale);
-            return await ApplyExternalCancellationOnceAsync(sellerId, orderId, reason);
-        }
+        // Sipariş bu arada değiştiyse (ör. üretici üretime aldı) iptal, güncel duruma göre yeniden değerlendirilir.
+        var (outcome, changed) = await _transactionRunner.RunAsync(() => ApplyExternalCancellationOnceAsync(sellerId, orderId, reason));
+        if (changed != null) await NotifyPartiesAsync(changed);
+        return outcome;
     }
 
-    private async Task<ExternalCancellationOutcome> ApplyExternalCancellationOnceAsync(string sellerId, string orderId, string reason)
+    private Task NotifyPartiesAsync(Product product)
+        => _notificationService.NotifyUsersAsync(new[] { product.ManufacturerId, product.SellerId }, SignalRMethods.ReceiveOrderUpdate, product.Id);
+
+    /// <summary>Sonuç ve değiştiyse siparişin kendisi.</summary>
+    private async Task<(ExternalCancellationOutcome Outcome, Product? Changed)> ApplyExternalCancellationOnceAsync(string sellerId, string orderId, string reason)
     {
         var product = await _productRepository.GetByIdAsync(orderId);
         if (product == null)
@@ -346,7 +362,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         // reddettiği talep tekrar açılmamalı, bilgilendirme kaydı da çoğalmamalıdır.
         if (product.ExternalCancelledAt != null)
         {
-            return ExternalCancellationOutcome.AlreadyProcessed;
+            return (ExternalCancellationOutcome.AlreadyProcessed, null);
         }
 
         var cancelReason = string.IsNullOrWhiteSpace(reason) ? "Sipariş dış platformda iptal edildi." : reason;
@@ -354,12 +370,12 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         // Zaten iptal edilmiş → idempotent no-op (webhook tekrar teslimatı güvenli).
         if (currentStatus == OrderStatus.Cancelled)
         {
-            return ExternalCancellationOutcome.AlreadyCancelled;
+            return (ExternalCancellationOutcome.AlreadyCancelled, null);
         }
 
         if (currentStatus == OrderStatus.Production && product.CancelRequested)
         {
-            return ExternalCancellationOutcome.CancellationAlreadyRequested;
+            return (ExternalCancellationOutcome.CancellationAlreadyRequested, null);
         }
 
         product.ExternalCancelledAt = DateTime.UtcNow;
@@ -379,8 +395,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             product.IsReadBySeller = false;
             product.IsReadByMfr = false;
             await _productRepository.SaveAsync(product);
-            await _notificationService.NotifyUsersAsync(new[] { product.ManufacturerId, product.SellerId }, SignalRMethods.ReceiveOrderUpdate, product.Id);
-            return ExternalCancellationOutcome.Cancelled;
+            return (ExternalCancellationOutcome.Cancelled, product);
         }
 
         // Üretimde → doğrudan iptal edilemez; üreticiye iptal talebi gönderilir.
@@ -392,8 +407,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
             product.IsReadBySeller = false;
             product.IsReadByMfr = false;
             await _productRepository.SaveAsync(product);
-            await _notificationService.NotifyUsersAsync(new[] { product.ManufacturerId, product.SellerId }, SignalRMethods.ReceiveOrderUpdate, product.Id);
-            return ExternalCancellationOutcome.CancellationRequested;
+            return (ExternalCancellationOutcome.CancellationRequested, product);
         }
 
         // Üretim sonrası (tamamlandı/teslim/kargo/hatalı/eksik) → otomatik iptal edilemez.
@@ -403,8 +417,7 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         product.IsReadBySeller = false;
         product.IsReadByMfr = false;
         await _productRepository.SaveAsync(product);
-        await _notificationService.NotifyUsersAsync(new[] { product.ManufacturerId, product.SellerId }, SignalRMethods.ReceiveOrderUpdate, product.Id);
-        return ExternalCancellationOutcome.RequiresManualReview;
+        return (ExternalCancellationOutcome.RequiresManualReview, product);
     }
 
     private static void ValidateOwnership(Product product, string userId, string role)
@@ -447,6 +460,11 @@ public sealed class OrderWorkflowService : IOrderWorkflowService
         {
             var roleText = rule.RequiredRole == Roles.Seller ? "satıcı" : "üretici";
             throw new UnauthorizedAccessException($"Bu işlemi sadece {roleText} gerçekleştirebilir.");
+        }
+
+        if (oldStatus == OrderStatus.Cancelled)
+        {
+            throw new BusinessRuleException(Messages.Order.AlreadyCancelled);
         }
 
         if (!rule.AllowedSourceStatuses.Contains(oldStatus))

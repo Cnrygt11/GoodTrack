@@ -1,4 +1,5 @@
 using GoodTrack.API.Constants;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
@@ -8,6 +9,12 @@ namespace GoodTrack.API.DTOs.Product;
 
 public class CreateProductDto
 {
+    /// <summary>
+    /// Kullanıcının tek gönderme eylemi için istemcinin ürettiği kimlik; siparişin numarası olur. Yanıtı kaybolan
+    /// istek aynı kimlikle yeniden gönderilince ikinci sipariş açılmaz.
+    /// </summary>
+    public Guid? RequestId { get; set; }
+
     [Required(ErrorMessage = "Ürün kodu zorunludur.")]
     [MaxLength(100)]
     public string Code { get; set; } = string.Empty;

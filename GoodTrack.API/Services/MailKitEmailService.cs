@@ -30,8 +30,8 @@ public sealed class MailKitEmailService : IEmailService
 
         if (string.IsNullOrEmpty(smtpServer) || string.IsNullOrEmpty(senderEmail))
         {
-            _logger.LogWarning("Email sending requested but SMTP server or sender email is not configured. Email to {ToEmail} not sent.", toEmail);
-            return;
+            // Sessizce dönülseydi gönderilmemiş e-posta gönderilmiş sayılıp silinirdi.
+            throw new InvalidOperationException("SMTP server or sender email is not configured.");
         }
 
         var port = int.TryParse(portStr, out var p) ? p : 587;

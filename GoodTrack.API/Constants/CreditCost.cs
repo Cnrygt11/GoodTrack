@@ -9,4 +9,9 @@ public static class CreditCost
     /// Credit cost for creating a single production order.
     /// </summary>
     public const int OrderCreation = 1;
+
+    /// <summary>
+    /// Highest balance that adding credits may reach. Far below the integer limit, so refunds always fit.
+    /// </summary>
+    public const int MaxBalance = 1_000_000_000;
 }

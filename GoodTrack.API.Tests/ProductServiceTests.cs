@@ -64,7 +64,7 @@ public class ProductServiceTests : IDisposable
             _imageStorageServiceMock.Object,
             Mock.Of<IImageCleanupService>(),
             _creditsService,
-            _context);
+            new DbTransactionRunner(_context));
     }
 
     public void Dispose()
@@ -439,7 +439,8 @@ public class ProductServiceTests : IDisposable
         await Workflow(_context).UpdateOrderStatusAsync("s1", Roles.Seller, "o1", OrderStatus.Cancelled);
         var second = () => Workflow(other).UpdateOrderStatusAsync("s1", Roles.Seller, "o1", OrderStatus.Cancelled);
 
-        await second.Should().ThrowAsync<DbUpdateConcurrencyException>();
+        // Güncel siparişle yeniden denenir ve zaten iptal edilmiş olduğu görülür.
+        (await second.Should().ThrowAsync<BusinessRuleException>()).WithMessage(Messages.Order.AlreadyCancelled);
         // Reddedilen iade aynı context'teki sonraki kayıtta da sızmamalı.
         await other.SaveChangesAsync();
         (await _context.UserCredits.AsNoTracking().SingleAsync()).Credits.Should().Be(5);
@@ -449,7 +450,8 @@ public class ProductServiceTests : IDisposable
             Mock.Of<INotificationService>(),
             Mock.Of<IImageStorageService>(),
             Mock.Of<IImageCleanupService>(),
-            new CreditsService(new PostgresCreditsRepository(context)));
+            new CreditsService(new PostgresCreditsRepository(context)),
+            new DbTransactionRunner(context));
     }
 
     [Theory]

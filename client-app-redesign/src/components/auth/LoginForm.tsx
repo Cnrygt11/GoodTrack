@@ -6,15 +6,10 @@ import { useSettings } from '../../context/SettingsContext';
 import useLogin from '../../hooks/useLogin';
 import PasswordInput from '../common/PasswordInput';
 import AuthField from './AuthField';
-import VerificationPending from './VerificationPending';
 
 export default function LoginForm() {
   const { t } = useSettings();
-  const { values, errors, change, submit, isBusy, isUnverified, closeVerification } = useLogin();
-
-  if (isUnverified) {
-    return <VerificationPending username={values.username.trim()} onClose={closeVerification} />;
-  }
+  const { values, errors, change, submit, isBusy } = useLogin();
 
   const field = (name: keyof typeof values) => ({
     id: `login-${name}`,

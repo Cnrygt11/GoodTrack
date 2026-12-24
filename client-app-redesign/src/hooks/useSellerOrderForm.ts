@@ -14,6 +14,7 @@ import { useCatalogProducts, useExtraFieldDefs } from './useCatalogData';
 import { useConnectionsQuery } from './useConnectionsData';
 import { upsertProduct } from './useProductsData';
 import useRequest from './useRequest';
+import useRequestId from './useRequestId';
 
 const SAVE_KEY = 'save';
 const IMAGE_KEY = 'image';
@@ -49,6 +50,7 @@ export default function useSellerOrderForm(
   const confirm = useConfirm();
   const navigate = useNavigate();
   const { request, busyKeys } = useRequest();
+  const { requestIdFor, finishRequest } = useRequestId();
 
   const [values, setValues] = useState<FormValues>(EMPTY_FORM);
   const [editingOrder, setEditingOrder] = useState<Product | null>(null);
@@ -105,6 +107,7 @@ export default function useSellerOrderForm(
     setValues(EMPTY_FORM);
     setEditingOrder(null);
     setFilledFrom(null);
+    finishRequest();
   };
 
   const startEdit = (order: Product) => {
@@ -168,7 +171,11 @@ export default function useSellerOrderForm(
     };
     const saved = editingOrder
       ? await api.updateProduct(editingOrder.id, { ...editingOrder, ...payload })
-      : await api.createProduct({ ...payload, completed: false });
+      : await api.createProduct({
+          ...payload,
+          completed: false,
+          requestId: requestIdFor(JSON.stringify(payload)),
+        });
     upsertProduct(queryClient, saved);
     queueOrderRefresh(queryClient, saved.id);
     showToast(t(editingOrder ? 'orderUpdatedSuccess' : 'orderSentSuccess'));
@@ -189,7 +196,10 @@ export default function useSellerOrderForm(
       try {
         await save(code);
       } catch (err: unknown) {
-        if (!(err instanceof ApiError && err.status === 402)) throw err;
+        const status = err instanceof ApiError ? err.status : 0;
+        // Sipariş başka yerde değişmiş: yeniden açıldığında güncel hâli gelsin.
+        if (status === 409 && editingOrder) queueOrderRefresh(queryClient, editingOrder.id);
+        if (status !== 402) throw err;
         isOutOfCredits = true;
       }
     });

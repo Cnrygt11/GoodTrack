@@ -1,8 +1,5 @@
 import { translations, type Language } from '../services/translations';
 
-/** Sunucu, e-postası doğrulanmamış hesabı ayrı bir kodla değil bu mesajla bildirir. */
-export const EMAIL_UNVERIFIED = 'Lütfen e-posta adresinizi doğrulayın!';
-
 // The API returns Turkish messages without stable error codes. Keep this mapping at the display boundary.
 const english: Record<string, string> = {
   'Yalnızca satıcılara kredi eklenebilir.': 'Only sellers can receive credits.',
@@ -45,6 +42,13 @@ const english: Record<string, string> = {
     'Reset links cannot be created for administrator accounts.',
   'Bu hesap aktif olmadığı için sıfırlama bağlantısı oluşturulamaz.':
     'This account is not active, so a reset link cannot be created.',
+  'Bu sipariş zaten iptal edilmiş.': 'This order has already been cancelled.',
+  'Sipariş siz düzenlerken değişti. Lütfen siparişi yeniden açıp tekrar deneyin.':
+    'The order changed while you were editing it. Open it again and retry.',
+  'Bu sipariş daha önce gönderilmiş. Lütfen sipariş listenizi kontrol edin.':
+    'This order has already been sent. Please check your order list.',
+  'Önceki kredi ekleme isteğiniz işlenmiş. Lütfen kullanıcının bakiyesini kontrol edin.':
+    'Your previous credit request was processed. Please check the balance of this user.',
   'Üretime alınmış veya tamamlanmış sipariş düzenlenemez.':
     'Orders cannot be edited once production has started.',
   'Bu kullanıcının tamamlanmamış siparişleri var. Önce bu siparişler kargolanmalı veya iptal edilmeli.':
@@ -87,7 +91,8 @@ const english: Record<string, string> = {
   'Kullanıcı adı sadece İngilizce küçük harfler, rakamlar ve alt çizgi (_) içerebilir, 3-15 karakter uzunluğunda olmalıdır!':
     'Use 3–15 lowercase English letters, numbers or underscores for your username.',
   'Kullanıcı adı ve şifre zorunludur!': 'Enter your username and password.',
-  [EMAIL_UNVERIFIED]: 'Please verify your email address.',
+  'Bu hesap kullanıma kapalı. Lütfen destek ile iletişime geçin.':
+    'This account is closed. Please contact support.',
   'E-posta adresi boş bırakılamaz.': 'Enter your email address.',
   'Geçersiz e-posta adresi formatı.': 'Enter a valid email address.',
   'Eski şifre hatalı!': 'Incorrect current password.',

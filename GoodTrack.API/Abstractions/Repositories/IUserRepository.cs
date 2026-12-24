@@ -33,6 +33,12 @@ public interface IUserRepository
     /// <summary>Kullanıcının taraf olduğu, karşı tarafı bekletecek (arşivlenmemiş) sipariş var mı?</summary>
     Task<bool> HasOpenOrdersAsync(string userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Kullanıcının bağlantılarını, bağlantı isteklerini ve başka satıcıların kataloğundaki üretici atamalarını
+    /// kaldırılmak üzere işaretler; bir sonraki <see cref="SaveAsync"/> ile birlikte kalıcı olur.
+    /// </summary>
+    Task RemoveTradeRelationsAsync(string userId, CancellationToken cancellationToken = default);
+
     /// <summary>Siparişi yoksa kullanıcıyı fiziksel siler, varsa anonimleştirir; siparişler her durumda korunur.</summary>
     Task DeleteUserAsync(string id, CancellationToken cancellationToken = default);
 }

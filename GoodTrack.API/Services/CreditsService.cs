@@ -36,6 +36,32 @@ public sealed class CreditsService : ICreditsService
 
     /// <inheritdoc />
     public async Task<UserCredit> GetOrCreateCreditsAsync(string userId, CancellationToken cancellationToken = default)
+        => await RenewAndSaveIfDueAsync(await LoadOrCreateAsync(userId, cancellationToken), cancellationToken);
+
+    /// <summary>Vadesi gelmiş dönemi kapatır; ekran, plan denetimi ve sipariş aynı güncel planı ve bakiyeyi görür.</summary>
+    private async Task<UserCredit> RenewAndSaveIfDueAsync(UserCredit record, CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 3;
+
+        for (int attempt = 1; RenewIfDue(record); attempt++)
+        {
+            try
+            {
+                await _creditsRepository.SaveAsync(record, cancellationToken);
+                return record;
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < maxAttempts)
+            {
+                // Başka bir istek yenilemiş veya bakiyeyi değiştirmiş olabilir; güncel kayıt yeniden değerlendirilir.
+                await _creditsRepository.ReloadAsync(record, cancellationToken);
+            }
+        }
+
+        return record;
+    }
+
+    /// <summary>Kaydı yenilemeden getirir. Bakiyeyi kendi değiştirecek işlemler yenilemeyi aynı kayıtta kendileri yapar.</summary>
+    private async Task<UserCredit> LoadOrCreateAsync(string userId, CancellationToken cancellationToken)
     {
         var record = await _creditsRepository.GetByUserIdAsync(userId, cancellationToken);
         if (record != null)
@@ -84,7 +110,7 @@ public sealed class CreditsService : ICreditsService
         // işlemler (iade, kredi satın alma) araya girebilir; o zaman güncel bakiyeyle yeniden denenir (xmin).
         const int maxAttempts = 3;
 
-        var record = await GetOrCreateCreditsAsync(order.SellerId, cancellationToken);
+        var record = await LoadOrCreateAsync(order.SellerId, cancellationToken);
         await _creditsRepository.LockAsync(record, cancellationToken);
 
         for (int attempt = 1; ; attempt++)
@@ -163,8 +189,11 @@ public sealed class CreditsService : ICreditsService
 
         var target = SubscriptionPlanCatalog.FindPlan(plan)
             ?? throw new ArgumentException("Geçersiz abonelik planı seçimi!");
-        var record = await _creditsRepository.GetByUserIdAsync(user.Id, cancellationToken)
-            ?? new UserCredit { UserId = user.Id, Plan = SubscriptionPlan.Free };
+        var existing = await _creditsRepository.GetByUserIdAsync(user.Id, cancellationToken);
+        // Vadesi gelmiş plan (ör. iptal edilmiş Pro) önce kapanır; yoksa aynı planı yeniden atamak hiçbir şey yapmazdı.
+        var record = existing != null
+            ? await RenewAndSaveIfDueAsync(existing, cancellationToken)
+            : new UserCredit { UserId = user.Id, Plan = SubscriptionPlan.Free };
 
         if (!record.Plan.Equals(target.Plan, StringComparison.OrdinalIgnoreCase))
         {
@@ -176,7 +205,7 @@ public sealed class CreditsService : ICreditsService
     public async Task<UserCredit> SetPlanCancellationAsync(string userId, bool cancelAtPeriodEnd, CancellationToken cancellationToken = default)
     {
         const int maxAttempts = 3;
-        var record = await GetOrCreateCreditsAsync(userId, cancellationToken);
+        var record = await LoadOrCreateAsync(userId, cancellationToken);
 
         for (int attempt = 1; ; attempt++)
         {
@@ -202,13 +231,13 @@ public sealed class CreditsService : ICreditsService
         }
     }
 
-    private void RenewIfDue(UserCredit record)
+    private bool RenewIfDue(UserCredit record)
     {
         var now = DateTime.UtcNow;
-        if (record.RenewsAt <= now)
-        {
-            _creditsRepository.AddTransaction(CreditRenewalService.ApplyRenewal(record, now));
-        }
+        if (record.RenewsAt > now) return false;
+
+        _creditsRepository.AddTransaction(CreditRenewalService.ApplyRenewal(record, now));
+        return true;
     }
 
     private async Task ApplyPlanAsync(UserCredit record, PlanDefinition targetPlan, bool purchased, CancellationToken cancellationToken)
@@ -244,7 +273,7 @@ public sealed class CreditsService : ICreditsService
     }
 
     /// <inheritdoc />
-    public async Task<int> GrantCreditsAsync(User user, int amount, CancellationToken cancellationToken = default)
+    public async Task<int> GrantCreditsAsync(User user, int amount, Guid requestId, CancellationToken cancellationToken = default)
     {
         if (user.Role != Roles.Seller)
         {
@@ -256,8 +285,39 @@ public sealed class CreditsService : ICreditsService
             throw new ArgumentException("Kredi miktarı pozitif bir tam sayı olmalıdır.");
         }
 
-        var record = await AddCreditsAsync(user.Id, amount, CreditTransactionType.Grant, price: null, cancellationToken);
-        return record.Credits;
+        if (requestId == Guid.Empty)
+        {
+            throw new ArgumentException(Messages.Common.MissingRequestData);
+        }
+
+        if (!await IsRepeatedGrantAsync(user.Id, amount, requestId, cancellationToken))
+        {
+            try
+            {
+                return (await AddCreditsAsync(user.Id, amount, CreditTransactionType.Grant, price: null, requestId, cancellationToken)).Credits;
+            }
+            catch (DbUpdateException)
+            {
+                // Aynı istek eşzamanlı iki kez geldiyse krediyi diğeri eklemiştir (kimlik tekildir). Başka bir hata yutulmaz.
+                if (!await IsRepeatedGrantAsync(user.Id, amount, requestId, cancellationToken)) throw;
+                var record = await LoadOrCreateAsync(user.Id, cancellationToken);
+                await _creditsRepository.ReloadAsync(record, cancellationToken);
+                return record.Credits;
+            }
+        }
+
+        return (await GetOrCreateCreditsAsync(user.Id, cancellationToken)).Credits;
+    }
+
+    /// <summary>Bu istek daha önce işlendi mi? Kimlik başka bir kredi hareketinde kullanıldıysa hata verir.</summary>
+    private async Task<bool> IsRepeatedGrantAsync(string userId, int amount, Guid requestId, CancellationToken cancellationToken)
+    {
+        var existing = await _creditsRepository.GetTransactionByRequestIdAsync(requestId, cancellationToken);
+        if (existing == null) return false;
+
+        return existing.UserId == userId && existing.Amount == amount
+            ? true
+            : throw new ConflictException(Messages.Credits.RequestAlreadyUsed);
     }
 
     /// <inheritdoc />
@@ -266,10 +326,10 @@ public sealed class CreditsService : ICreditsService
         var package = SubscriptionPlanCatalog.FindPackage(packageId)
             ?? throw new ArgumentException("Geçersiz kredi paketi seçimi!");
 
-        return AddCreditsAsync(userId, package.Credits, CreditTransactionType.Package, package.Price, cancellationToken);
+        return AddCreditsAsync(userId, package.Credits, CreditTransactionType.Package, package.Price, requestId: null, cancellationToken);
     }
 
-    private async Task<UserCredit> AddCreditsAsync(string userId, int amount, string type, decimal? price, CancellationToken cancellationToken)
+    private async Task<UserCredit> AddCreditsAsync(string userId, int amount, string type, decimal? price, Guid? requestId, CancellationToken cancellationToken)
     {
         // Bakiye xmin ile optimistic-lock'lu; eşzamanlı sipariş düşümüyle çakışırsa
         // güncel değeri yükleyip sınırlı sayıda tekrar dene (DeductForOrderAsync ile aynı desen).
@@ -278,15 +338,16 @@ public sealed class CreditsService : ICreditsService
 
         for (int attempt = 1; ; attempt++)
         {
-            if (record.Credits > int.MaxValue - amount)
+            if (record.Credits > CreditCost.MaxBalance - amount)
             {
-                throw new BusinessRuleException("Bu miktar kredi bakiyesi sınırını aşıyor.");
+                throw new BusinessRuleException(Messages.Credits.LimitExceeded);
             }
 
             record.Credits += amount;
             record.PurchasedCredits += amount;
             AddHistory(record, type, amount, t =>
             {
+                t.RequestId = requestId;
                 if (price != null) SetPayment(t, price.Value, t.CreatedAt, periodEnd: null);
             });
 
@@ -319,7 +380,7 @@ public sealed class CreditsService : ICreditsService
         // Retry olmadan çakışma DbUpdateConcurrencyException fırlatır ve iade sessizce kaybolurdu.
         const int maxAttempts = 3;
         bool toPurchased = order.PaidWithPurchasedCredit;
-        var record = await GetOrCreateCreditsAsync(order.SellerId, cancellationToken);
+        var record = await LoadOrCreateAsync(order.SellerId, cancellationToken);
 
         for (int attempt = 1; ; attempt++)
         {

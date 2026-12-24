@@ -38,6 +38,9 @@ public interface ICreditsRepository
     /// </summary>
     Task EndPlanPeriodAsync(string userId, DateTime endedAt, CancellationToken cancellationToken = default);
 
+    /// <summary>Returns the entry created by the given admin request, or null.</summary>
+    Task<CreditTransaction?> GetTransactionByRequestIdAsync(Guid requestId, CancellationToken cancellationToken = default);
+
     /// <summary>Returns a page of the user's credit history, newest first, and the total number of entries.</summary>
     /// <param name="paymentsOnly">True to return only purchases and plan renewals.</param>
     Task<(List<CreditTransaction> Items, int TotalCount)> GetTransactionsAsync(

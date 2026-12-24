@@ -49,8 +49,14 @@ public interface IProductRepository
     /// <summary>Bir Etsy receipt'inden oluşturulmuş siparişlerin id'lerini döner (harici iptal akışı).</summary>
     Task<List<string>> GetIdsByEtsyReceiptAsync(string sellerId, long receiptId, CancellationToken cancellationToken = default);
 
-    /// <summary>Kaydedilmemiş değişiklikleri atıp siparişi veritabanındaki güncel hâliyle yeniden yükler.</summary>
-    Task ReloadAsync(Product product, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Katalog ürününün değişen veya silinen görselini, onu gösteren siparişlere kopyalar: geçmiş sipariş
+    /// verildiği andaki görselle görünmeye devam eder.
+    /// </summary>
+    Task KeepCatalogImageAsync(string sellerId, string catalogProductId, string image, CancellationToken cancellationToken = default);
+
+    /// <summary>Kimliği önceden belirlenmiş yeni siparişi ekler.</summary>
+    Task AddAsync(Product product, CancellationToken cancellationToken = default);
     Task SaveAsync(Product product, CancellationToken cancellationToken = default);
     Task MarkProductsAsReadAsync(string userId, string role, string status, CancellationToken cancellationToken = default);
 

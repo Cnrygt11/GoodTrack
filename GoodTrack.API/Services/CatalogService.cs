@@ -13,15 +13,18 @@ namespace GoodTrack.API.Services;
 public sealed class CatalogService : ICatalogService
 {
     private readonly ICatalogRepository _catalogRepository;
+    private readonly IProductRepository _productRepository;
     private readonly IImageStorageService _imageStorageService;
     private readonly IImageCleanupService _imageCleanupService;
 
     public CatalogService(
         ICatalogRepository catalogRepository,
+        IProductRepository productRepository,
         IImageStorageService imageStorageService,
         IImageCleanupService imageCleanupService)
     {
         _catalogRepository = catalogRepository;
+        _productRepository = productRepository;
         _imageStorageService = imageStorageService;
         _imageCleanupService = imageCleanupService;
     }
@@ -129,9 +132,10 @@ public sealed class CatalogService : ICatalogService
         // yanlışlıkla silmesini de engeller.
         if (!string.IsNullOrEmpty(dto.Image) && dto.Image != existing.Image)
         {
-            // If the old product had a local file, delete it safely
             if (!string.IsNullOrEmpty(existing.Image))
             {
+                await _productRepository.KeepCatalogImageAsync(sellerId, id, existing.Image);
+                // If the old product had a local file, delete it safely
                 await _imageCleanupService.DeleteCatalogImageIfUnusedAsync(existing.Image, sellerId, id);
             }
 
@@ -166,6 +170,7 @@ public sealed class CatalogService : ICatalogService
 
         if (!string.IsNullOrEmpty(product.Image))
         {
+            await _productRepository.KeepCatalogImageAsync(sellerId, id, product.Image);
             await _imageCleanupService.DeleteCatalogImageIfUnusedAsync(product.Image, sellerId, id);
         }
 

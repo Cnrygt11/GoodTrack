@@ -118,9 +118,9 @@ public class EtsySyncController : BaseApiController
 
         try
         {
-            var imported = await _etsyService.FetchAndImportEtsyListingsAsync(userId, cancellationToken);
-            return Ok(new ApiResponse<object>(
-                new { count = imported.Count },
+            var result = await _etsyService.FetchAndImportEtsyListingsAsync(userId, cancellationToken);
+            return Ok(new ApiResponse<EtsyListingSyncResult>(
+                result,
                 "Etsy mağazanızdaki ürünler başarıyla GoodTrack kataloğuna çekildi. Lütfen katalog sayfasından üretici atamalarını tamamlayınız."));
         }
         catch (BusinessRuleException ex)

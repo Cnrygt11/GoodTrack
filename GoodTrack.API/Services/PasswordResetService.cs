@@ -21,20 +21,23 @@ public sealed class PasswordResetService : IPasswordResetService
 
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher<User> _passwordHasher;
-    private readonly IEmailQueue _emailQueue;
+    private readonly IEmailOutboxRepository _emailOutbox;
+    private readonly IEmailOutboxSignal _emailSignal;
     private readonly IConfiguration _configuration;
     private readonly ILogger<PasswordResetService> _logger;
 
     public PasswordResetService(
         IUserRepository userRepository,
         IPasswordHasher<User> passwordHasher,
-        IEmailQueue emailQueue,
+        IEmailOutboxRepository emailOutbox,
+        IEmailOutboxSignal emailSignal,
         IConfiguration configuration,
         ILogger<PasswordResetService> logger)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
-        _emailQueue = emailQueue;
+        _emailOutbox = emailOutbox;
+        _emailSignal = emailSignal;
         _configuration = configuration;
         _logger = logger;
     }
@@ -61,12 +64,10 @@ public sealed class PasswordResetService : IPasswordResetService
             return;
         }
 
-        var (token, _) = await IssueTokenAsync(user, cancellationToken);
-
-        // Token adresin '#' bölümünde taşınır: sunucu günlüklerine ve Referer başlığına düşmez.
-        // Gönderim kuyruktan yapılır; yanıt süresi adresin kayıtlı olup olmadığını ele vermez.
-        var link = $"{publicUrl}/reset-password#token={token}";
-        _emailQueue.Enqueue(new EmailMessage(user.Email, "GoodTrack şifre sıfırlama / password reset", BuildBody(link)));
+        // E-posta, anahtarla aynı kayıtta saklanır: anahtar değişip e-posta kaybolamaz. Gönderim arka planda
+        // yapılır; yanıt süresi adresin kayıtlı olup olmadığını ele vermez.
+        await IssueTokenAsync(user, cancellationToken, (token, expiresAt) => _emailOutbox.Add(BuildEmail(user, publicUrl, token, expiresAt)));
+        _emailSignal.Notify();
     }
 
     public async Task<PasswordResetLinkResponse> CreateForUserAsync(string username, CancellationToken cancellationToken = default)
@@ -96,12 +97,17 @@ public sealed class PasswordResetService : IPasswordResetService
     }
 
     /// <summary>Veritabanında yalnız token'ın özeti tutulur; açık değer bir daha okunamaz.</summary>
-    private async Task<(string Token, DateTime ExpiresAt)> IssueTokenAsync(User user, CancellationToken cancellationToken)
+    private async Task<(string Token, DateTime ExpiresAt)> IssueTokenAsync(
+        User user, CancellationToken cancellationToken, Action<string, DateTime>? saveTogether = null)
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(TokenByteLength));
         var expiresAt = DateTime.UtcNow.Add(AuthTokenDefaults.PasswordResetLifetime);
         user.PasswordResetTokenHash = AuthService.HashToken(token);
         user.PasswordResetExpiresAt = expiresAt;
+
+        // Bekleyen eski e-postanın bağlantısı artık geçersizdir.
+        await _emailOutbox.RemoveForUserAsync(user.Id, cancellationToken);
+        saveTogether?.Invoke(token, expiresAt);
         await _userRepository.SaveAsync(user, cancellationToken);
         return (token, expiresAt);
     }
@@ -132,6 +138,23 @@ public sealed class PasswordResetService : IPasswordResetService
         RefreshSessions.CloseAll(user);
         await _userRepository.SaveAsync(user, cancellationToken);
         _logger.LogInformation("User {UserId} reset their password with a reset link.", user.Id);
+    }
+
+    private static OutboxEmail BuildEmail(User user, string publicUrl, string token, DateTime expiresAt)
+    {
+        var now = DateTime.UtcNow;
+        return new OutboxEmail
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Recipient = user.Email,
+            Subject = "GoodTrack şifre sıfırlama / password reset",
+            // Token adresin '#' bölümünde taşınır: sunucu günlüklerine ve Referer başlığına düşmez.
+            HtmlBody = BuildBody($"{publicUrl}/reset-password#token={token}"),
+            CreatedAt = now,
+            NextAttemptAt = now,
+            ExpiresAt = expiresAt
+        };
     }
 
     private static string BuildBody(string link) => $"""

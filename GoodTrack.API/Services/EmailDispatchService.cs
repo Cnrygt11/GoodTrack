@@ -1,64 +1,106 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Channels;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using GoodTrack.API.Abstractions.Repositories;
 using GoodTrack.API.Abstractions.Services;
+using GoodTrack.API.Models;
 
 namespace GoodTrack.API.Services;
 
-public sealed class EmailQueue : IEmailQueue
-{
-    private const int Capacity = 200;
-
-    private readonly Channel<EmailMessage> _channel = Channel.CreateBounded<EmailMessage>(Capacity);
-    private readonly ILogger<EmailQueue> _logger;
-
-    public EmailQueue(ILogger<EmailQueue> logger) => _logger = logger;
-
-    public void Enqueue(EmailMessage message)
-    {
-        if (!_channel.Writer.TryWrite(message))
-        {
-            _logger.LogError("Email queue is full; message dropped.");
-        }
-    }
-
-    public IAsyncEnumerable<EmailMessage> ReadAllAsync(CancellationToken cancellationToken)
-        => _channel.Reader.ReadAllAsync(cancellationToken);
-}
-
-/// <summary>Kuyruktaki e-postaları sırayla gönderir. Tek bir gönderim hatası sonraki mesajları durdurmaz.</summary>
+/// <summary>
+/// Veritabanında bekleyen e-postaları gönderir. Gönderilemeyen e-posta, süresi dolana kadar giderek uzayan aralıklarla
+/// yeniden denenir. Gönderim ile silme arasında sunucu kapanırsa e-posta ikinci kez gidebilir, ama hiç kaybolmaz.
+/// </summary>
 public sealed class EmailDispatchService : BackgroundService
 {
-    private readonly IEmailQueue _queue;
+    /// <summary>Çok-instance'ta yalnız tek çalıştırıcı için advisory-lock anahtarı (diğer job'lardan farklı).</summary>
+    private const long JobLockKey = 481004;
+
+    /// <summary>Tur başarısız olduysa veya gönderimi o an başka bir sunucu yapıyorsa yeniden bakma süresi.</summary>
+    private static readonly TimeSpan RecheckDelay = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(15);
+
+    private readonly IEmailOutboxSignal _signal;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<EmailDispatchService> _logger;
 
-    public EmailDispatchService(IEmailQueue queue, IServiceScopeFactory scopeFactory, ILogger<EmailDispatchService> logger)
+    public EmailDispatchService(IEmailOutboxSignal signal, IServiceScopeFactory scopeFactory, ILogger<EmailDispatchService> logger)
     {
-        _queue = queue;
+        _signal = signal;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var message in _queue.ReadAllAsync(stoppingToken))
+        // İlk tur hemen çalışır: önceki sunucudan kalan e-postalar açılışta gönderilir.
+        while (!stoppingToken.IsCancellationRequested)
         {
+            TimeSpan? delay;
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<IEmailService>()
-                    .SendEmailAsync(message.To, message.Subject, message.HtmlBody);
+                delay = await DispatchDueAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                _logger.LogError(ex, "Queued email could not be sent.");
+                _logger.LogError(ex, "Bekleyen e-postalar işlenemedi.");
+                delay = RecheckDelay;
             }
+
+            await _signal.WaitAsync(delay, stoppingToken);
         }
     }
+
+    /// <summary>Zamanı gelen e-postaları gönderir ve sonraki tura kadar beklenecek süreyi döner; bekleyen yoksa null.</summary>
+    internal async Task<TimeSpan?> DispatchDueAsync(CancellationToken cancellationToken)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var outbox = scope.ServiceProvider.GetRequiredService<IEmailOutboxRepository>();
+        var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
+
+        TimeSpan? delay = RecheckDelay;
+        await scope.ServiceProvider.GetRequiredService<IJobLock>().RunExclusiveAsync(JobLockKey, async ct =>
+        {
+            var expired = await outbox.RemoveExpiredAsync(DateTime.UtcNow, ct);
+            if (expired > 0)
+            {
+                _logger.LogError("{Count} e-posta, süresi dolana kadar gönderilemediği için silindi.", expired);
+            }
+
+            foreach (var email in await outbox.GetDueAsync(DateTime.UtcNow, ct))
+            {
+                await SendAsync(outbox, emailService, email, ct);
+            }
+
+            var next = await outbox.GetNextAttemptAtAsync(ct);
+            delay = next == null ? null : Max(next.Value - DateTime.UtcNow, TimeSpan.Zero);
+        }, cancellationToken);
+        return delay;
+    }
+
+    private async Task SendAsync(IEmailOutboxRepository outbox, IEmailService emailService, OutboxEmail email, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await emailService.SendEmailAsync(email.Recipient, email.Subject, email.HtmlBody);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            var attempts = email.Attempts + 1;
+            _logger.LogError(ex, "Bekleyen e-posta gönderilemedi. EmailId: {EmailId}, deneme: {Attempts}", email.Id, attempts);
+            await outbox.RescheduleAsync(email.Id, attempts, DateTime.UtcNow.Add(RetryDelay(attempts)), cancellationToken);
+            return;
+        }
+
+        await outbox.RemoveAsync(email.Id, cancellationToken);
+    }
+
+    /// <summary>1, 2, 4, 8 ve sonrasında 15 dakika.</summary>
+    internal static TimeSpan RetryDelay(int attempts)
+        => attempts > 4 ? MaxRetryDelay : TimeSpan.FromMinutes(1 << (attempts - 1));
+
+    private static TimeSpan Max(TimeSpan first, TimeSpan second) => first > second ? first : second;
 }

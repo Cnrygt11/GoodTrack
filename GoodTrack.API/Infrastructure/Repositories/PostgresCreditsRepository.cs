@@ -79,6 +79,10 @@ public sealed class PostgresCreditsRepository : ICreditsRepository
     public void AddTransaction(CreditTransaction transaction) => _context.CreditTransactions.Add(transaction);
 
     /// <inheritdoc />
+    public Task<CreditTransaction?> GetTransactionByRequestIdAsync(Guid requestId, CancellationToken cancellationToken = default)
+        => _context.CreditTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.RequestId == requestId, cancellationToken);
+
+    /// <inheritdoc />
     public async Task EndPlanPeriodAsync(string userId, DateTime endedAt, CancellationToken cancellationToken = default)
     {
         var running = await _context.CreditTransactions

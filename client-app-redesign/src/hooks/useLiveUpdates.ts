@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { getServerUrl, getValidToken } from '../services/apiClient';
-import { queueOrderRefresh } from '../utils/orderRefresh';
+import { queueOrderRefresh, stopOrderRefresh } from '../utils/orderRefresh';
 import { catalogKeys } from './useCatalogData';
 import { connectionKeys } from './useConnectionsData';
 import { waitingOrdersKey } from './useSellerAlert';
@@ -63,6 +63,7 @@ export default function useLiveUpdates(userId: string | undefined) {
     return () => {
       isStopped = true;
       window.clearTimeout(retryTimer);
+      stopOrderRefresh(queryClient);
       void connection.stop();
     };
   }, [userId, queryClient]);

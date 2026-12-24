@@ -51,7 +51,7 @@ public class EtsyServiceTests : IDisposable
             new PostgresUserRepository(_context),
             _productServiceMock.Object,
             _orderWorkflowMock.Object,
-            _creditsRepositoryMock.Object,
+            new CreditsService(_creditsRepositoryMock.Object),
             new PostgresSkippedEtsyOrderRepository(_context),
             _notificationServiceMock.Object,
             Mock.Of<ILogger<EtsyService>>());
@@ -61,7 +61,17 @@ public class EtsyServiceTests : IDisposable
 
     private void SetPlan(string plan) => _creditsRepositoryMock
         .Setup(r => r.GetByUserIdAsync("u1", It.IsAny<CancellationToken>()))
-        .ReturnsAsync(new UserCredit { UserId = "u1", Plan = plan });
+        .ReturnsAsync(new UserCredit { Id = "c1", UserId = "u1", Plan = plan, RenewsAt = DateTime.UtcNow.AddDays(10) });
+
+    [Fact]
+    public async Task ImportListings_CancelledPlanHasEnded_IsRejected()
+    {
+        _creditsRepositoryMock
+            .Setup(r => r.GetByUserIdAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserCredit { Id = "c1", UserId = "u1", Plan = SubscriptionPlan.Pro, CancelAtPeriodEnd = true, RenewsAt = DateTime.UtcNow.AddMinutes(-1) });
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.FetchAndImportEtsyListingsAsync("u1"));
+    }
 
     public void Dispose()
     {
@@ -353,6 +363,229 @@ public class EtsyServiceTests : IDisposable
         await _service.SyncRecentOrdersAsync("u1");
 
         (await _context.SkippedEtsyOrders.Select(s => s.TransactionId).ToListAsync()).Should().BeEquivalentTo(new long[] { 400, 601, 602 });
+    }
+
+    [Theory]
+    [InlineData("Canceled", true, false)]
+    [InlineData("Fully Refunded", true, false)]
+    [InlineData("Completed", true, true)]
+    [InlineData("Paid", true, true)]
+    public async Task ProcessEtsyOrderSync_ReceiptNoLongerOpen_CreatesNothingAndForgetsWaitingOrder(string status, bool isPaid, bool isShipped)
+    {
+        SeedCatalogProduct();
+        SeedSeller();
+        await SeedWaitingOrderAsync(receiptId: 9000, transactionId: 601);
+        var receipt = ReceiptWith(601);
+        (receipt.Status, receipt.IsPaid, receipt.IsShipped) = (status, isPaid, isShipped);
+        SetupReceipt(receipt);
+
+        var result = await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        result.Created.Should().Be(0);
+        result.Failed.Should().Be(0);
+        _productServiceMock.VerifyNoOtherCalls();
+        _context.SkippedEtsyOrders.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Paid")]
+    [InlineData("Partially Refunded")]
+    public async Task ProcessEtsyOrderSync_OpenReceipt_CreatesTheOrder(string status)
+    {
+        SeedCatalogProduct();
+        SeedSeller();
+        var receipt = ReceiptWith(601);
+        (receipt.Status, receipt.IsPaid, receipt.IsShipped) = (status, true, false);
+        SetupReceipt(receipt);
+
+        (await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000")).Created.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ProcessEtsyOrderSync_PaymentNotCompleted_IsRetriedLater()
+    {
+        SeedCatalogProduct();
+        SeedSeller();
+        var receipt = ReceiptWith(601);
+        (receipt.Status, receipt.IsPaid) = ("Payment Processing", false);
+        SetupReceipt(receipt);
+
+        var result = await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        result.Failed.Should().Be(1);
+        _productServiceMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task CancellationArrivingWhileTheOrderIsBeingCreated_WaitsForIt()
+    {
+        SeedCatalogProduct();
+        SeedSeller();
+        SetupReceipt(ReceiptWith(601));
+        var creating = new TaskCompletionSource<ProductResponseDto>();
+        SetupCreateOrder().Returns(creating.Task);
+
+        var payment = _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+        var cancellation = _service.ProcessEtsyOrderCancellationAsync("u1", "shop-1", "9000");
+        await Task.Delay(50);
+        cancellation.IsCompleted.Should().BeFalse();
+
+        SeedOrder("o1", etsyReceiptId: 9000);
+        creating.SetResult(new ProductResponseDto());
+        await payment;
+        await cancellation;
+
+        _orderWorkflowMock.Verify(s => s.ApplyExternalCancellationAsync("u1", "o1", It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessEtsyOrderSync_TransactionsWithoutId_AreReportedInsteadOfMerged()
+    {
+        SeedCatalogProduct();
+        SeedSeller();
+        SetupReceipt(ReceiptWith(0, 0, 601));
+
+        var result = await _service.ProcessEtsyOrderSyncAsync("u1", "shop-1", "9000");
+
+        result.Created.Should().Be(1);
+        result.Failed.Should().Be(2);
+    }
+
+    private async Task SeedWaitingOrderAsync(long receiptId, long transactionId)
+    {
+        _context.SkippedEtsyOrders.Add(new SkippedEtsyOrder { SellerId = "u1", ShopId = "shop-1", ReceiptId = receiptId, TransactionId = transactionId });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    /// <summary>Taramada yeni sipariş veya iptal bulunmayan mağaza.</summary>
+    private void SetupEmptyScan()
+    {
+        SetupActiveConnection(DateTime.UtcNow.AddHours(1));
+        _apiClientMock
+            .Setup(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>());
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>());
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_WaitingOrderOutsideTheScan_IsTriedAgainAndKeptWhileCreditsAreMissing()
+    {
+        SetupEmptyScan();
+        SeedCatalogProduct();
+        SeedSeller();
+        await SeedWaitingOrderAsync(receiptId: 9000, transactionId: 601);
+        SetupReceipt(ReceiptWith(601));
+        SetupCreateOrder().ThrowsAsync(new InsufficientCreditsException("Krediniz yetersiz!"));
+
+        (await _service.SyncRecentOrdersAsync("u1")).SkippedInsufficientCredits.Should().Be(1);
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(1);
+
+        SetupCreateOrder().ReturnsAsync(new ProductResponseDto());
+        (await _service.SyncRecentOrdersAsync("u1")).Created.Should().Be(1);
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_WaitingOrderCannotBeChecked_IsKept()
+    {
+        SetupEmptyScan();
+        SeedSeller();
+        await SeedWaitingOrderAsync(receiptId: 9000, transactionId: 601);
+        _apiClientMock
+            .Setup(c => c.GetReceiptAsync("shop-1", "9000", It.IsAny<EtsyCredentials>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("503"));
+
+        var result = await _service.SyncRecentOrdersAsync("u1");
+
+        result.Failed.Should().Be(1);
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ImportOlderOrders_WithoutCredits_LeavesTheOrdersWaiting()
+    {
+        SetupEmptyScan();
+        SeedCatalogProduct();
+        SeedSeller();
+        (await _connectionRepositoryMock.Object.GetAsync("u1", "shop-1"))!.ConnectedAt = DateTime.UtcNow;
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsNotNull<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt> { ReceiptWith(601) });
+        SetupCreateOrder().ThrowsAsync(new InsufficientCreditsException("Krediniz yetersiz!"));
+
+        await _service.ImportOlderOrdersAsync("u1");
+
+        (await _service.CountOrdersWaitingForCreditsAsync("u1")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_OrderCancelledDuringTheScan_IsCancelledInTheSameSync()
+    {
+        SetupEmptyScan();
+        SeedCatalogProduct();
+        SeedSeller();
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt> { ReceiptWith(601) });
+        SetupCreateOrder().ReturnsAsync(() =>
+        {
+            SeedOrder("o1", etsyReceiptId: 9000);
+            return new ProductResponseDto();
+        });
+        _apiClientMock
+            .SetupSequence(c => c.GetCanceledReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt>())
+            .ReturnsAsync(new List<EtsyReceipt> { ReceiptWith(601) });
+
+        await _service.SyncRecentOrdersAsync("u1");
+
+        _orderWorkflowMock.Verify(s => s.ApplyExternalCancellationAsync("u1", "o1", It.IsAny<string>()), Times.Once);
+    }
+
+    /// <summary>shop-1 çalışır, shop-2'nin izni geçici olarak yenilenemez.</summary>
+    private void SetupSecondShopUnavailable()
+    {
+        var first = Connection(DateTime.UtcNow.AddHours(1));
+        var second = Connection(DateTime.UtcNow.AddMinutes(-1));
+        second.EtsyShopId = "shop-2";
+        _connectionRepositoryMock.Setup(r => r.GetActiveForUserAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyConnection> { first, second });
+        _connectionRepositoryMock.Setup(r => r.GetAsync("u1", "shop-2", It.IsAny<CancellationToken>())).ReturnsAsync(second);
+        _apiClientMock
+            .Setup(c => c.RefreshTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new System.Net.Http.HttpRequestException("503"));
+    }
+
+    [Fact]
+    public async Task SyncRecentOrders_OneShopUnavailable_ReportsTheOtherShopsOrders()
+    {
+        SetupEmptyScan();
+        SeedCatalogProduct();
+        SeedSeller();
+        SetupSecondShopUnavailable();
+        _apiClientMock
+            .Setup(c => c.GetUnshippedPaidReceiptsAsync("shop-1", It.IsAny<EtsyCredentials>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EtsyReceipt> { ReceiptWith(601) });
+
+        var result = await _service.SyncRecentOrdersAsync("u1");
+
+        result.Created.Should().Be(1);
+        result.FailedShops.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FetchAndImportListings_OneShopUnavailable_ReportsTheOtherShopsProducts()
+    {
+        SetupSingleListingSync(sku: "SKU-A", imageUrl: "https://img/1.jpg");
+        SetupSecondShopUnavailable();
+
+        var result = await _service.FetchAndImportEtsyListingsAsync("u1");
+
+        result.Should().Be(new EtsyListingSyncResult(Count: 1, FailedShops: 1));
+        _context.CatalogProducts.Should().ContainSingle();
     }
 
     private void SeedSeller()
@@ -657,7 +890,7 @@ public class EtsyServiceTests : IDisposable
 
         var result = await _service.FetchAndImportEtsyListingsAsync("u1");
 
-        result.Should().HaveCount(2);
+        result.Count.Should().Be(2);
 
         // Tüm listing'ler için TEK batch çağrısı (100'lük tek chunk) — N+1 yok
         _apiClientMock.Verify(
@@ -675,6 +908,23 @@ public class EtsyServiceTests : IDisposable
         products.Select(p => p.ProductCode).Should().BeEquivalentTo(new[] { "SKU-A", "SKU-B" });
         products.Should().Contain(p => p.ProductCode == "SKU-A" && p.Image == "https://img/1.jpg");
         products.Should().Contain(p => p.ProductCode == "SKU-B" && p.Image == "https://img/2.jpg");
+    }
+
+    [Fact]
+    public async Task ImportListings_ImageChanged_ExistingOrderKeepsThePreviousImage()
+    {
+        const string previous = "https://i.etsystatic.com/old.jpg";
+        SeedCatalogProduct("p1", "RING", "111");
+        SeedOrder("o1", etsyReceiptId: 1);
+        await _context.CatalogProducts.ExecuteUpdateAsync(s => s.SetProperty(p => p.Image, previous));
+        await _context.Products.ExecuteUpdateAsync(s => s.SetProperty(p => p.CatalogProductId, "p1").SetProperty(p => p.Image, (string?)null));
+        _context.ChangeTracker.Clear();
+        SetupSingleListingSync("RING", "https://i.etsystatic.com/new.jpg");
+
+        await _service.FetchAndImportEtsyListingsAsync("u1");
+
+        (await _context.CatalogProducts.AsNoTracking().SingleAsync()).Image.Should().EndWith("new.jpg");
+        (await _context.Products.AsNoTracking().SingleAsync()).Image.Should().Be(previous);
     }
 
     private void SetupSingleListingSync(string sku, string imageUrl)
@@ -841,7 +1091,7 @@ public class EtsyServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SyncCatalog_OtherListingWithDeletedSku_DoesNotComeBack()
+    public async Task SyncCatalog_OtherListingWithDeletedSku_IsImported()
     {
         await DeleteEtsyProductAsync();
         var hidden = _context.HiddenEtsyListings.Single();
@@ -851,7 +1101,8 @@ public class EtsyServiceTests : IDisposable
 
         await _service.SyncCatalogAsync("u1");
 
-        _context.CatalogProducts.Should().BeEmpty();
+        // Aynı SKU'lu başka bir ürün silinmiş; satıştaki bu ürün silinmedi.
+        _context.CatalogProducts.Should().ContainSingle();
     }
 
     [Fact]

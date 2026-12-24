@@ -50,7 +50,7 @@ public class AdminPlanTests
         balance.Credits.Should().Be(499);
         balance.RenewsAt.Should().Be(renewal);
 
-        await credits.GrantCreditsAsync(seller, 20);
+        await credits.GrantCreditsAsync(seller, 20, Guid.NewGuid());
         await credits.AssignPlanAsync(seller, "Pro");
         balance.Credits.Should().Be(170);
         await credits.AssignPlanAsync(seller, "Free");
@@ -72,19 +72,19 @@ public class AdminPlanTests
         var credits = new CreditsService(new PostgresCreditsRepository(db));
 
         var freeBalance = SubscriptionPlanCatalog.ResolveOrFree(SubscriptionPlan.Free).MonthlyCredits;
-        (await credits.GrantCreditsAsync(seller, 37)).Should().Be(freeBalance + 37);
+        (await credits.GrantCreditsAsync(seller, 37, Guid.NewGuid())).Should().Be(freeBalance + 37);
         await credits.AssignPlanAsync(seller, SubscriptionPlan.Pro);
         var before = await db.UserCredits.AsNoTracking().SingleAsync();
-        (await credits.GrantCreditsAsync(seller, 12345)).Should().Be(before.Credits + 12345);
+        (await credits.GrantCreditsAsync(seller, 12345, Guid.NewGuid())).Should().Be(before.Credits + 12345);
         var after = await db.UserCredits.AsNoTracking().SingleAsync();
         after.Credits.Should().Be(before.Credits + 12345);
         after.Plan.Should().Be(before.Plan);
         after.PlanStartedAt.Should().Be(before.PlanStartedAt);
         after.RenewsAt.Should().Be(before.RenewsAt);
 
-        await credits.GrantCreditsAsync(seller, int.MaxValue - after.Credits);
-        await Assert.ThrowsAsync<BusinessRuleException>(() => credits.GrantCreditsAsync(seller, 1));
-        (await db.UserCredits.AsNoTracking().SingleAsync()).Credits.Should().Be(int.MaxValue);
+        await credits.GrantCreditsAsync(seller, CreditCost.MaxBalance - after.Credits, Guid.NewGuid());
+        await Assert.ThrowsAsync<BusinessRuleException>(() => credits.GrantCreditsAsync(seller, 1, Guid.NewGuid()));
+        (await db.UserCredits.AsNoTracking().SingleAsync()).Credits.Should().Be(CreditCost.MaxBalance);
     }
 
     [Fact]
@@ -93,10 +93,10 @@ public class AdminPlanTests
         var repository = new Mock<GoodTrack.API.Abstractions.Repositories.ICreditsRepository>(MockBehavior.Strict);
         var credits = new CreditsService(repository.Object);
         var seller = new User { Role = Roles.Seller };
-        await Assert.ThrowsAsync<ArgumentException>(() => credits.GrantCreditsAsync(seller, 0));
-        await Assert.ThrowsAsync<ArgumentException>(() => credits.GrantCreditsAsync(seller, -1));
-        await Assert.ThrowsAsync<BusinessRuleException>(() => credits.GrantCreditsAsync(new User { Role = Roles.Mfr }, 1));
-        await Assert.ThrowsAsync<BusinessRuleException>(() => credits.GrantCreditsAsync(new User { Role = Roles.Admin }, 1));
+        await Assert.ThrowsAsync<ArgumentException>(() => credits.GrantCreditsAsync(seller, 0, Guid.NewGuid()));
+        await Assert.ThrowsAsync<ArgumentException>(() => credits.GrantCreditsAsync(seller, -1, Guid.NewGuid()));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => credits.GrantCreditsAsync(new User { Role = Roles.Mfr }, 1, Guid.NewGuid()));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => credits.GrantCreditsAsync(new User { Role = Roles.Admin }, 1, Guid.NewGuid()));
         repository.VerifyNoOtherCalls();
     }
 

@@ -12,7 +12,7 @@ public class HiddenEtsyListing
 
     public long ListingId { get; set; }
 
-    /// <summary>Aynı SKU'yu paylaşan listing'ler katalogda tek üründür; silme hepsini kapsasın diye saklanır.</summary>
+    /// <summary>Silinen ürünün kodu. Eşleştirmede kullanılmaz: aynı SKU'yu taşıyan başka bir ürün silinmiş sayılmaz.</summary>
     public string ProductCode { get; set; } = string.Empty;
 
     public DateTime DeletedAt { get; set; }

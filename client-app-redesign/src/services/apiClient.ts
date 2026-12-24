@@ -1,10 +1,11 @@
 import {
   getStoredToken,
+  isCurrentUser,
   isTokenExpiring,
   notifySessionExpired,
+  readSession,
   refreshSession,
 } from './session';
-import { AUTH_STORAGE_KEYS } from '../constants/authKeys';
 
 let rawBaseUrl = '/api';
 
@@ -52,6 +53,7 @@ import type {
   CreditPackage,
   RegisterPayload,
   AdminUser,
+  EtsyListingSyncResult,
   EtsyOlderOrdersPreview,
   PasswordResetLink,
   Feedback,
@@ -117,10 +119,11 @@ function expireSession(usedToken: string) {
 
 /** Canlı bağlantı için geçerli token; süresi dolduysa yenilenir, oturum bittiyse null döner. */
 export async function getValidToken(): Promise<string | null> {
-  const token = getStoredToken();
-  if (!token || !isTokenExpiring(token)) return token;
-  const renewed = await refreshSession(token, requestRefresh);
-  if (!renewed) expireSession(token);
+  const session = readSession();
+  if (!session) return null;
+  if (!isTokenExpiring(session.token)) return session.token;
+  const renewed = await refreshSession(session, requestRefresh);
+  if (!renewed) expireSession(session.token);
   return renewed;
 }
 
@@ -132,16 +135,30 @@ const ANONYMOUS_ENDPOINTS = new Set([
   '/auth/reset-password',
 ]);
 
-export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = ANONYMOUS_ENDPOINTS.has(endpoint) ? null : getStoredToken();
-  let response = await sendRequest(endpoint, options, token);
+/** Hiç sonuçlanmaz: önceki hesabın isteğini bekleyen kod, yeni hesabın ekranında çalışmaya devam etmez. */
+const NEVER = new Promise<never>(() => {});
 
-  if (response.status === 401 && token) {
+export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const session = ANONYMOUS_ENDPOINTS.has(endpoint) ? null : readSession();
+  const isAbandoned = () => session !== null && !isCurrentUser(session.userId);
+  try {
+    const result = await send<T>(endpoint, options, session);
+    return isAbandoned() ? NEVER : result;
+  } catch (err: unknown) {
+    if (isAbandoned()) return NEVER;
+    throw err;
+  }
+}
+
+async function send<T>(endpoint: string, options: RequestInit, session: User | null): Promise<T> {
+  let response = await sendRequest(endpoint, options, session?.token ?? null);
+
+  if (response.status === 401 && session) {
     // 401 isteğin işlenmediği anlamına gelir; yenilenen token ile bir kez güvenle tekrarlanır.
-    const renewed = await refreshSession(token, requestRefresh);
+    const renewed = await refreshSession(session, requestRefresh);
     if (renewed) response = await sendRequest(endpoint, options, renewed);
     if (response.status === 401) {
-      expireSession(renewed ?? token);
+      expireSession(renewed ?? session.token);
       throw new ApiError('', response.status);
     }
   }
@@ -160,7 +177,10 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new ApiError(response.ok ? 'Sunucudan geçersiz veri biçimi alındı.' : '', response.status);
+    throw new ApiError(
+      response.ok ? 'Sunucudan geçersiz veri biçimi alındı.' : '',
+      response.status,
+    );
   }
 
   if (!response.ok) {
@@ -204,12 +224,13 @@ export const api = {
 
   /** Sunucudaki oturumu kapatır. Yanıtı beklenmez; yerel oturum her durumda kapanır. */
   async logout(): Promise<void> {
-    const token = getStoredToken();
-    if (!token) return;
-    const refreshToken = localStorage.getItem(AUTH_STORAGE_KEYS.refreshToken);
+    const session = readSession();
+    if (!session) return;
+    const { token, refreshToken } = session;
     await sendRequest(
       '/auth/logout',
-      { method: 'POST', body: JSON.stringify({ refreshToken }), keepalive: true },
+      // Access token'ın süresi dolmuş olabilir; sunucu oturumu bu ikiliyle de kapatır.
+      { method: 'POST', body: JSON.stringify({ token, refreshToken }), keepalive: true },
       token,
     );
   },
@@ -503,10 +524,10 @@ export const api = {
     });
   },
 
-  grantCredits(userId: string, amount: number): Promise<number> {
+  grantCredits(userId: string, amount: number, requestId: string): Promise<number> {
     return apiCall<number>(`/admin/users/${encodeURIComponent(userId)}/credits`, {
       method: 'POST',
-      body: JSON.stringify({ amount }),
+      body: JSON.stringify({ amount, requestId }),
     });
   },
 
@@ -566,7 +587,10 @@ export const api = {
 
   // ── Etsy Entegrasyonu API Çağrıları ────────────────────────────────────────
   // Yeni siparişler sunucuya webhook ile gelir; buradaki eşitleme çağrıları elle tetiklenir.
-  connectEtsy(payload: { callbackUrl: string; frontendUrl: string }): Promise<{ oauthUrl: string }> {
+  connectEtsy(payload: {
+    callbackUrl: string;
+    frontendUrl: string;
+  }): Promise<{ oauthUrl: string }> {
     return apiCall<{ oauthUrl: string }>('/etsyauth/connect', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -588,10 +612,8 @@ export const api = {
     });
   },
 
-  syncEtsyListings(): Promise<{ count: number; message: string }> {
-    return apiCall<{ count: number; message: string }>('/etsysync/sync-listings', {
-      method: 'POST',
-    });
+  syncEtsyListings(): Promise<EtsyListingSyncResult> {
+    return apiCall<EtsyListingSyncResult>('/etsysync/sync-listings', { method: 'POST' });
   },
 
   previewOlderEtsyOrders(): Promise<EtsyOlderOrdersPreview> {

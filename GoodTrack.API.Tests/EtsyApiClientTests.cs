@@ -112,7 +112,7 @@ public class EtsyApiClientTests
     }
 
     [Fact]
-    public async Task GetActiveListings_SecondPageFails_ReturnsPartialResults()
+    public async Task GetActiveListings_SecondPageFails_ReturnsNullInsteadOfPartialList()
     {
         var firstPage = ListingsPage(150, Enumerable.Range(1, 100).Select(i => (long)i));
         var handler = new StubHandler(new Func<HttpRequestMessage, HttpResponseMessage>[]
@@ -124,8 +124,8 @@ public class EtsyApiClientTests
 
         var result = await client.GetActiveListingsAsync("shop-1", Credentials);
 
-        result.Should().NotBeNull();
-        result!.Results.Should().HaveCount(100); // ilk sayfadan toplananlar korunur
+        // Eksik liste tamamlanmış eşitleme sayılırsa kalan ürünler fark edilmeden atlanır.
+        result.Should().BeNull();
     }
 
     [Fact]
@@ -286,16 +286,16 @@ public class EtsyApiClientTests
     [Fact]
     public async Task GetUnshippedPaidReceipts_FiltersByEtsyFlagsAndReadsAllPages()
     {
-        static string Page(int count) => $"{{\"count\":{count},\"results\":[{string.Join(",", Enumerable.Range(1, count).Select(i => $"{{\"receipt_id\":{i}}}"))}]}}";
+        static string Page(int first, int count) => $"{{\"count\":{count},\"results\":[{string.Join(",", Enumerable.Range(first, count).Select(i => $"{{\"receipt_id\":{i}}}"))}]}}";
         var handler = new StubHandler(new Func<HttpRequestMessage, HttpResponseMessage>[]
         {
-            _ => Json(Page(100)),
-            _ => Json(Page(3)),
+            _ => Json(Page(1, 100)),
+            _ => Json(Page(100, 3)), // 100 numara, sayfa kaydığı için yeniden gelir
         });
 
         var receipts = await BuildClient(handler).GetUnshippedPaidReceiptsAsync("1", Credentials, DateTimeOffset.FromUnixTimeSeconds(1000), DateTimeOffset.FromUnixTimeSeconds(2000));
 
-        receipts.Should().HaveCount(103);
+        receipts.Should().HaveCount(102).And.OnlyHaveUniqueItems(r => r.ReceiptId);
         var query = HttpUtility.ParseQueryString(handler.Requests[1].Query);
         query["was_paid"].Should().Be("true");
         query["was_shipped"].Should().Be("false");
@@ -304,6 +304,51 @@ public class EtsyApiClientTests
         query["max_created"].Should().Be("2000");
         query["offset"].Should().Be("100");
         query["status"].Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetUnshippedPaidReceipts_MoreThanTwoThousand_ReadsAll()
+    {
+        const int total = 2_050;
+        static HttpResponseMessage Page(HttpRequestMessage request)
+        {
+            var offset = int.Parse(Offset(request.RequestUri!));
+            var ids = Enumerable.Range(offset + 1, Math.Min(100, total - offset));
+            return Json($"{{\"results\":[{string.Join(",", ids.Select(i => $"{{\"receipt_id\":{i}}}"))}]}}");
+        }
+        var handler = new StubHandler(Enumerable.Repeat<Func<HttpRequestMessage, HttpResponseMessage>>(Page, 30));
+
+        var receipts = await BuildClient(handler).GetUnshippedPaidReceiptsAsync("1", Credentials, DateTimeOffset.UnixEpoch, null);
+
+        receipts.Should().HaveCount(total);
+    }
+
+    [Fact]
+    public async Task GetReceipts_EtsyRepeatsTheSamePage_StopsReading()
+    {
+        var page = $"{{\"results\":[{string.Join(",", Enumerable.Range(1, 100).Select(i => $"{{\"receipt_id\":{i}}}"))}]}}";
+        var handler = new StubHandler(Enumerable.Repeat<Func<HttpRequestMessage, HttpResponseMessage>>(_ => Json(page), 5));
+
+        var receipts = await BuildClient(handler).GetCanceledReceiptsAsync("1", Credentials, DateTimeOffset.UnixEpoch);
+
+        receipts.Should().HaveCount(100);
+        handler.Requests.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task GetReceipt_OnlyNotFoundMeansTheReceiptIsGone(HttpStatusCode status, bool isGone)
+    {
+        var handler = new StubHandler(new Func<HttpRequestMessage, HttpResponseMessage>[]
+        {
+            _ => new HttpResponseMessage(status) { Content = new StringContent("error") },
+        });
+
+        var act = () => BuildClient(handler).GetReceiptAsync("1", "9000", Credentials);
+
+        if (isGone) (await act()).Should().BeNull();
+        else await act.Should().ThrowAsync<InvalidOperationException>();
     }
 
     [Fact]

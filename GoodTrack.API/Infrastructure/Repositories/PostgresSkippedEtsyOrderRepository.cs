@@ -20,6 +20,13 @@ public sealed class PostgresSkippedEtsyOrderRepository : ISkippedEtsyOrderReposi
     public Task<int> CountAsync(string sellerId, CancellationToken cancellationToken = default)
         => _context.SkippedEtsyOrders.CountAsync(s => s.SellerId == sellerId, cancellationToken);
 
+    public Task<List<long>> GetReceiptIdsForShopAsync(string sellerId, string shopId, CancellationToken cancellationToken = default)
+        => _context.SkippedEtsyOrders
+            .Where(s => s.SellerId == sellerId && s.ShopId == shopId)
+            .Select(s => s.ReceiptId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
     public async Task AddMissingAsync(string sellerId, IReadOnlyCollection<SkippedEtsyOrder> orders, CancellationToken cancellationToken = default)
     {
         if (orders.Count == 0) return;
@@ -58,13 +65,10 @@ public sealed class PostgresSkippedEtsyOrderRepository : ISkippedEtsyOrderReposi
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    public Task RemoveResolvedForShopAsync(string sellerId, string shopId, IReadOnlyCollection<SkippedEtsyOrder> stillSkipped, CancellationToken cancellationToken = default)
-    {
-        var ids = TransactionIds(stillSkipped);
-        return _context.SkippedEtsyOrders
-            .Where(s => s.SellerId == sellerId && s.ShopId == shopId && !ids.Contains(s.TransactionId))
+    public Task RemoveForShopAsync(string sellerId, string shopId, CancellationToken cancellationToken = default)
+        => _context.SkippedEtsyOrders
+            .Where(s => s.SellerId == sellerId && s.ShopId == shopId)
             .ExecuteDeleteAsync(cancellationToken);
-    }
 
     private static List<long> TransactionIds(IEnumerable<SkippedEtsyOrder> orders)
         => orders.Select(o => o.TransactionId).Distinct().ToList();

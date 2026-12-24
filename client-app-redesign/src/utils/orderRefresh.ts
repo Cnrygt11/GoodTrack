@@ -9,18 +9,39 @@ const FIRST_DELAY_MS = 300;
 const MIN_INTERVAL_MS = 3000;
 const MAX_SINGLE_READS = 3;
 
-const pendingIds = new Set<string>();
-let timer: number | undefined;
-let lastRun = 0;
-let activeJobs = 0;
+interface RefreshQueue {
+  pendingIds: Set<string>;
+  timer: number | undefined;
+  lastRun: number;
+  activeJobs: number;
+}
+
+/** Her oturumun kuyruğu ayrıdır; önceki hesabın bekleyen siparişi yeni hesapta okunmaz. */
+const queues = new WeakMap<QueryClient, RefreshQueue>();
+
+function queueOf(queryClient: QueryClient): RefreshQueue {
+  let queue = queues.get(queryClient);
+  if (!queue) {
+    queue = { pendingIds: new Set(), timer: undefined, lastRun: 0, activeJobs: 0 };
+    queues.set(queryClient, queue);
+  }
+  return queue;
+}
 
 /**
  * Değişen siparişi sunucudan yeniden okur. Art arda gelen değişiklikler (toplu Etsy aktarımı, hızlı
  * onaylar) birleştirilir; aksi halde her sipariş birkaç istek açar ve kullanıcı istek sınırına takılır.
  */
 export function queueOrderRefresh(queryClient: QueryClient, orderId: string) {
-  pendingIds.add(orderId);
-  schedule(queryClient, Math.max(FIRST_DELAY_MS, lastRun + MIN_INTERVAL_MS - Date.now()));
+  const queue = queueOf(queryClient);
+  queue.pendingIds.add(orderId);
+  schedule(queryClient, Math.max(FIRST_DELAY_MS, queue.lastRun + MIN_INTERVAL_MS - Date.now()));
+}
+
+/** Oturum kapanınca bekleyen okumaları iptal eder. */
+export function stopOrderRefresh(queryClient: QueryClient) {
+  window.clearTimeout(queues.get(queryClient)?.timer);
+  queues.delete(queryClient);
 }
 
 /** Siparişi değiştiren isteği çalıştırır ve bitince siparişin son halini okutur. */
@@ -29,28 +50,30 @@ export async function runOrderJob<T>(
   orderId: string,
   job: () => Promise<T>,
 ): Promise<T> {
-  activeJobs += 1;
+  const queue = queueOf(queryClient);
+  queue.activeJobs += 1;
   try {
     return await job();
   } finally {
-    activeJobs -= 1;
+    queue.activeJobs -= 1;
     queueOrderRefresh(queryClient, orderId);
   }
 }
 
 function schedule(queryClient: QueryClient, delay: number) {
-  timer ??= window.setTimeout(() => {
-    timer = undefined;
+  const queue = queueOf(queryClient);
+  queue.timer ??= window.setTimeout(() => {
+    queue.timer = undefined;
     // İşlem sürerken okunan liste, henüz işlenmemiş siparişi eski durumuyla geri getirirdi.
-    if (activeJobs > 0) schedule(queryClient, FIRST_DELAY_MS);
-    else refreshPending(queryClient);
+    if (queue.activeJobs > 0) schedule(queryClient, FIRST_DELAY_MS);
+    else refreshPending(queryClient, queue);
   }, delay);
 }
 
-function refreshPending(queryClient: QueryClient) {
-  const ids = [...pendingIds];
-  pendingIds.clear();
-  lastRun = Date.now();
+function refreshPending(queryClient: QueryClient, queue: RefreshQueue) {
+  const ids = [...queue.pendingIds];
+  queue.pendingIds.clear();
+  queue.lastRun = Date.now();
 
   // Sipariş oluşması veya iptali bakiyeyi değiştirebilir (üretici onayı ve Etsy aktarımı dahil).
   void queryClient.invalidateQueries({ queryKey: creditsKeys.credits, exact: true });

@@ -18,6 +18,7 @@ public sealed class CreditTransactionConfiguration : IEntityTypeConfiguration<Cr
         builder.Property(t => t.Price).HasPrecision(10, 2);
 
         builder.HasIndex(t => new { t.UserId, t.Id });
+        builder.HasIndex(t => t.RequestId).IsUnique();
 
         builder.HasOne<User>()
               .WithMany()

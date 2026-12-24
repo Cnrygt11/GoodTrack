@@ -12,6 +12,9 @@ public interface IAuthService
     Task<LoginResponse> RefreshTokenAsync(TokenRefreshRequest request);
     Task LogoutAsync(string userId, string? refreshToken = null);
 
+    /// <summary>Access token'ın süresi dolduktan sonra yapılan çıkış: imzası doğrulanan token'ın sahibinin bu cihazdaki oturumunu kapatır.</summary>
+    Task LogoutExpiredSessionAsync(string token, string refreshToken);
+
     /// <summary>
     /// Mevcut bir hesabı yönetici yapar ve kullanıcı adını döner. Yönetici rolünün tek kaynağıdır;
     /// yalnız admin yetkili uçlardan çağrılmalıdır.

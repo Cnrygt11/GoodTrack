@@ -86,7 +86,7 @@ public class CreditConcurrencyTests : IDisposable
             new PostgresProductRepository(_context), new PostgresCatalogRepository(_context),
             new PostgresUserRepository(_context), new PostgresUserConnectionRepository(_context),
             Mock.Of<INotificationService>(), storage.Object, Mock.Of<IImageCleanupService>(),
-            credits, _context);
+            credits, new DbTransactionRunner(_context));
 
         var act = () => products.CreateOrderAsync("u1", "seller", new CreateProductDto { Code = "X", ManufacturerId = "m1" });
         await act.Should().ThrowAsync<InvalidOperationException>();
@@ -209,6 +209,8 @@ public class CreditConcurrencyTests : IDisposable
         public virtual Task LockAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
             => inner.LockAsync(userCredit, cancellationToken);
 
+        public Task<CreditTransaction?> GetTransactionByRequestIdAsync(Guid requestId, CancellationToken cancellationToken = default)
+            => inner.GetTransactionByRequestIdAsync(requestId, cancellationToken);
         public Task ReloadAsync(UserCredit userCredit, CancellationToken cancellationToken = default)
             => inner.ReloadAsync(userCredit, cancellationToken);
 

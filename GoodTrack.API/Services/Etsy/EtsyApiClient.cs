@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -132,51 +133,49 @@ public sealed class EtsyApiClient : IEtsyApiClient
 
     public async Task<EtsyListingsContainer?> GetActiveListingsAsync(string shopId, EtsyCredentials credentials, CancellationToken cancellationToken = default)
     {
-        // Etsy tek çağrıda en fazla 100 listing döner. Mağazanın TÜM aktif ürünlerini
-        // almak için offset ile sayfa sayfa gezip sonuçları birleştiriyoruz.
-        const int pageSize = 100;
-        const int maxPages = 50; // Güvenlik tavanı: 50 x 100 = 5000 listing
+        var listings = await ReadAllPagesAsync(
+            $"v3/application/shops/{shopId}/listings?state=active",
+            json => JsonSerializer.Deserialize<EtsyListingsContainer>(json, EtsyJsonOptions)?.Results,
+            listing => listing.ListingId,
+            credentials,
+            cancellationToken);
+        return listings == null ? null : new EtsyListingsContainer { Count = listings.Count, Results = listings };
+    }
 
-        var aggregated = new List<EtsyListingResult>();
-        var offset = 0;
+    private const int PageSize = 100; // Etsy tek çağrıda en fazla 100 kayıt döner.
 
-        for (var page = 0; page < maxPages; page++)
+    /// <summary>
+    /// Bütün sayfaları okur. Bir sayfa bile alınamazsa null döner: eksik liste tamamlanmış sayılırsa
+    /// kalan ürün ve siparişler fark edilmeden atlanır.
+    /// </summary>
+    private async Task<List<T>?> ReadAllPagesAsync<T>(string url, Func<string, List<T>?> readPage, Func<T, long> getId, EtsyCredentials credentials, CancellationToken cancellationToken)
+    {
+        // Okuma sürerken yeni kayıt eklenirse sayfalar kayar ve aynı kayıt iki sayfada görülebilir.
+        var items = new Dictionary<long, T>();
+        for (var offset = 0; ; offset += PageSize)
         {
-            var url = $"v3/application/shops/{shopId}/listings?state=active&limit={pageSize}&offset={offset}";
-            var request = BuildAuthorizedRequest(HttpMethod.Get, url, credentials);
-
-            var response = await _httpClient.SendAsync(request, cancellationToken);
+            using var request = BuildAuthorizedRequest(HttpMethod.Get, $"{url}&limit={PageSize}&offset={offset}", credentials);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                var err = await response.Content.ReadAsStringAsync(cancellationToken);
-                _logger.LogError("Failed to fetch active listings for shop {ShopId}. Status: {Status}, Offset: {Offset}, Error: {Error}", shopId, response.StatusCode, offset, err);
-
-                // İlk sayfa başarısızsa hiç veri yok → null (mevcut davranış).
-                // Sonraki sayfada hata olursa o ana dek toplananlarla kısmi başarı dön.
-                return offset == 0 ? null : new EtsyListingsContainer { Count = aggregated.Count, Results = aggregated };
+                _logger.LogError("Etsy page could not be read. Url: {Url}, Offset: {Offset}, Status: {Status}, Error: {Error}", url, offset, response.StatusCode, json);
+                return null;
             }
 
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            var pageContainer = JsonSerializer.Deserialize<EtsyListingsContainer>(json, EtsyJsonOptions);
-
-            var pageResults = pageContainer?.Results;
-            if (pageResults == null || pageResults.Count == 0)
+            var page = readPage(json) ?? new List<T>();
+            var knownCount = items.Count;
+            foreach (var item in page)
             {
-                break;
+                items.TryAdd(getId(item), item);
             }
 
-            aggregated.AddRange(pageResults);
-
-            // Bu sayfa tam dolu değilse son sayfadayız; ya da bildirilen toplam sayıya ulaştık.
-            if (pageResults.Count < pageSize || aggregated.Count >= pageContainer!.Count)
+            // Yeni kayıt getirmeyen sayfa, Etsy offset'i yok sayarsa döngünün sonsuza dek sürmesini önler.
+            if (page.Count < PageSize || items.Count == knownCount)
             {
-                break;
+                return items.Values.ToList();
             }
-
-            offset += pageSize;
         }
-
-        return new EtsyListingsContainer { Count = aggregated.Count, Results = aggregated };
     }
 
     public async Task<EtsyListingsContainer?> GetListingsBatchAsync(IEnumerable<long> listingIds, EtsyCredentials credentials, CancellationToken cancellationToken = default)
@@ -232,6 +231,11 @@ public sealed class EtsyApiClient : IEtsyApiClient
         var request = BuildAuthorizedRequest(HttpMethod.Get, $"v3/application/shops/{shopId}/receipts/{receiptId}", credentials);
 
         var response = await _httpClient.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
         if (!response.IsSuccessStatusCode)
         {
             var err = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -249,32 +253,14 @@ public sealed class EtsyApiClient : IEtsyApiClient
     public Task<List<EtsyReceipt>> GetCanceledReceiptsAsync(string shopId, EtsyCredentials credentials, DateTimeOffset modifiedAfter, CancellationToken cancellationToken = default)
         => GetReceiptsAsync(shopId, $"was_canceled=true&min_last_modified={modifiedAfter.ToUnixTimeSeconds()}", credentials, cancellationToken);
 
-    /// <summary>Filtreye uyan tüm receipt'leri sayfa sayfa toplar. Herhangi bir sayfa alınamazsa eksik liste dönmez, hata verir.</summary>
     private async Task<List<EtsyReceipt>> GetReceiptsAsync(string shopId, string filter, EtsyCredentials credentials, CancellationToken cancellationToken)
-    {
-        const int pageSize = 100;
-        const int maxPages = 20; // Güvenlik tavanı: 2000 receipt
-
-        var receipts = new List<EtsyReceipt>();
-        for (var page = 0; page < maxPages; page++)
-        {
-            var url = $"v3/application/shops/{shopId}/receipts?{filter}&sort_on=created&sort_order=asc&limit={pageSize}&offset={page * pageSize}";
-            var response = await _httpClient.SendAsync(BuildAuthorizedRequest(HttpMethod.Get, url, credentials), cancellationToken);
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogError("Failed to fetch receipts for shop {ShopId}. Status: {Status}, Error: {Error}", shopId, response.StatusCode, json);
-                throw new InvalidOperationException($"Etsy receipts request failed with status {(int)response.StatusCode}.");
-            }
-
-            var results = JsonSerializer.Deserialize<EtsyReceiptsContainer>(json, EtsyJsonOptions)?.Results ?? new List<EtsyReceipt>();
-            receipts.AddRange(results);
-            if (results.Count < pageSize) return receipts;
-        }
-
-        _logger.LogWarning("Etsy receipt page limit reached for shop {ShopId}; the rest is picked up by later syncs.", shopId);
-        return receipts;
-    }
+        => await ReadAllPagesAsync(
+            $"v3/application/shops/{shopId}/receipts?{filter}&sort_on=created&sort_order=asc",
+            json => JsonSerializer.Deserialize<EtsyReceiptsContainer>(json, EtsyJsonOptions)?.Results,
+            receipt => receipt.ReceiptId,
+            credentials,
+            cancellationToken)
+        ?? throw new InvalidOperationException("Etsy receipts could not be fetched.");
 
     private static HttpRequestMessage BuildAuthorizedRequest(HttpMethod method, string relativeUrl, EtsyCredentials credentials)
     {

@@ -20,6 +20,9 @@ namespace GoodTrack.API.Controllers;
 [EnableRateLimiting("api-general")]
 public class ManufacturersController : BaseApiController
 {
+    /// <summary>Rehber hakkı olmayanın gördüğü sabit önizlemedeki üretici sayısı.</summary>
+    private const int PreviewSize = 9;
+
     private readonly IProfileService _profileService;
     private readonly ICreditsService _creditsService;
 
@@ -78,9 +81,13 @@ public class ManufacturersController : BaseApiController
         limit = Math.Clamp(limit, 1, 50);
         // Sayfalama 1-tabanlıdır (arşivle tutarlı): ilk sayfa page=1.
         if (page < 1) page = 1;
-        var results = await _profileService.SearchManufacturersAsync(city, keyword, name, sort, page, limit, mustHaveGallery, mustHaveAvatar);
+        // Arama ücretli planın parçasıdır. Rehber hakkı olmayan için filtre ve sayfa dikkate alınmaz: yalnız kilitli
+        // ekranın arkasındaki sabit önizleme döner. Filtrelenebilseydi maskelenen bilgi deneme yoluyla bulunabilirdi.
+        var results = maskContacts
+            ? await GetPreviewAsync()
+            : await _profileService.SearchManufacturersAsync(city, keyword, name, sort, page, limit, mustHaveGallery, mustHaveAvatar);
 
-        if (maskContacts && results.Items != null)
+        if (maskContacts)
         {
             foreach (var item in results.Items)
             {
@@ -96,18 +103,34 @@ public class ManufacturersController : BaseApiController
         return Ok(new ApiResponse<PagedResultDto<UserProfileDto>>(results));
     }
 
+    private async Task<PagedResultDto<UserProfileDto>> GetPreviewAsync()
+    {
+        var preview = await _profileService.SearchManufacturersAsync(
+            city: null, keyword: null, name: null, sort: null, page: 1, PreviewSize, mustHaveGallery: false, mustHaveAvatar: false);
+        preview.HasMore = false;
+        preview.TotalCount = preview.Items.Count;
+        return preview;
+    }
+
     /// <summary>
     /// Bir üreticinin ürün galerisini talep üzerine döner (dizinde galeri artık liste yanıtında
-    /// taşınmıyor; kart açılınca buradan çekilir). Yalnız görünür/aktif üreticiler için çalışır.
+    /// taşınmıyor; kart açılınca buradan çekilir). Yalnız görünür/aktif üreticiler ve rehber hakkı
+    /// olan kullanıcılar için çalışır.
     /// </summary>
     [HttpGet("{id}/gallery")]
     [ProducesResponseType(typeof(ApiResponse<List<string>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetGallery(string id)
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetGallery(string id, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
             return BadRequest(ApiResponse.Fail("Geçersiz üretici kimliği."));
+        }
+
+        if (await MustMaskContactsAsync(cancellationToken))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(Messages.Auth.Forbidden));
         }
 
         // KeyNotFoundException → 404 eşlemesini ExceptionHandlingMiddleware yapar.

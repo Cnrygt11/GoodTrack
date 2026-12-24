@@ -1,3 +1,6 @@
+using System;
+
 namespace GoodTrack.API.DTOs.Credits;
 
-public sealed record GrantCreditsRequest(int Amount);
+/// <param name="RequestId">Yöneticinin tek ekleme eyleminin kimliği; aynı kimlikle gelen tekrar kredi eklemez.</param>
+public sealed record GrantCreditsRequest(int Amount, Guid RequestId);

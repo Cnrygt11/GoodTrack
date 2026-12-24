@@ -31,6 +31,9 @@ public sealed class EtsyOrderSyncResult
     /// <summary>Beklenmedik hata nedeniyle işlenemeyen sipariş sayısı.</summary>
     public int Failed { get; set; }
 
+    /// <summary>Etsy'den okunamayan mağaza sayısı; diğer mağazaların siparişleri yine işlenir.</summary>
+    public int FailedShops { get; set; }
+
     public void Add(EtsyOrderSyncResult other)
     {
         Created += other.Created;
@@ -39,5 +42,6 @@ public sealed class EtsyOrderSyncResult
         SkippedUnassigned += other.SkippedUnassigned;
         Cancelled += other.Cancelled;
         Failed += other.Failed;
+        FailedShops += other.FailedShops;
     }
 }

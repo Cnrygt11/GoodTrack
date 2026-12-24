@@ -31,7 +31,7 @@ public class ExceptionHandlingMiddleware
         }
         catch (Exception ex)
         {
-            if (ex is UnauthorizedAccessException || ex is ArgumentException || ex is KeyNotFoundException || ex is BusinessRuleException || ex is InsufficientCreditsException)
+            if (ex is UnauthorizedAccessException || ex is ArgumentException || ex is KeyNotFoundException || ex is BusinessRuleException || ex is ConflictException || ex is InsufficientCreditsException)
             {
                 _logger.LogWarning("Client request error at {Path}: {Message}", context.Request.Path, ex.Message);
             }
@@ -66,6 +66,10 @@ public class ExceptionHandlingMiddleware
                 break;
             case BusinessRuleException:
                 statusCode = HttpStatusCode.BadRequest;
+                message = exception.Message;
+                break;
+            case ConflictException:
+                statusCode = HttpStatusCode.Conflict;
                 message = exception.Message;
                 break;
             case InsufficientCreditsException:
