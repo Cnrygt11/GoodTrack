@@ -57,16 +57,16 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException(Messages.Auth.InvalidCredentials);
         }
 
-        // Email Verification Check
-        if (!user.IsActive)
-        {
-            throw new UnauthorizedAccessException("Lütfen e-posta adresinizi doğrulayın!");
-        }
-
         var verificationResult = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
         if (verificationResult == PasswordVerificationResult.Failed)
         {
             throw new UnauthorizedAccessException(Messages.Auth.InvalidCredentials);
+        }
+
+        // Şifre doğrulanmadan söylenmez; hesabın durumu başkasına açıklanmaz.
+        if (!user.IsActive)
+        {
+            throw new UnauthorizedAccessException(Messages.Auth.AccountInactive);
         }
 
         // Deaktive (soft-delete) hesap, doğru şifreyle girişte otomatik reaktive olur.
@@ -252,22 +252,7 @@ public sealed class AuthService : IAuthService
             throw new ArgumentException("Token ve Refresh Token zorunludur!");
         }
 
-        ClaimsPrincipal principal;
-        try
-        {
-            principal = GetPrincipalFromExpiredToken(request.Token);
-        }
-        catch (Exception ex)
-        {
-            throw new SecurityTokenException("Geçersiz access token / Invalid access token", ex);
-        }
-
-        var userId = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (string.IsNullOrEmpty(userId))
-        {
-            throw new SecurityTokenException("Token geçersiz kullanıcı kimliği içeriyor / Token contains invalid user identity");
-        }
-
+        var userId = ReadUserIdFromExpiredToken(request.Token);
         var user = await _userRepository.GetByIdAsync(userId);
         if (user == null)
         {
@@ -293,6 +278,25 @@ public sealed class AuthService : IAuthService
         }
     }
 
+    /// <summary>Süresi dolmuş olabilen token'ın sahibini döner; imza yine doğrulanır.</summary>
+    private string ReadUserIdFromExpiredToken(string token)
+    {
+        ClaimsPrincipal principal;
+        try
+        {
+            principal = GetPrincipalFromExpiredToken(token);
+        }
+        catch (Exception ex)
+        {
+            throw new SecurityTokenException("Geçersiz access token / Invalid access token", ex);
+        }
+
+        var userId = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        return string.IsNullOrEmpty(userId)
+            ? throw new SecurityTokenException("Token geçersiz kullanıcı kimliği içeriyor / Token contains invalid user identity")
+            : userId;
+    }
+
     private Task<LoginResponse> RenewSessionAsync(User user, string refreshToken)
     {
         if (!user.IsActive || user.DeactivatedAt != null)
@@ -309,6 +313,9 @@ public sealed class AuthService : IAuthService
 
         return SaveSessionAsync(user, nextToken);
     }
+
+    public Task LogoutExpiredSessionAsync(string token, string refreshToken)
+        => LogoutAsync(ReadUserIdFromExpiredToken(token), refreshToken);
 
     public async Task LogoutAsync(string userId, string? refreshToken = null)
     {

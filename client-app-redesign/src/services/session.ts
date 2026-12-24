@@ -44,28 +44,37 @@ export function isTokenExpiring(token: string): boolean {
   }
 }
 
-let pendingRefresh: Promise<string | null> | null = null;
+/** İsteği başlatan kullanıcı hâlâ oturumda mı? Çıkış yapılmış veya hesap değişmişse false. */
+export function isCurrentUser(userId: string): boolean {
+  return localStorage.getItem(AUTH_STORAGE_KEYS.userId) === userId;
+}
+
+let pendingRefresh: { userId: string; result: Promise<string | null> } | null = null;
 
 /**
- * Oturumu yeniler ve yeni access token'ı döner; oturum gerçekten bittiyse null.
+ * Oturumu yeniler ve yeni access token'ı döner; oturum bittiyse veya başka hesaba geçildiyse null.
  * Refresh token tek kullanımlıktır: aynı sekmedeki istekler tek yenilemeyi paylaşır, sekmeler de
  * kilitle sıraya girer ve başka sekmenin yenilediği token'ı kullanır.
  */
-export function refreshSession(staleToken: string, request: RefreshRequest): Promise<string | null> {
-  pendingRefresh ??= withLock(async () => {
+export function refreshSession(stale: User, request: RefreshRequest): Promise<string | null> {
+  if (pendingRefresh?.userId === stale.userId) return pendingRefresh.result;
+
+  const result = withLock(async () => {
     const current = readSession();
-    if (!current) return null;
-    if (current.token !== staleToken) return current.token;
+    // Önceki hesabın isteği yeni hesabın token'ı ile tekrarlanmamalı.
+    if (current?.userId !== stale.userId) return null;
+    if (current.token !== stale.token) return current.token;
 
     const renewed = await request(current.token, current.refreshToken);
     // İstek sürerken çıkış yapıldıysa oturum geri yazılmaz.
-    if (!renewed || getStoredToken() !== staleToken) return null;
+    if (!renewed || getStoredToken() !== stale.token) return null;
     storeSession(renewed);
     return renewed.token;
   }).finally(() => {
-    pendingRefresh = null;
+    if (pendingRefresh?.result === result) pendingRefresh = null;
   });
-  return pendingRefresh;
+  pendingRefresh = { userId: stale.userId, result };
+  return result;
 }
 
 function withLock<T>(action: () => Promise<T>): Promise<T> {

@@ -1,8 +1,5 @@
 import { translations, type Language } from '../services/translations';
 
-/** Sunucu, e-postası doğrulanmamış hesabı ayrı bir kodla değil bu mesajla bildirir. */
-export const EMAIL_UNVERIFIED = 'Lütfen e-posta adresinizi doğrulayın!';
-
 // The API returns Turkish messages without stable error codes. Keep this mapping at the display boundary.
 const english: Record<string, string> = {
   'Yalnızca satıcılara kredi eklenebilir.': 'Only sellers can receive credits.',
@@ -87,7 +84,8 @@ const english: Record<string, string> = {
   'Kullanıcı adı sadece İngilizce küçük harfler, rakamlar ve alt çizgi (_) içerebilir, 3-15 karakter uzunluğunda olmalıdır!':
     'Use 3–15 lowercase English letters, numbers or underscores for your username.',
   'Kullanıcı adı ve şifre zorunludur!': 'Enter your username and password.',
-  [EMAIL_UNVERIFIED]: 'Please verify your email address.',
+  'Bu hesap kullanıma kapalı. Lütfen destek ile iletişime geçin.':
+    'This account is closed. Please contact support.',
   'E-posta adresi boş bırakılamaz.': 'Enter your email address.',
   'Geçersiz e-posta adresi formatı.': 'Enter a valid email address.',
   'Eski şifre hatalı!': 'Incorrect current password.',

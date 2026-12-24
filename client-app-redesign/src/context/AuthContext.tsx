@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useCallback, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { api, User } from '../services/apiClient';
+import { createQueryClient } from '../services/queryClient';
 import { clearSession, readSession, storeSession } from '../services/session';
 import { useToast } from './ToastContext';
 import { extractErrorMessage } from '../utils/errorUtils';
@@ -14,20 +15,17 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+/**
+ * Her oturumun önbelleği ayrıdır: önceki hesabın geç gelen yanıtı veya zamanlanmış işi yalnız
+ * kendi önbelleğine yazabilir, yeni hesabın ekranına ulaşamaz.
+ */
+const openSession = (user: User | null) => ({ user, queryClient: createQueryClient() });
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
-  const queryClient = useQueryClient();
-  const [user, setUser] = useState<User | null>(readSession);
+  const [{ user, queryClient }, setSession] = useState(() => openSession(readSession()));
 
-  // Önbellek kullanıcıya özeldir; kullanıcı değişince önceki hesabın verisi ekranda kalmamalı.
-  const switchUser = useCallback(
-    (next: User | null) => {
-      void queryClient.cancelQueries();
-      queryClient.clear();
-      setUser(next);
-    },
-    [queryClient],
-  );
+  const switchUser = useCallback((next: User | null) => setSession(openSession(next)), []);
 
   const login = useCallback(
     (session: User) => {
@@ -71,12 +69,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [endSession, showToast]);
 
   return (
-    <AuthContext.Provider value={{
-      user,
-      login,
-      logout
-    }}>
-      {children}
+    <AuthContext.Provider
+      value={{
+        user,
+        login,
+        logout,
+      }}
+    >
+      {/* Hesap değişince ekranlar baştan kurulur; önceki hesabın form taslağı kalmaz. */}
+      <QueryClientProvider key={user?.userId} client={queryClient}>
+        {children}
+      </QueryClientProvider>
     </AuthContext.Provider>
   );
 }
@@ -86,4 +89,3 @@ export function useAuth() {
   if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
 }
-

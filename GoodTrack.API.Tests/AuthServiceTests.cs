@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.Tokens;
 using Moq;
 using Xunit;
 using GoodTrack.API.Abstractions.Repositories;
@@ -444,6 +448,56 @@ public class AuthServiceTests
 
         await ((Func<Task>)(() => RefreshAsync(phone))).Should().ThrowAsync<UnauthorizedAccessException>();
         await ((Func<Task>)(() => RefreshAsync(computer))).Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task LogoutExpiredSession_ExpiredAccessToken_EndsOnlyThatDevice()
+    {
+        var user = SetupSignIn();
+        var computer = await SignInAsync();
+        var phone = await SignInAsync();
+
+        await _authService.LogoutExpiredSessionAsync(CreateExpiredToken(user.Id), phone.RefreshToken);
+
+        await ((Func<Task>)(() => RefreshAsync(phone))).Should().ThrowAsync<UnauthorizedAccessException>();
+        await ((Func<Task>)(() => RefreshAsync(computer))).Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task LogoutExpiredSession_TokenSignedWithAnotherKey_IsRejected()
+    {
+        var user = SetupSignIn();
+        var session = await SignInAsync();
+        var forged = CreateExpiredToken(user.Id, "another_jwt_key_with_at_least_32_characters");
+
+        var act = () => _authService.LogoutExpiredSessionAsync(forged, session.RefreshToken);
+
+        await act.Should().ThrowAsync<SecurityTokenException>();
+        await ((Func<Task>)(() => RefreshAsync(session))).Should().NotThrowAsync();
+    }
+
+    private static string CreateExpiredToken(string userId, string key = "test_jwt_key_with_at_least_32_characters")
+    {
+        var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
+        return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+            "issuer",
+            "audience",
+            [new Claim(ClaimTypes.NameIdentifier, userId)],
+            expires: DateTime.UtcNow.AddHours(-1),
+            signingCredentials: credentials));
+    }
+
+    [Theory]
+    [InlineData("password", Messages.Auth.AccountInactive)]
+    [InlineData("wrong", Messages.Auth.InvalidCredentials)] // Kapalı hesabın varlığı şifreyi bilmeyene söylenmez.
+    public async Task Login_ClosedAccount_IsExplainedOnlyToItsOwner(string password, string expectedMessage)
+    {
+        var user = SetupSignIn();
+        user.IsActive = false;
+
+        var act = () => _authService.LoginAsync(new LoginRequest { Username = "ayse", Password = password });
+
+        (await act.Should().ThrowAsync<UnauthorizedAccessException>()).WithMessage(expectedMessage);
     }
 
     [Fact]

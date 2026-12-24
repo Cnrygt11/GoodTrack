@@ -19,6 +19,7 @@ public static class Messages
         public const string Forbidden = "Bu işlem için yetkiniz yok.";
         public const string UserNotFound = "Kullanıcı bulunamadı.";
         public const string InvalidCredentials = "Geçersiz kullanıcı adı veya şifre!";
+        public const string AccountInactive = "Bu hesap kullanıma kapalı. Lütfen destek ile iletişime geçin.";
         public const string WrongPassword = "Şifre hatalı.";
         public const string UsernameInUse = "Bu kullanıcı adı zaten alınmış!";
         public const string EmailInUse = "Bu e-posta adresi zaten kullanımda!";

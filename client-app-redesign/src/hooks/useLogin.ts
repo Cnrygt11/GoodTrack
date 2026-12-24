@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../services/apiClient';
-import { EMAIL_UNVERIFIED } from '../utils/errorUtils';
 import type { FieldErrors } from '../utils/validation';
 import useRequest from './useRequest';
 
@@ -26,7 +25,6 @@ export default function useLogin() {
     password: '',
   });
   const [errors, setErrors] = useState<FieldErrors<LoginValues>>({});
-  const [isUnverified, setIsUnverified] = useState(false);
 
   const change = (field: keyof LoginValues, value: string) => {
     setValues((old) => ({ ...old, [field]: value }));
@@ -45,14 +43,9 @@ export default function useLogin() {
       return;
     }
     await request(REQUEST_KEY, async () => {
-      try {
-        const session = await api.login(username, values.password);
-        showToast(t('loginSuccess'));
-        login(session);
-      } catch (err: unknown) {
-        if (err instanceof Error && err.message === EMAIL_UNVERIFIED) setIsUnverified(true);
-        throw err;
-      }
+      const session = await api.login(username, values.password);
+      showToast(t('loginSuccess'));
+      login(session);
     });
   };
 
@@ -62,7 +55,5 @@ export default function useLogin() {
     change,
     submit,
     isBusy: busyKeys.has(REQUEST_KEY),
-    isUnverified,
-    closeVerification: () => setIsUnverified(false),
   };
 }

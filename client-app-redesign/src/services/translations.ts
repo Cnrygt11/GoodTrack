@@ -427,9 +427,6 @@ export const translations = {
       'Uyarı: Üretici arama dizininde çıkmak için en az 3 tanıtım görseli yüklemelisiniz.',
     mfrVisibilitySubLabel:
       'Bu ayar açık olduğunda satıcılar şehir ve kategoriler ile sizi arayıp bulabilir.',
-    verificationEmailSent: 'Doğrulama E-postası Gönderildi',
-    verificationEmailInstruction:
-      'Lütfen {username} hesabı için e-posta kutunuzu kontrol edin ve size gönderdiğimiz doğrulama linkine tıklayın. Hesabınız aktif edildiğinde giriş yapabilirsiniz.',
     backToLogin: 'Giriş Sayfasına Dön',
     dontHaveAccount: 'Hesabınız yok mu?',
     firstNameLabel: 'İsim',
@@ -1122,9 +1119,6 @@ export const translations = {
       'Warning: You must upload at least 3 presentation images to appear in the search directory.',
     mfrVisibilitySubLabel:
       'When enabled, sellers can search and find your shop by city and categories.',
-    verificationEmailSent: 'Verification Email Sent',
-    verificationEmailInstruction:
-      'Please check your inbox for user {username} and click the verification link we sent you. You can log in once your account is activated.',
     backToLogin: 'Back to Login',
     dontHaveAccount: "Don't have an account?",
     firstNameLabel: 'First name',
