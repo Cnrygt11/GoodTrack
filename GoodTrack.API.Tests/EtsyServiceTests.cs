@@ -910,6 +910,23 @@ public class EtsyServiceTests : IDisposable
         products.Should().Contain(p => p.ProductCode == "SKU-B" && p.Image == "https://img/2.jpg");
     }
 
+    [Fact]
+    public async Task ImportListings_ImageChanged_ExistingOrderKeepsThePreviousImage()
+    {
+        const string previous = "https://i.etsystatic.com/old.jpg";
+        SeedCatalogProduct("p1", "RING", "111");
+        SeedOrder("o1", etsyReceiptId: 1);
+        await _context.CatalogProducts.ExecuteUpdateAsync(s => s.SetProperty(p => p.Image, previous));
+        await _context.Products.ExecuteUpdateAsync(s => s.SetProperty(p => p.CatalogProductId, "p1").SetProperty(p => p.Image, (string?)null));
+        _context.ChangeTracker.Clear();
+        SetupSingleListingSync("RING", "https://i.etsystatic.com/new.jpg");
+
+        await _service.FetchAndImportEtsyListingsAsync("u1");
+
+        (await _context.CatalogProducts.AsNoTracking().SingleAsync()).Image.Should().EndWith("new.jpg");
+        (await _context.Products.AsNoTracking().SingleAsync()).Image.Should().Be(previous);
+    }
+
     private void SetupSingleListingSync(string sku, string imageUrl)
     {
         var connection = Connection(DateTime.UtcNow.AddHours(1));
