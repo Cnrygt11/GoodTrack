@@ -1,8 +1,7 @@
 # --- Frontend Build Stage ---
-# Builds the React SPA into client-app-redesign/dist (RENDER flag switches Vite outDir to ./dist).
+# Builds the React SPA into client-app-redesign/dist.
 FROM node:20-alpine AS frontend-build
 WORKDIR /app/client-app-redesign
-ENV RENDER=1
 COPY client-app-redesign/package*.json ./
 RUN npm ci
 COPY client-app-redesign/ ./

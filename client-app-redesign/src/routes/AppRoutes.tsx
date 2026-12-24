@@ -2,23 +2,26 @@ import React from 'react';
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import AuthPage from '../components/auth/AuthPage';
-import ForgotPasswordPage from '../components/auth/ForgotPasswordPage';
-import ResetPasswordPage from '../components/auth/ResetPasswordPage';
 import { ROUTES } from '../constants/routes';
 import LandingPage from '../components/home/LandingPage';
-import SellerPage from '../components/seller/SellerPage';
-import MfrPage from '../components/mfr/MfrPage';
-import MyAccountPage from '../components/profile/MyAccountPage';
-import SearchMfrPage from '../components/directory/SearchMfrPage';
-import OrderDetailPage from '../components/orders/OrderDetailPage';
-import ArchivePage from '../components/orders/ArchivePage';
-import ConnectionsPage from '../components/connections/ConnectionsPage';
-import UserProfileDetailPage from '../components/profile/UserProfileDetailPage';
-import AdminDashboardPage from '../components/admin/AdminDashboardPage';
-import AdminFeedbacksPage from '../components/admin/AdminFeedbacksPage';
-import CreditsPage from '../components/credits/CreditsPage';
-import PrivacyPolicyPage from '../components/legal/PrivacyPolicyPage';
-import TermsOfServicePage from '../components/legal/TermsOfServicePage';
+import lazyPage from './lazyPage';
+
+// Tanıtım ve giriş sayfaları ilk açılışta hazırdır; diğer sayfaların kodu açıldıklarında iner.
+const SellerPage = lazyPage(() => import('../components/seller/SellerPage'));
+const MfrPage = lazyPage(() => import('../components/mfr/MfrPage'));
+const ForgotPasswordPage = lazyPage(() => import('../components/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazyPage(() => import('../components/auth/ResetPasswordPage'));
+const MyAccountPage = lazyPage(() => import('../components/profile/MyAccountPage'));
+const SearchMfrPage = lazyPage(() => import('../components/directory/SearchMfrPage'));
+const OrderDetailPage = lazyPage(() => import('../components/orders/OrderDetailPage'));
+const ArchivePage = lazyPage(() => import('../components/orders/ArchivePage'));
+const ConnectionsPage = lazyPage(() => import('../components/connections/ConnectionsPage'));
+const UserProfileDetailPage = lazyPage(() => import('../components/profile/UserProfileDetailPage'));
+const AdminDashboardPage = lazyPage(() => import('../components/admin/AdminDashboardPage'));
+const AdminFeedbacksPage = lazyPage(() => import('../components/admin/AdminFeedbacksPage'));
+const CreditsPage = lazyPage(() => import('../components/credits/CreditsPage'));
+const PrivacyPolicyPage = lazyPage(() => import('../components/legal/PrivacyPolicyPage'));
+const TermsOfServicePage = lazyPage(() => import('../components/legal/TermsOfServicePage'));
 
 interface ProtectedRouteProps {
   children: React.ReactNode;

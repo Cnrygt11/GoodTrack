@@ -1,0 +1,106 @@
+/* Sipariş durumunun renkleri. Rozet, `status-tone` ile durumun sınıfını birlikte alır. */
+.status-tone {
+  background: var(--tone-bg);
+  border: 1px solid var(--tone-border);
+  color: var(--tone);
+}
+
+.status-tone--awaiting {
+  --tone: var(--status-awaiting);
+  --tone-bg: rgba(245, 158, 11, 0.1);
+  --tone-border: rgba(245, 158, 11, 0.3);
+}
+
+.status-tone--corrected {
+  --tone: var(--status-corrected);
+  --tone-bg: rgba(0, 188, 212, 0.1);
+  --tone-border: rgba(0, 188, 212, 0.3);
+}
+
+.status-tone--production {
+  --tone: var(--accent-seller);
+  --tone-bg: var(--accent-seller-glow);
+  --tone-border: rgba(245, 166, 35, 0.3);
+}
+
+.status-tone--mfr-production {
+  --tone: var(--accent-mfr);
+  --tone-bg: var(--accent-mfr-glow);
+  --tone-border: rgba(6, 182, 212, 0.3);
+}
+
+.status-tone--completed {
+  --tone: var(--success);
+  --tone-bg: rgba(34, 197, 94, 0.1);
+  --tone-border: rgba(34, 197, 94, 0.3);
+}
+
+.status-tone--delivered {
+  --tone: var(--status-delivered);
+  --tone-bg: rgba(139, 195, 74, 0.1);
+  --tone-border: rgba(139, 195, 74, 0.3);
+}
+
+.status-tone--broken,
+.status-tone--defective {
+  --tone: var(--danger);
+  --tone-bg: rgba(239, 68, 68, 0.1);
+  --tone-border: rgba(239, 68, 68, 0.3);
+}
+
+.status-tone--missing {
+  --tone: var(--status-missing);
+  --tone-bg: rgba(255, 87, 34, 0.1);
+  --tone-border: rgba(255, 87, 34, 0.3);
+}
+
+.status-tone--to_ship {
+  --tone: var(--status-to-ship);
+  --tone-bg: rgba(168, 85, 247, 0.1);
+  --tone-border: rgba(168, 85, 247, 0.3);
+}
+
+.status-tone--shipped {
+  --tone: var(--muted);
+  --tone-bg: rgba(148, 163, 184, 0.08);
+  --tone-border: rgba(148, 163, 184, 0.2);
+}
+
+.status-tone--cancelled {
+  --tone: var(--muted);
+  --tone-bg: rgba(107, 114, 128, 0.08);
+  --tone-border: rgba(107, 114, 128, 0.2);
+}
+
+.status-tone--unknown {
+  --tone: var(--muted);
+  --tone-bg: transparent;
+  --tone-border: var(--border);
+}
+
+.moc-unseen-dot {
+  background: var(--tone);
+  box-shadow: 0 0 8px var(--tone);
+}
+
+/* Üretici kartının sol çubuğu: üretici işi, biten iş, sorun ve iptal. */
+.moc-accent-bar {
+  background: var(--accent-mfr);
+}
+
+.moc-card.status-completed .moc-accent-bar,
+.moc-card.status-delivered .moc-accent-bar,
+.moc-card.status-to_ship .moc-accent-bar,
+.moc-card.status-shipped .moc-accent-bar {
+  background: var(--success);
+}
+
+.moc-card.status-broken .moc-accent-bar,
+.moc-card.status-defective .moc-accent-bar,
+.moc-card.status-missing .moc-accent-bar {
+  background: var(--danger);
+}
+
+.moc-card.status-cancelled .moc-accent-bar {
+  background: #4b5563;
+}

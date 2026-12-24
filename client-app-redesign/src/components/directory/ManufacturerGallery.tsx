@@ -1,9 +1,6 @@
-import { useState } from 'react';
 import { Image as ImageIcon, Loader2 } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
-import useRequest from '../../hooks/useRequest';
-import { api } from '../../services/apiClient';
-import { type ShowcaseImage, toShowcaseImages } from '../../utils/profileValues';
+import useManufacturerGallery from '../../hooks/useManufacturerGallery';
 
 interface ManufacturerGalleryProps {
   manufacturerId: string;
@@ -18,15 +15,9 @@ export default function ManufacturerGallery({
   onZoom,
 }: ManufacturerGalleryProps) {
   const { t } = useSettings();
-  const { request, busyKeys } = useRequest();
-  const [images, setImages] = useState<ShowcaseImage[] | null>(null);
-  const isLoading = busyKeys.has(manufacturerId);
+  const { images, isLoading, load } = useManufacturerGallery(manufacturerId);
 
   if (!images) {
-    const load = () =>
-      request(manufacturerId, async () =>
-        setImages(toShowcaseImages(await api.getManufacturerGallery(manufacturerId), 'gallery')),
-      );
     return (
       <button type="button" className="mfr-gallery-load-btn" onClick={load} disabled={isLoading}>
         {isLoading ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />}

@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Bug, Clock, Lightbulb, MessageSquare, RefreshCw, Terminal, User } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
-import { api } from '../../services/apiClient';
+import useAdminFeedbacks from '../../hooks/useAdminFeedbacks';
 import type { Feedback } from '../../types/api';
 import { ROLES } from '../../utils/constants';
 import { toDataState } from '../../utils/dataState';
@@ -24,7 +23,7 @@ const FILTERS = ['all', ...FEEDBACK_CATEGORIES] as const;
 /** Kullanıcıların gönderdiği geri bildirimler, en yenisi üstte. */
 export default function AdminFeedbacksPage() {
   const { t } = useSettings();
-  const query = useQuery({ queryKey: ['adminFeedbacks'], queryFn: () => api.getAdminFeedbacks() });
+  const query = useAdminFeedbacks();
   const [filter, setFilter] = useState<'all' | FeedbackCategory>('all');
   const shown = (query.data ?? []).filter(
     ({ title }) => filter === 'all' || parseFeedbackTitle(title).category === filter,

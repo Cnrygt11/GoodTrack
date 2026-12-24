@@ -52,10 +52,7 @@ export default function OrderDetailsPreview({
             {t('quantityLabel')}: {p.quantity}
           </span>
         )}
-        <span
-          className="seller-order-card-status"
-          style={{ background: sc.bg, border: `1px solid ${sc.border}`, color: sc.color }}
-        >
+        <span className={`seller-order-card-status status-tone ${sc.toneClass}`}>
           {sc.icon} {sc.label}
         </span>
         {p.cancelRequested && (

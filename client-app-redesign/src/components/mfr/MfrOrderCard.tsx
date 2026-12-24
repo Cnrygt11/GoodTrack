@@ -11,7 +11,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { Product } from '../../services/apiClient';
-import { getStatusConfig, getMfrCardAccentColor } from '../../utils/statusConfig';
+import { getStatusConfig } from '../../utils/statusConfig';
 import { formatOrderDate, formatOrderTime } from '../../utils/dateFormat';
 import { useOrderLightbox } from '../../hooks/useOrderLightbox';
 import OrderActionButton from '../orders/OrderActionButton';
@@ -67,21 +67,17 @@ export default function MfrOrderCard({
     role: 'mfr',
     isReproduction: p.isReproduction,
   });
-  const accentColor = getMfrCardAccentColor(status);
 
   const hasActionBar = ACTION_BAR_STATUSES.includes(status);
 
   return (
-    <div className="mfr-theme moc-card">
-      {/* Colored left accent bar — color is dynamic, inline kept intentionally */}
-      <div className="moc-accent-bar" style={{ background: accentColor }} />
+    <div className={`mfr-theme moc-card status-${status}`}>
+      <div className="moc-accent-bar" />
 
-      {/* Unseen dot — color is dynamic */}
       {isUnseen && (
         <button
           type="button"
-          className="moc-unseen-dot"
-          style={{ background: sc.color, boxShadow: `0 0 8px ${sc.color}` }}
+          className={`moc-unseen-dot ${sc.toneClass}`}
           title={t('unseenDotTitle')}
           aria-label={t('unseenDotTitle')}
           onClick={() => onMarkSeen(p.id)}
@@ -119,11 +115,7 @@ export default function MfrOrderCard({
                 {t('quantityLabel')}: {p.quantity}
               </span>
             )}
-            {/* bg/border/color are dynamic — minimal inline kept */}
-            <span
-              className="moc-status-badge"
-              style={{ background: sc.bg, border: `1px solid ${sc.border}`, color: sc.color }}
-            >
+            <span className={`moc-status-badge status-tone ${sc.toneClass}`}>
               {sc.icon} {sc.label}
             </span>
             {p.cancelRequested && (

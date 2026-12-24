@@ -115,6 +115,7 @@ npm run dev
 ```
 
 * İstemci tarayıcıda `http://localhost:5173` adresinde açılır.
+* `npm run build` çıktısını `client-app-redesign/dist` klasörüne yazar. Arayüzü API'nin sunması için (`http://localhost:5244`) `npm run build:api` kullanın; bu komut `GoodTrack.API/wwwroot` klasörünü temizleyip yeniden doldurur.
 * Yerel geliştirmede Etsy OAuth için istemcinin API adresini bilmesi gerekir (`VITE_API_URL` ortam değişkeni).
 
 ---

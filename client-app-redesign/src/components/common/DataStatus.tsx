@@ -1,7 +1,8 @@
-import { CloudOff, Loader2 } from 'lucide-react';
+import { CloudOff } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import type { DataState } from '../../utils/dataState';
 import { extractErrorMessage } from '../../utils/errorUtils';
+import PageLoading from './PageLoading';
 import styles from './DataStatus.module.css';
 
 interface DataStatusProps {
@@ -14,12 +15,7 @@ export default function DataStatus({ state, children }: DataStatusProps) {
   const { language, t } = useSettings();
 
   if (state.isLoading) {
-    return (
-      <div className={styles.status} role="status">
-        <Loader2 size={28} className="animate-spin" />
-        <span>{t('loadingText')}</span>
-      </div>
-    );
+    return <PageLoading />;
   }
   if (state.error) {
     return (

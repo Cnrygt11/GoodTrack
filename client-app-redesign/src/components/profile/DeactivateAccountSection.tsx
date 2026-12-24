@@ -1,14 +1,8 @@
-import { FormEvent, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { useToast } from '../../context/ToastContext';
-import useRequest from '../../hooks/useRequest';
-import { api } from '../../services/apiClient';
+import useAccountDeactivation from '../../hooks/useAccountDeactivation';
 import PasswordInput from '../common/PasswordInput';
 import Modal from '../ui/Modal';
-
-const REQUEST_KEY = 'deactivate';
 
 /**
  * Hesabı pasifleştirme; şifre onayı ister ve oturumu kapatır. Kullanıcı doğru şifreyle yeniden
@@ -16,26 +10,7 @@ const REQUEST_KEY = 'deactivate';
  */
 export default function DeactivateAccountSection() {
   const { t } = useSettings();
-  const { logout } = useAuth();
-  const { showToast } = useToast();
-  const { request, busyKeys } = useRequest();
-  const isBusy = busyKeys.has(REQUEST_KEY);
-
-  const [isOpen, setIsOpen] = useState(false);
-  const [password, setPassword] = useState('');
-
-  const close = () => {
-    if (isBusy) return;
-    setIsOpen(false);
-    setPassword('');
-  };
-
-  const deactivate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!(await request(REQUEST_KEY, () => api.deactivateAccount(password)))) return;
-    showToast(t('deactivateSuccess'));
-    logout();
-  };
+  const { isOpen, open, close, password, setPassword, isBusy, submit } = useAccountDeactivation();
 
   return (
     <div className="card danger-zone">
@@ -44,12 +19,12 @@ export default function DeactivateAccountSection() {
         <h3>{t('deactivateTitle')}</h3>
       </div>
       <p className="danger-zone-desc">{t('deactivateDesc')}</p>
-      <button type="button" className="btn-danger" onClick={() => setIsOpen(true)}>
+      <button type="button" className="btn-danger" onClick={open}>
         {t('deactivateButton')}
       </button>
 
       <Modal isOpen={isOpen} onClose={close} isForm>
-        <form className="deactivate-modal" onSubmit={deactivate}>
+        <form className="deactivate-modal" onSubmit={submit}>
           <div className="deactivate-modal-header">
             <AlertTriangle size={20} />
             <h3>{t('deactivateModalTitle')}</h3>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getServerUrl } from '../services/apiClient';
+import { getServerUrl } from '../services/http';
 
 const NOTICE_DELAY_MS = 4000;
 const RETRY_DELAY_MS = 3000;

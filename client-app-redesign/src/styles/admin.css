@@ -87,6 +87,7 @@
   }
 
   .admin-table-header {
+    flex-wrap: wrap;
     padding: 12px;
     gap: 10px;
   }
