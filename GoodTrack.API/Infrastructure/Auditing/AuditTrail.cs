@@ -56,7 +56,7 @@ public static class AuditTrail
 
     /// <summary>Hiç audit'lenmeyen tablolar: teknik kayıtlar ve kendisi zaten geçmiş kaydı olan kredi hareketleri.</summary>
     private static bool IsExcluded(object entity)
-        => entity is AuditLog or DataProtectionKey or EtsyOAuthState or CreditTransaction or SkippedEtsyOrder;
+        => entity is AuditLog or DataProtectionKey or EtsyOAuthState or CreditTransaction or SkippedEtsyOrder or OutboxEmail;
 
     /// <summary>Ağır alan listesinde olmayan ama yine de büyük olan değerler için güvenlik eşiği.</summary>
     private const int MaxAuditValueLength = 2048;

@@ -98,6 +98,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICreditsRepository, PostgresCreditsRepository>();
         services.AddScoped<IEtsyConnectionRepository, PostgresEtsyConnectionRepository>();
         services.AddScoped<ISkippedEtsyOrderRepository, PostgresSkippedEtsyOrderRepository>();
+        services.AddScoped<IEmailOutboxRepository, PostgresEmailOutboxRepository>();
         services.AddScoped<IEtsyOAuthStateRepository, PostgresEtsyOAuthStateRepository>();
 
         // Etsy token/secret'larının at-rest şifrelenmesi için Data Protection.
@@ -136,7 +137,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IFeedbackService, FeedbackService>();
         services.AddScoped<INotificationService, SignalRNotificationService>();
         services.AddScoped<IEmailService, MailKitEmailService>();
-        services.AddSingleton<IEmailQueue, EmailQueue>();
+        services.AddSingleton<IEmailOutboxSignal, EmailOutboxSignal>();
         services.AddHostedService<EmailDispatchService>();
         services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<IUserDeletionService, UserDeletionService>();

@@ -259,7 +259,7 @@ public sealed class PostgresUserRepository : IUserRepository
             .ToListAsync(cancellationToken);
         if (orders.Count == 0)
         {
-            _context.Users.Remove(user); // EtsyConnection / EtsyOAuthState / HiddenEtsyListing / UserCredit / CreditTransaction / SkippedEtsyOrder FK cascade ile silinir.
+            _context.Users.Remove(user); // EtsyConnection / EtsyOAuthState / HiddenEtsyListing / UserCredit / CreditTransaction / SkippedEtsyOrder / OutboxEmail FK cascade ile silinir.
         }
         else
         {
@@ -280,6 +280,8 @@ public sealed class PostgresUserRepository : IUserRepository
                 await _context.UserCredits.Where(c => c.UserId == id).ToListAsync(cancellationToken));
             _context.CreditTransactions.RemoveRange(
                 await _context.CreditTransactions.Where(t => t.UserId == id).ToListAsync(cancellationToken));
+            _context.OutboxEmails.RemoveRange(
+                await _context.OutboxEmails.Where(e => e.UserId == id).ToListAsync(cancellationToken));
             _context.SkippedEtsyOrders.RemoveRange(
                 await _context.SkippedEtsyOrders.Where(s => s.SellerId == id).ToListAsync(cancellationToken));
         }

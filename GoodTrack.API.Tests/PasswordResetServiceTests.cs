@@ -21,10 +21,10 @@ public class PasswordResetServiceTests
     private const string NewPassword = "YeniSifre1!";
 
     private readonly Mock<IUserRepository> _users = new();
-    private readonly Mock<IEmailQueue> _queue = new();
+    private readonly Mock<IEmailOutboxRepository> _outbox = new();
     private readonly PasswordHasher<User> _hasher = new();
     private readonly User _user = new() { Id = "u1", Username = "ayse", Email = "ayse@example.com", RefreshToken = "R" };
-    private EmailMessage? _sent;
+    private OutboxEmail? _sent;
 
     private PasswordResetService Create(bool configured = true)
     {
@@ -39,8 +39,8 @@ public class PasswordResetServiceTests
         _users.Setup(r => r.GetByEmailAsync("ayse@example.com", It.IsAny<CancellationToken>())).ReturnsAsync(_user);
         _users.Setup(r => r.GetByPasswordResetTokenHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string hash, CancellationToken _) => hash == _user.PasswordResetTokenHash ? _user : null);
-        _queue.Setup(q => q.Enqueue(It.IsAny<EmailMessage>())).Callback<EmailMessage>(m => _sent = m);
-        return new PasswordResetService(_users.Object, _hasher, _queue.Object,
+        _outbox.Setup(o => o.Add(It.IsAny<OutboxEmail>())).Callback<OutboxEmail>(m => _sent = m);
+        return new PasswordResetService(_users.Object, _hasher, _outbox.Object, Mock.Of<IEmailOutboxSignal>(),
             new ConfigurationBuilder().AddInMemoryCollection(values).Build(), Mock.Of<ILogger<PasswordResetService>>());
     }
 

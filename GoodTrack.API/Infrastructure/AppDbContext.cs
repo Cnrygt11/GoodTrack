@@ -47,6 +47,7 @@ public sealed class AppDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<HiddenEtsyListing> HiddenEtsyListings => Set<HiddenEtsyListing>();
     public DbSet<CreditTransaction> CreditTransactions => Set<CreditTransaction>();
     public DbSet<SkippedEtsyOrder> SkippedEtsyOrders => Set<SkippedEtsyOrder>();
+    public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
 
     /// <summary>
     /// Data Protection anahtar halkasının kalıcı deposu (production'da restart/multi-instance
@@ -89,6 +90,8 @@ public sealed class AppDbContext : DbContext, IDataProtectionKeyContext
         }
 
         ConfigureEtsyConnectionEncryption(modelBuilder);
+        modelBuilder.Entity<OutboxEmail>().Property(e => e.HtmlBody)
+            .HasConversion(new EncryptedStringConverter(_dataProtectionProvider.CreateProtector("GoodTrack.OutboxEmail.v1")));
     }
 
     /// <summary>
