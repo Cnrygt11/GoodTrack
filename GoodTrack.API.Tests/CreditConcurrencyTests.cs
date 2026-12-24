@@ -84,7 +84,7 @@ public class CreditConcurrencyTests : IDisposable
         storage.Setup(s => s.StoreImageAsync(It.IsAny<string?>())).ThrowsAsync(new InvalidOperationException("storage"));
         var products = new ProductService(
             new PostgresProductRepository(_context), new PostgresCatalogRepository(_context),
-            new PostgresUserRepository(_context), new PostgresUserConnectionRepository(_context),
+            new PostgresUserConnectionRepository(_context),
             Mock.Of<INotificationService>(), storage.Object, Mock.Of<IImageCleanupService>(),
             credits, new DbTransactionRunner(_context));
 

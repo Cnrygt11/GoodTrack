@@ -55,7 +55,7 @@ public class OrderAndCreditIntegrityTests : IDisposable
         _credits = new CreditsService(new PostgresCreditsRepository(_context));
         _catalog = new CatalogService(catalog, orders, storage.Object, Mock.Of<IImageCleanupService>());
         _products = new ProductService(
-            orders, catalog, new PostgresUserRepository(_context), new PostgresUserConnectionRepository(_context),
+            orders, catalog, new PostgresUserConnectionRepository(_context),
             Mock.Of<INotificationService>(), storage.Object, Mock.Of<IImageCleanupService>(),
             _credits, new DbTransactionRunner(_context));
     }
@@ -64,6 +64,23 @@ public class OrderAndCreditIntegrityTests : IDisposable
     {
         _context.Dispose();
         _connection.Dispose();
+    }
+
+    [Fact]
+    public async Task CreateOrder_ManufacturerClosedOrDisconnected_SpendsNoCredit()
+    {
+        await SeedCreditsAsync(SubscriptionPlan.Pro, cancelled: false, DateTime.UtcNow.AddDays(10));
+        _context.UserConnections.Remove(_context.UserConnections.Single(c => c.Id == "c1"));
+        await _context.SaveChangesAsync();
+
+        await _products.Invoking(p => p.CreateOrderAsync("s1", "seller", NewOrder())).Should().ThrowAsync<UnauthorizedAccessException>();
+
+        _context.Users.Single(u => u.Id == "m1").DeactivatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+
+        await _products.Invoking(p => p.CreateOrderAsync("s1", "seller", NewOrder())).Should().ThrowAsync<ArgumentException>();
+        _context.Products.Should().BeEmpty();
+        _context.UserCredits.AsNoTracking().Single().Credits.Should().Be(100);
     }
 
     private static CreateProductDto NewOrder(Guid? requestId = null, string code = "RING-1")

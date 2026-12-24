@@ -27,7 +27,6 @@ public class ProductServiceTests : IDisposable
     private readonly AppDbContext _context;
     private readonly PostgresProductRepository _productRepository;
     private readonly PostgresCreditsRepository _creditsRepository;
-    private readonly Mock<IUserRepository> _userRepositoryMock;
     private readonly Mock<IUserConnectionRepository> _userConnectionRepositoryMock;
     private readonly Mock<IImageStorageService> _imageStorageServiceMock;
     private readonly CreditsService _creditsService;
@@ -51,14 +50,12 @@ public class ProductServiceTests : IDisposable
         _creditsRepository = new PostgresCreditsRepository(_context);
         _creditsService = new CreditsService(_creditsRepository);
 
-        _userRepositoryMock = new Mock<IUserRepository>();
         _userConnectionRepositoryMock = new Mock<IUserConnectionRepository>();
         _imageStorageServiceMock = new Mock<IImageStorageService>();
 
         _productService = new ProductService(
             _productRepository,
             new PostgresCatalogRepository(_context),
-            _userRepositoryMock.Object,
             _userConnectionRepositoryMock.Object,
             Mock.Of<INotificationService>(),
             _imageStorageServiceMock.Object,
@@ -109,10 +106,6 @@ public class ProductServiceTests : IDisposable
             Role = Roles.Mfr
         };
         SetupManufacturer(mfrUser);
-
-        _userConnectionRepositoryMock
-            .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
 
         _imageStorageServiceMock
             .Setup(s => s.StoreImageAsync(It.IsAny<string?>()))
@@ -205,10 +198,6 @@ public class ProductServiceTests : IDisposable
         };
         SetupManufacturer(mfrUser);
 
-        _userConnectionRepositoryMock
-            .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
         // Force Image Storage to throw exception
         _imageStorageServiceMock
             .Setup(s => s.StoreImageAsync(It.IsAny<string?>()))
@@ -254,11 +243,7 @@ public class ProductServiceTests : IDisposable
         await _creditsRepository.SaveAsync(userCredit);
 
         var mfrUser = new UserDto { Id = mfrId, Username = "mfr_three", Role = Roles.Mfr };
-        SetupManufacturer(mfrUser);
-
-        _userConnectionRepositoryMock
-            .Setup(r => r.AreConnectedAsync(sellerId, mfrId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+        SetupManufacturer(mfrUser, isConnected: false);
 
         var dto = new CreateProductDto
         {
@@ -465,7 +450,6 @@ public class ProductServiceTests : IDisposable
         _context.Products.Add(new Product { Id = "e1", Code = "OLD", SellerId = "s1", ManufacturerId = "m1", ManufacturerName = "Gerçek Ad", Status = status, CreatedAt = DateTime.UtcNow });
         await _context.SaveChangesAsync();
         SetupManufacturer(new UserDto { Id = "m1", Username = "Gerçek Ad", Role = Roles.Mfr });
-        _userConnectionRepositoryMock.Setup(r => r.AreConnectedAsync("s1", "m1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var dto = new UpdateProductDto { Code = "NEW", ManufacturerId = "m1", ManufacturerName = "Sahte Ad" };
 
         var act = () => _productService.UpdateProductAsync("s1", "e1", dto);
@@ -519,15 +503,14 @@ public class ProductServiceTests : IDisposable
     }
 
     /// <summary>Açık hesaplar arasında yalnız bu üretici vardır; null ise üretici bulunamaz.</summary>
-    private void SetupManufacturer(UserDto? manufacturer)
-        => _userRepositoryMock
-            .Setup(r => r.GetActiveSummariesAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyCollection<string> ids, CancellationToken _) =>
-                manufacturer != null && ids.Contains(manufacturer.Id) ? new List<UserDto> { manufacturer } : new List<UserDto>());
+    private void SetupManufacturer(UserDto? manufacturer, bool isConnected = true)
+        => _userConnectionRepositoryMock
+            .Setup(r => r.FindManufacturerAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string id, CancellationToken _) =>
+                manufacturer?.Id == id ? new ManufacturerAccess(manufacturer.Username, isConnected) : null);
 
     private void SetupConnectedManufacturer()
     {
         SetupManufacturer(new UserDto { Id = "m1", Username = "Usta", Role = Roles.Mfr });
-        _userConnectionRepositoryMock.Setup(r => r.AreConnectedAsync("s1", "m1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
     }
 }
