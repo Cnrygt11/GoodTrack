@@ -219,6 +219,24 @@ public sealed class PostgresUserRepository : IUserRepository
                 && (p.SellerId == userId || (p.ManufacturerId == userId && p.Status != OrderStatus.ToShip)), cancellationToken);
     }
 
+    public async Task RemoveTradeRelationsAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        _context.UserConnections.RemoveRange(
+            await _context.UserConnections.Where(uc => uc.SellerId == userId || uc.ManufacturerId == userId).ToListAsync(cancellationToken));
+        _context.ConnectionRequests.RemoveRange(
+            await _context.ConnectionRequests.Where(r => r.SenderId == userId || r.ReceiverId == userId).ToListAsync(cancellationToken));
+
+        // Başka satıcının kataloğu silinmez; yalnız üretici ataması boşalır, satıcı yenisini seçer.
+        var assignedCatalog = await _context.CatalogProducts
+            .Where(c => c.ManufacturerId == userId && c.SellerId != userId)
+            .ToListAsync(cancellationToken);
+        foreach (var item in assignedCatalog)
+        {
+            item.ManufacturerId = string.Empty;
+            item.ManufacturerName = string.Empty;
+        }
+    }
+
     public async Task DeleteUserAsync(string id, CancellationToken cancellationToken = default)
     {
         var user = await _context.Users.FindAsync(new object?[] { id }, cancellationToken);
@@ -230,24 +248,11 @@ public sealed class PostgresUserRepository : IUserRepository
         // User'a FK cascade'i OLMAYAN kişisel kayıtlar uygulama seviyesinde temizlenir (orphan bırakma).
         _context.CatalogProducts.RemoveRange(
             await _context.CatalogProducts.Where(c => c.SellerId == id).ToListAsync(cancellationToken));
-        _context.UserConnections.RemoveRange(
-            await _context.UserConnections.Where(uc => uc.SellerId == id || uc.ManufacturerId == id).ToListAsync(cancellationToken));
-        _context.ConnectionRequests.RemoveRange(
-            await _context.ConnectionRequests.Where(r => r.SenderId == id || r.ReceiverId == id).ToListAsync(cancellationToken));
         _context.ExtraFieldDefs.RemoveRange(
             await _context.ExtraFieldDefs.Where(f => f.CreatedBy == id).ToListAsync(cancellationToken));
         _context.Feedbacks.RemoveRange(
             await _context.Feedbacks.Where(f => f.UserId == id).ToListAsync(cancellationToken));
-
-        // Başka satıcının kataloğu silinmez; yalnız üretici ataması boşalır, satıcı yenisini seçer.
-        var assignedCatalog = await _context.CatalogProducts
-            .Where(c => c.ManufacturerId == id && c.SellerId != id)
-            .ToListAsync(cancellationToken);
-        foreach (var item in assignedCatalog)
-        {
-            item.ManufacturerId = string.Empty;
-            item.ManufacturerName = string.Empty;
-        }
+        await RemoveTradeRelationsAsync(id, cancellationToken);
 
         var orders = await _context.Products
             .Where(p => p.SellerId == id || p.ManufacturerId == id)

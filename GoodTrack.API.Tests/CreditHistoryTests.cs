@@ -55,7 +55,7 @@ public class CreditHistoryTests : IDisposable
         var order = Order("RING-1", receiptId: 77);
         order.PaidWithPurchasedCredit = await _credits.DeductForOrderAsync(order);
         await _credits.TopUpAsync("u1", "small");
-        await _credits.GrantCreditsAsync(_seller, 10);
+        await _credits.GrantCreditsAsync(_seller, 10, Guid.NewGuid());
         await _credits.RefundCreditAsync(order);
         await _credits.GetOrCreateCreditsAsync("u2");
 
@@ -92,7 +92,7 @@ public class CreditHistoryTests : IDisposable
     {
         await _credits.TopUpAsync("u1", "medium");
         await _credits.UpgradePlanAsync("u1", SubscriptionPlan.Pro);
-        await _credits.GrantCreditsAsync(_seller, 10);
+        await _credits.GrantCreditsAsync(_seller, 10, Guid.NewGuid());
         await _credits.UpgradePlanAsync("u1", SubscriptionPlan.Enterprise);
 
         var payments = (await _credits.GetPaymentHistoryAsync("u1", 1)).Items;

@@ -51,7 +51,7 @@ public class EtsyServiceTests : IDisposable
             new PostgresUserRepository(_context),
             _productServiceMock.Object,
             _orderWorkflowMock.Object,
-            _creditsRepositoryMock.Object,
+            new CreditsService(_creditsRepositoryMock.Object),
             new PostgresSkippedEtsyOrderRepository(_context),
             _notificationServiceMock.Object,
             Mock.Of<ILogger<EtsyService>>());
@@ -61,7 +61,17 @@ public class EtsyServiceTests : IDisposable
 
     private void SetPlan(string plan) => _creditsRepositoryMock
         .Setup(r => r.GetByUserIdAsync("u1", It.IsAny<CancellationToken>()))
-        .ReturnsAsync(new UserCredit { UserId = "u1", Plan = plan });
+        .ReturnsAsync(new UserCredit { Id = "c1", UserId = "u1", Plan = plan, RenewsAt = DateTime.UtcNow.AddDays(10) });
+
+    [Fact]
+    public async Task ImportListings_CancelledPlanHasEnded_IsRejected()
+    {
+        _creditsRepositoryMock
+            .Setup(r => r.GetByUserIdAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserCredit { Id = "c1", UserId = "u1", Plan = SubscriptionPlan.Pro, CancelAtPeriodEnd = true, RenewsAt = DateTime.UtcNow.AddMinutes(-1) });
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => _service.FetchAndImportEtsyListingsAsync("u1"));
+    }
 
     public void Dispose()
     {

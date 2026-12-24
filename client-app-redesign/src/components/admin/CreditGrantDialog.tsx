@@ -12,8 +12,8 @@ interface Props {
   onCancel: () => void;
 }
 
-// UserCredit.Credits is stored as a signed 32-bit integer.
-const MAX_BALANCE = 2_147_483_647;
+// Same limit as CreditCost.MaxBalance on the server.
+const MAX_BALANCE = 1_000_000_000;
 
 export function CreditGrantDialog({ user, busy, error, onSubmit, onCancel }: Props) {
   const { t, language } = useSettings();

@@ -34,7 +34,12 @@ public class ProductResponseDto
     /// <summary>Siparişte kusur görseli olup olmadığı; liste yanıtı görseli taşımadığından bu bayrakla bildirilir.</summary>
     public bool HasDefectImage { get; set; }
     public string Status { get; set; } = string.Empty;
+
+    /// <summary>Siparişin geçmişi. LİSTE yanıtlarında boştur; yalnız ayrıntı ekranında gösterilir.</summary>
     public List<OrderLog> Logs { get; set; } = new();
+
+    /// <summary>Her değişiklikte artan sürüm (geçmişteki kayıt sayısı). Okundu işareti sürümü değiştirmez.</summary>
+    public int Revision { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
 

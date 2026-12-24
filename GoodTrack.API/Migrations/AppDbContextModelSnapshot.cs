@@ -264,6 +264,10 @@ namespace GoodTrack.API.Migrations
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("price");
 
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -278,6 +282,10 @@ namespace GoodTrack.API.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_credit_transactions");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_credit_transactions_request_id");
 
                     b.HasIndex("UserId", "Id")
                         .HasDatabaseName("ix_credit_transactions_user_id_id");
@@ -658,6 +666,12 @@ namespace GoodTrack.API.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(1)
                         .HasColumnName("quantity");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<string>("SellerId")
                         .IsRequired()

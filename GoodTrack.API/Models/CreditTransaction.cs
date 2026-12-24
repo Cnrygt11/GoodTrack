@@ -44,5 +44,8 @@ public class CreditTransaction
     /// <summary>Planın bitiş tarihi. Kredi paketlerinde null: süresizdir.</summary>
     public DateTime? PeriodEnd { get; set; }
 
+    /// <summary>Yöneticinin kredi ekleme isteğinin kimliği (tekil); diğer hareketlerde null.</summary>
+    public Guid? RequestId { get; set; }
+
     public DateTime CreatedAt { get; set; }
 }

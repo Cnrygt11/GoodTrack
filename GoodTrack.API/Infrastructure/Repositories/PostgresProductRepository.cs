@@ -133,8 +133,16 @@ public sealed class PostgresProductRepository : IProductRepository
             .ToListAsync(cancellationToken);
     }
 
-    public Task ReloadAsync(Product product, CancellationToken cancellationToken = default)
-        => _context.Entry(product).ReloadAsync(cancellationToken);
+    public Task KeepCatalogImageAsync(string sellerId, string catalogProductId, string image, CancellationToken cancellationToken = default)
+        => _context.Products
+            .Where(p => p.SellerId == sellerId && p.CatalogProductId == catalogProductId && p.Image == null && p.SlimmedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.Image, image), cancellationToken);
+
+    public Task AddAsync(Product product, CancellationToken cancellationToken = default)
+    {
+        _context.Products.Add(product);
+        return _context.SaveChangesAsync(cancellationToken);
+    }
 
     public async Task SaveAsync(Product product, CancellationToken cancellationToken = default)
     {

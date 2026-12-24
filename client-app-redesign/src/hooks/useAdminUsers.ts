@@ -6,6 +6,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { extractErrorMessage } from '../utils/errorUtils';
+import useRequestId from './useRequestId';
 
 const GRANT_KEY = ['adminUsers', 'grant'];
 
@@ -62,14 +63,16 @@ export function useAdminUsers() {
     onError,
   });
 
+  const { requestIdFor, finishRequest } = useRequestId();
   const [recipient, setRecipient] = useState<AdminUser | null>(null);
   const grant = useMutation({
     mutationKey: GRANT_KEY,
     mutationFn: ({ user, amount }: { user: AdminUser; amount: number }) =>
-      api.grantCredits(user.id, amount),
+      api.grantCredits(user.id, amount, requestIdFor(`${user.id}:${amount}`)),
     retry: false,
     onSuccess: (balance, { user, amount }) => {
       setRecipient(null);
+      finishRequest();
       showToast(
         t('grantSuccess')
           .replace('{user}', user.username)
@@ -123,6 +126,7 @@ export function useAdminUsers() {
     recipient,
     selectRecipient: (user: AdminUser | null) => {
       grant.reset();
+      finishRequest();
       setRecipient(user);
     },
     grantError: grant.isError

@@ -357,6 +357,19 @@ public sealed class AuthService : IAuthService
             throw new BusinessRuleException("Yalnızca aktif hesaplar yönetici yapılabilir.");
         }
 
+        if (await _userRepository.HasOpenOrdersAsync(userId))
+        {
+            throw new BusinessRuleException(Messages.Admin.UserHasOpenOrders);
+        }
+
+        // Yönetici ticaretin tarafı olamaz: eski bağlantıları kalırsa karşı taraf ona hâlâ sipariş gönderebilir,
+        // Etsy bağlantısı açık kalırsa da arka planda sipariş gelmeye devam ederdi.
+        await _userRepository.RemoveTradeRelationsAsync(userId);
+        foreach (var connection in await _etsyConnectionRepository.GetAllForUserAsync(userId))
+        {
+            connection.IsActive = false;
+        }
+
         user.Role = Roles.Admin;
         user.TokenVersion++;
         // Eski rolü taşıyan oturum yenilenemesin; yeni rol bir sonraki girişte geçerli olur.

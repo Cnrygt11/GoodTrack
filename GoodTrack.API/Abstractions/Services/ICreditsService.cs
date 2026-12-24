@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,14 +14,17 @@ namespace GoodTrack.API.Abstractions.Services;
 /// </summary>
 public interface ICreditsService
 {
-    /// <summary>Grants a seller additional credits and returns the resulting balance.</summary>
-    Task<int> GrantCreditsAsync(User user, int amount, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Grants a seller additional credits and returns the resulting balance. Repeating a request with the same
+    /// <paramref name="requestId"/> (for example after a lost response) does not add the credits again.
+    /// </summary>
+    Task<int> GrantCreditsAsync(User user, int amount, Guid requestId, CancellationToken cancellationToken = default);
 
     /// <summary>Admin assignment permits downgrades. Monthly credits become the new plan's; purchased and granted credits are kept.</summary>
     Task AssignPlanAsync(User user, string plan, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Retrieves or initializes a user's credit profile.
+    /// Retrieves or initializes a user's credit profile. A period that has already ended is renewed first.
     /// </summary>
     /// <param name="userId">The ID of the user.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>

@@ -33,7 +33,8 @@ public class OrderWorkflowServiceTests
             Mock.Of<INotificationService>(),
             _imageStorageServiceMock.Object,
             Mock.Of<IImageCleanupService>(),
-            _creditsServiceMock.Object);
+            _creditsServiceMock.Object,
+            new DirectTransactionRunner());
     }
 
     [Fact]

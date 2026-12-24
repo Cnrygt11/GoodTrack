@@ -132,6 +132,12 @@ public class Product
     public bool IsReadBySeller { get; set; } = true;
 
     public bool IsReadByMfr { get; set; } = true;
+
+    /// <summary>
+    /// Eşzamanlılık denetimi (PostgreSQL xmin): durum aynı kalsa da okunduktan sonra değişen satırın üstüne yazılmaz.
+    /// </summary>
+    [JsonIgnore]
+    public uint RowVersion { get; set; }
 }
 
 public class ExtraValue

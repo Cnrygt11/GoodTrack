@@ -42,6 +42,7 @@ public static class ProductMappings
             HasDefectImage = product.DefectImage != null,
             Status = product.Status,
             Logs = product.Logs,
+            Revision = product.Logs.Count,
             CreatedAt = product.CreatedAt,
             CompletedAt = product.CompletedAt,
             ArchivedAt = product.ArchivedAt,
@@ -58,8 +59,8 @@ public static class ProductMappings
 
     /// <summary>
     /// Liste projeksiyonu (EF-translatable): tam <c>Image</c> ve <c>DefectImage</c> null bırakılır
-    /// (DB'den çekilmez), yalnız <c>ThumbnailImage</c> taşınır. Diğer tüm alanlar (müşteri bilgisi
-    /// dahil; maskeleme serviste) döner.
+    /// (DB'den çekilmez), yalnız <c>ThumbnailImage</c> taşınır. Sipariş geçmişi de taşınmaz; sipariş
+    /// başına en büyük alandır ve listede gösterilmez. Diğer tüm alanlar (müşteri bilgisi dahil; maskeleme serviste) döner.
     /// </summary>
     public static readonly Expression<Func<Models.Product, ProductResponseDto>> SummaryProjection = p => new ProductResponseDto
     {
@@ -84,7 +85,7 @@ public static class ProductMappings
         DefectImage = null,
         HasDefectImage = p.DefectImage != null,
         Status = p.Status,
-        Logs = p.Logs,
+        Revision = p.Logs.Count,
         CreatedAt = p.CreatedAt,
         CompletedAt = p.CompletedAt,
         ArchivedAt = p.ArchivedAt,

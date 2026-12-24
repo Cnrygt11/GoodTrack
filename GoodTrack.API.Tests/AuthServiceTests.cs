@@ -159,6 +159,7 @@ public class AuthServiceTests
             RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(1)
         };
         _userRepositoryMock.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _etsyConnectionRepositoryMock.Setup(r => r.GetAllForUserAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(new List<EtsyConnection>());
 
         (await _authService.PromoteToAdminAsync("u1")).Should().Be("member");
 

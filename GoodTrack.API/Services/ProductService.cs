@@ -13,7 +13,6 @@ using GoodTrack.API.Hubs;
 using GoodTrack.API.Constants;
 using GoodTrack.API.DTOs.Auth;
 using GoodTrack.API.DTOs.Product;
-using GoodTrack.API.Infrastructure;
 
 namespace GoodTrack.API.Services;
 
@@ -27,7 +26,7 @@ public sealed class ProductService : IProductService
     private readonly IImageStorageService _imageStorageService;
     private readonly IImageCleanupService _imageCleanupService;
     private readonly ICreditsService _creditsService;
-    private readonly AppDbContext _context;
+    private readonly ITransactionRunner _transactionRunner;
 
     public ProductService(
         IProductRepository productRepository,
@@ -38,7 +37,7 @@ public sealed class ProductService : IProductService
         IImageStorageService imageStorageService,
         IImageCleanupService imageCleanupService,
         ICreditsService creditsService,
-        AppDbContext context)
+        ITransactionRunner transactionRunner)
     {
         _productRepository = productRepository;
         _catalogRepository = catalogRepository;
@@ -48,7 +47,7 @@ public sealed class ProductService : IProductService
         _imageStorageService = imageStorageService;
         _imageCleanupService = imageCleanupService;
         _creditsService = creditsService;
-        _context = context;
+        _transactionRunner = transactionRunner;
     }
 
     private async Task<UserDto> ValidateManufacturerAsync(string sellerId, string manufacturerId, CancellationToken cancellationToken = default)
@@ -178,8 +177,15 @@ public sealed class ProductService : IProductService
             thumbnail = ResolveCatalogThumbnail(dto.ThumbnailImage, catalogProduct);
         }
 
-        var order = new Product
+        var orderId = (dto.RequestId ?? Guid.NewGuid()).ToString();
+        if (dto.RequestId != null && await FindRepeatedOrderAsync(orderId, sellerId, dto, cancellationToken) is { } repeated)
         {
+            return MapToResponseDto(repeated);
+        }
+
+        Product NewOrder() => new()
+        {
+            Id = orderId,
             Code = dto.Code,
             Image = image,
             ThumbnailImage = thumbnail,
@@ -218,38 +224,55 @@ public sealed class ProductService : IProductService
             }
         };
 
-        ValidateImageSize(order.Image, "Sipariş görseli");
+        ValidateImageSize(image, "Sipariş görseli");
 
-        var originalId = order.Id;
-        var strategy = _context.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        Product order;
+        try
         {
-            using var transaction = await _context.Database.BeginTransactionAsync();
-            try
+            order = await _transactionRunner.RunAsync(async () =>
             {
-                order.PaidWithPurchasedCredit = await _creditsService.DeductForOrderAsync(order);
-                order.Image = await _imageStorageService.StoreImageAsync(order.Image);
-                await _productRepository.SaveAsync(order);
-                await transaction.CommitAsync();
-            }
-            catch
-            {
-                _context.Entry(order).State = EntityState.Detached;
-                order.Id = originalId;
-                // Kredi düşümü veritabanında geri alınır; bellekteki düşülmüş bakiye de bırakılmaz.
-                foreach (var entry in _context.ChangeTracker.Entries().Where(e => e.Entity is UserCredit or CreditTransaction).ToList())
-                {
-                    entry.State = EntityState.Detached;
-                }
-
-                await transaction.RollbackAsync();
-                throw;
-            }
-        });
+                var created = NewOrder();
+                created.PaidWithPurchasedCredit = await _creditsService.DeductForOrderAsync(created);
+                created.Image = await _imageStorageService.StoreImageAsync(created.Image);
+                await _productRepository.AddAsync(created);
+                return created;
+            });
+        }
+        catch (DbUpdateException) when (dto.RequestId != null)
+        {
+            // Aynı istek eşzamanlı iki kez geldiyse siparişi diğeri oluşturmuştur (kimlik tekildir). Başka bir hata yutulmaz.
+            if (await FindRepeatedOrderAsync(orderId, sellerId, dto, cancellationToken) is not { } existing) throw;
+            return MapToResponseDto(existing);
+        }
 
         await _notificationService.NotifyUsersAsync(new[] { order.ManufacturerId, sellerId }, SignalRMethods.ReceiveOrderUpdate, order.Id);
 
         return MapToResponseDto(order);
+    }
+
+    /// <summary>Aynı istek kimliğiyle daha önce açılmış sipariş; yoksa null. Kimlik başka bir sipariş için kullanıldıysa hata verir.</summary>
+    private async Task<Product?> FindRepeatedOrderAsync(string orderId, string sellerId, CreateProductDto dto, CancellationToken cancellationToken)
+    {
+        var existing = await _productRepository.GetByIdAsync(orderId, cancellationToken);
+        if (existing == null) return null;
+
+        var isSameRequest = existing.SellerId == sellerId
+            && existing.Code == dto.Code
+            && existing.ManufacturerId == dto.ManufacturerId
+            && existing.CatalogProductId == (string.IsNullOrWhiteSpace(dto.CatalogProductId) ? null : dto.CatalogProductId)
+            && (string.IsNullOrEmpty(dto.ThumbnailImage) || existing.ThumbnailImage == dto.ThumbnailImage)
+            && existing.Text == dto.Text
+            && existing.Length == dto.Length
+            && HasSameExtras(existing.Extras, dto.Extras);
+        return isSameRequest ? existing : throw new ConflictException(Messages.Order.RequestAlreadyUsed);
+    }
+
+    private static bool HasSameExtras(Dictionary<string, ExtraValue>? first, Dictionary<string, ExtraValue>? second)
+    {
+        first ??= new Dictionary<string, ExtraValue>();
+        second ??= new Dictionary<string, ExtraValue>();
+        return first.Count == second.Count
+            && first.All(field => second.TryGetValue(field.Key, out var other) && other.Value == field.Value.Value);
     }
 
     public async Task<ProductResponseDto> UpdateProductAsync(string sellerId, string orderId, UpdateProductDto dto, CancellationToken cancellationToken = default)
@@ -266,6 +289,17 @@ public sealed class ProductService : IProductService
 
         var manufacturer = await ValidateManufacturerAsync(sellerId, dto.ManufacturerId, cancellationToken);
 
+        var (updated, oldMfrId) = await _transactionRunner.RunAsync(
+            () => ApplyUpdateAsync(sellerId, orderId, dto, manufacturer, cancellationToken), cancellationToken);
+
+        var usersToNotify = new[] { sellerId, updated.ManufacturerId, oldMfrId }.Distinct().ToList();
+        await _notificationService.NotifyUsersAsync(usersToNotify, SignalRMethods.ReceiveOrderUpdate, updated.Id);
+
+        return MapToResponseDto(updated);
+    }
+
+    private async Task<(Product Order, string OldManufacturerId)> ApplyUpdateAsync(string sellerId, string orderId, UpdateProductDto dto, UserDto manufacturer, CancellationToken cancellationToken)
+    {
         var existing = await _productRepository.GetByIdAsync(orderId, cancellationToken);
         if (existing == null)
         {
@@ -282,8 +316,12 @@ public sealed class ProductService : IProductService
             throw new BusinessRuleException(Messages.Order.NotEditable);
         }
 
+        if (dto.Revision != null && dto.Revision != existing.Logs.Count)
+        {
+            throw new ConflictException(Messages.Order.ChangedMeanwhile);
+        }
+
         string oldMfrId = existing.ManufacturerId;
-        string newMfrId = dto.ManufacturerId;
 
         string? oldImage = existing.Image;
         string? newImage = dto.Image;
@@ -293,6 +331,7 @@ public sealed class ProductService : IProductService
             // Katalog referansı (korunuyor ya da yeni kuruluyor): tam görsel siparişte tutulmaz.
             // Ürün sonradan katalogdan silinmişse siparişin kendi referansı ve küçük görseli korunur.
             var catalogProduct = await _catalogRepository.GetByIdAsync(dto.CatalogProductId, cancellationToken);
+            var isSameImage = dto.CatalogProductId == existing.CatalogProductId && dto.ThumbnailImage == existing.ThumbnailImage;
             if (catalogProduct != null || dto.CatalogProductId != existing.CatalogProductId)
             {
                 EnsureOwnCatalogProduct(catalogProduct, sellerId);
@@ -300,8 +339,10 @@ public sealed class ProductService : IProductService
                 existing.ThumbnailImage = ResolveCatalogThumbnail(dto.ThumbnailImage, catalogProduct);
             }
 
-            existing.Image = null;
-            if (!string.IsNullOrEmpty(oldImage))
+            // Katalog görseli sonradan değiştiyse siparişte eski görselin kopyası durur (KeepCatalogImageAsync);
+            // satıcı görsele dokunmadıysa o kopya korunur.
+            if (!isSameImage) existing.Image = null;
+            if (!isSameImage && !string.IsNullOrEmpty(oldImage))
             {
                 await _imageCleanupService.DeleteOrderImageIfUnusedAsync(oldImage, sellerId, orderId);
             }
@@ -331,7 +372,7 @@ public sealed class ProductService : IProductService
         existing.Text = dto.Text;
         existing.Length = dto.Length;
         existing.Extras = dto.Extras;
-        existing.ManufacturerId = newMfrId;
+        existing.ManufacturerId = dto.ManufacturerId;
         existing.ManufacturerName = manufacturer.Username;
 
         if (existing.Status == OrderStatus.Broken)
@@ -362,14 +403,7 @@ public sealed class ProductService : IProductService
         existing.IsReadByMfr = false;
         await _productRepository.SaveAsync(existing);
 
-        var usersToNotify = new List<string> { sellerId, newMfrId };
-        if (oldMfrId != newMfrId)
-        {
-            usersToNotify.Add(oldMfrId);
-        }
-        await _notificationService.NotifyUsersAsync(usersToNotify, SignalRMethods.ReceiveOrderUpdate, existing.Id);
-
-        return MapToResponseDto(existing);
+        return (existing, oldMfrId);
     }
 
     public async Task<ProductResponseDto?> GetProductByIdAsync(string userId, string role, string orderId, CancellationToken cancellationToken = default)

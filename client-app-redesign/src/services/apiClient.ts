@@ -524,10 +524,10 @@ export const api = {
     });
   },
 
-  grantCredits(userId: string, amount: number): Promise<number> {
+  grantCredits(userId: string, amount: number, requestId: string): Promise<number> {
     return apiCall<number>(`/admin/users/${encodeURIComponent(userId)}/credits`, {
       method: 'POST',
-      body: JSON.stringify({ amount }),
+      body: JSON.stringify({ amount, requestId }),
     });
   },
 

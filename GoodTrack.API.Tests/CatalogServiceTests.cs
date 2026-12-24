@@ -15,6 +15,7 @@ namespace GoodTrack.API.Tests;
 public class CatalogServiceTests
 {
     private readonly Mock<ICatalogRepository> _catalogRepositoryMock = new();
+    private readonly Mock<IProductRepository> _productRepositoryMock = new();
     private readonly Mock<IImageStorageService> _imageStorageServiceMock = new();
     private readonly Mock<IImageCleanupService> _imageCleanupServiceMock = new();
     private readonly CatalogService _service;
@@ -23,6 +24,7 @@ public class CatalogServiceTests
     {
         _service = new CatalogService(
             _catalogRepositoryMock.Object,
+            _productRepositoryMock.Object,
             _imageStorageServiceMock.Object,
             _imageCleanupServiceMock.Object);
 

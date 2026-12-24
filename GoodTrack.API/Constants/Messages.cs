@@ -40,6 +40,9 @@ public static class Messages
         public const string NoPermission = "Bu sipariş üzerinde işlem yapma yetkiniz yok.";
         public const string InvalidProductData = "Geçersiz ürün verisi veya eksik ürün kodu!";
         public const string ManufacturerRequired = "Lütfen siparişin gönderileceği üreticiyi (Manufacturer) seçin!";
+        public const string AlreadyCancelled = "Bu sipariş zaten iptal edilmiş.";
+        public const string ChangedMeanwhile = "Sipariş siz düzenlerken değişti. Lütfen siparişi yeniden açıp tekrar deneyin.";
+        public const string RequestAlreadyUsed = "Bu sipariş daha önce gönderilmiş. Lütfen sipariş listenizi kontrol edin.";
     }
 
     public static class Catalog
@@ -66,6 +69,8 @@ public static class Messages
     {
         public const string Insufficient = "Krediniz yetersiz! Sipariş oluşturmak için planınızı yükseltin veya ek kredi paketi alın.";
         public const string NoPaidPlan = "İptal edilebilecek ücretli bir planınız yok.";
+        public const string LimitExceeded = "Bu miktar kredi bakiyesi sınırını aşıyor.";
+        public const string RequestAlreadyUsed = "Önceki kredi ekleme isteğiniz işlenmiş. Lütfen kullanıcının bakiyesini kontrol edin.";
     }
 
     public static class Etsy

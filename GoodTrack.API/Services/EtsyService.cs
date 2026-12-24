@@ -30,7 +30,7 @@ public sealed class EtsyService : IEtsyService
     private readonly IUserRepository _userRepository;
     private readonly IProductService _productService;
     private readonly IOrderWorkflowService _orderWorkflowService;
-    private readonly ICreditsRepository _creditsRepository;
+    private readonly ICreditsService _creditsService;
     private readonly ISkippedEtsyOrderRepository _skippedOrderRepository;
     private readonly INotificationService _notificationService;
     private readonly ILogger<EtsyService> _logger;
@@ -44,7 +44,7 @@ public sealed class EtsyService : IEtsyService
         IUserRepository userRepository,
         IProductService productService,
         IOrderWorkflowService orderWorkflowService,
-        ICreditsRepository creditsRepository,
+        ICreditsService creditsService,
         ISkippedEtsyOrderRepository skippedOrderRepository,
         INotificationService notificationService,
         ILogger<EtsyService> logger)
@@ -57,7 +57,7 @@ public sealed class EtsyService : IEtsyService
         _userRepository = userRepository;
         _productService = productService;
         _orderWorkflowService = orderWorkflowService;
-        _creditsRepository = creditsRepository;
+        _creditsService = creditsService;
         _skippedOrderRepository = skippedOrderRepository;
         _notificationService = notificationService;
         _logger = logger;
@@ -71,9 +71,8 @@ public sealed class EtsyService : IEtsyService
 
     private async Task<bool> HasEtsyPlanAsync(string userId, CancellationToken cancellationToken)
     {
-        // Kredi kaydı olmayan kullanıcı henüz Free'dir (kayıt ilk erişimde oluşur).
-        var credits = await _creditsRepository.GetByUserIdAsync(userId, cancellationToken);
-        return SubscriptionPlanCatalog.ResolveOrFree(credits?.Plan).Plan != SubscriptionPlan.Free;
+        var credits = await _creditsService.GetOrCreateCreditsAsync(userId, cancellationToken);
+        return SubscriptionPlanCatalog.ResolveOrFree(credits.Plan).Plan != SubscriptionPlan.Free;
     }
 
     private async Task EnsureEtsyPlanAsync(string userId, CancellationToken cancellationToken)
@@ -278,7 +277,13 @@ public sealed class EtsyService : IEtsyService
         {
             if (matches.TryGetValue(listing.ListingId, out var match) && existingProducts.TryGetValue(match.Id, out var existing))
             {
+                var previousImage = existing.Image;
                 UpdateFromListing(existing, listing, index);
+                if (!string.IsNullOrEmpty(previousImage) && previousImage != existing.Image)
+                {
+                    await _productRepository.KeepCatalogImageAsync(userId, existing.Id, previousImage, cancellationToken);
+                }
+
                 importedCount++;
             }
             else if ((failures.Count == 0 || !index.HasCode(listing.ProductCode)) && TryRestoreHidden(listing, hiddenListings, restoreDeleted))
@@ -855,7 +860,7 @@ public sealed class EtsyService : IEtsyService
                 }
             }
         }, cancellationToken);
-        preview.Credits = (await _creditsRepository.GetByUserIdAsync(userId, cancellationToken))?.Credits ?? 0;
+        preview.Credits = (await _creditsService.GetOrCreateCreditsAsync(userId, cancellationToken)).Credits;
         return preview;
     }
 

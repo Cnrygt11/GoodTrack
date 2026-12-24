@@ -131,6 +131,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IImageStorageService, Base64ImageStorageService>();
         services.AddScoped<IImageCleanupService, ImageCleanupService>();
         services.AddScoped<IJobLock, PostgresAdvisoryJobLock>();
+        services.AddScoped<ITransactionRunner, DbTransactionRunner>();
         services.AddScoped<ICreditsService, CreditsService>();
         services.AddScoped<IFeedbackService, FeedbackService>();
         services.AddScoped<INotificationService, SignalRNotificationService>();
